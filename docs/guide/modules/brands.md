@@ -25,7 +25,8 @@ appears in the right sidebar:
   matching that feature type in your area and pick one. Nothing is
   written until you click. Picking another brand replaces the one the
   object had: the tags of the old brand that the new one doesn't set
-  are removed, so the object never carries two brands' tags. Its other
+  are removed (its `brand:*` tags too, even when the old brand isn't in
+  the NSI), so the object never carries two brands' tags. Its other
   tags (address, opening hours…) stay.
 
 A place can have one entry of each kind: a **brand** (what the sign

@@ -201,7 +201,7 @@ pub fn contained<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::U
     }
     let room = ui.available_rect_before_wrap();
     let id = ui.scope_id().with("contained");
-    let (widened, runaway): (bool, bool) = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let (widened, runaway, was): (bool, bool, f32) = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let mut child = ui.new_child(egui::UiBuilder::new().id_salt("contained").max_rect(room).layout(*ui.layout()));
     if runaway {
         let clip = egui::Rect::from_x_y_ranges(room.x_range(), ui.clip_rect().y_range());
@@ -210,13 +210,13 @@ pub fn contained<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::U
     let r = add(&mut child);
     let used = child.min_rect();
     let wider = used.max.x > room.max.x + 0.5;
-    let caught = !runaway && wider && widened;
+    let caught = !runaway && wider && widened && room.width() > was + 0.5;
     let runaway = runaway || caught;
     if caught && cfg!(debug_assertions) {
         crate::log::write(&format!("ui: something in {name} wants {:.0} more than its room, whatever the room; cut to it", used.max.x - room.max.x));
     }
-    ui.data_mut(|d| d.insert_temp(id, (wider && !runaway, runaway)));
-    let right = if runaway { used.max.x.min(room.max.x) } else { used.max.x };
+    ui.data_mut(|d| d.insert_temp(id, (wider && !runaway, runaway, room.width())));
+    let right = if runaway { used.max.x.min(room.max.x).max(used.min.x) } else { used.max.x };
     ui.advance_cursor_after_rect(egui::Rect::from_min_max(used.min, egui::pos2(right, used.max.y)));
     r
 }

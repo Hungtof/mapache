@@ -25,7 +25,8 @@ panel **Marca** aparece en la barra lateral derecha:
   explorar y elegir entre las entradas del NSI correspondientes a ese
   tipo de lugar en tu zona. No se escribe nada hasta que haces clic.
   Elegir otra marca reemplaza la que tenía el objeto: se quitan las
-  etiquetas de la marca anterior que la nueva no pone, así que nunca
+  etiquetas de la marca anterior que la nueva no pone (también sus
+  `brand:*`, aunque la marca anterior no esté en el NSI), así que nunca
   queda con etiquetas de dos marcas. Sus demás etiquetas (dirección,
   horario…) se mantienen.
 

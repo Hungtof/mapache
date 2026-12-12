@@ -164,10 +164,7 @@ pub fn restrictions(ds: &DataSet, n: NodeIdx) -> Vec<Restriction> {
                 None => v.to_string(),
             })
             .collect();
-        let mut detail: Vec<String> = Vec::new();
-        if main.is_none() {
-            detail.extend(partial.iter().cloned());
-        }
+        let mut detail: Vec<String> = partial.clone();
         if let Some(e) = ds.tag(rp, "except") {
             detail.push(format!("except {e}"));
         }
@@ -177,7 +174,7 @@ pub fn restrictions(ds: &DataSet, n: NodeIdx) -> Vec<Restriction> {
         };
         let partial_rule = match &main {
             Some(_) => rule,
-            None => partial.first().and_then(|v| v.split_whitespace().next()).map_or(Rule::Other, rule_of),
+            None => partial.first().and_then(|v| v.split(|c: char| c.is_whitespace() || c == '@').next()).map_or(Rule::Other, rule_of),
         };
         out.push(Restriction { rel: r, from: ways("from"), to: ways("to"), value: main, rule, detail: (!detail.is_empty()).then(|| detail.join("; ")), partial_rule });
     }
@@ -239,12 +236,10 @@ pub fn analyze(ds: &DataSet, n: NodeIdx) -> Analysis {
             };
             let partial = here
                 .iter()
-                .filter(|x| !plain(x) && if x.partial_rule == Rule::Only { !to_arm(x, ta) && ta.exit } else { to_arm(x, ta) })
-                .map(|x| match (&x.value, &x.detail) {
-                    (Some(v), Some(d)) => format!("{v}, {d}"),
-                    (None, Some(d)) => d.clone(),
-                    (Some(v), None) => v.clone(),
-                    (None, None) => String::new(),
+                .filter(|x| if x.partial_rule == Rule::Only { !x.to.is_empty() && !to_arm(x, ta) && ta.exit } else { to_arm(x, ta) })
+                .filter_map(|x| {
+                    let d = x.detail.as_ref()?;
+                    Some(x.value.as_ref().map_or_else(|| d.clone(), |v| format!("{v}, {d}")))
                 })
                 .collect();
             turns.push(TurnInfo { from: fi, to: ti, kind: k, state, by, partial });

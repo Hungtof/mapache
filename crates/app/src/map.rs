@@ -529,8 +529,8 @@ impl MapView {
         true
     }
 
-    pub fn drawing_way(&self) -> bool {
-        self.drawing.is_some()
+    pub fn takes_back_drawn(&self) -> bool {
+        self.drawing.is_some() || self.rect_mode.as_ref().is_some_and(|p| !p.is_empty())
     }
 
     pub fn is_drawing(&self) -> bool {
@@ -2159,10 +2159,12 @@ impl MapView {
         match hit {
             Some(Hit::Node(n)) if Some(n) == last_existing && !d.nodes.is_empty() => {
                 self.finish_drawing(ds, out);
+                self.draw_finished_at = Some(p);
             }
             Some(Hit::Node(n)) if Some(n) == first_existing && d.nodes.len() >= 2 => {
                 d.nodes.push(DrawNode::Existing(n));
                 self.finish_drawing(ds, out);
+                self.draw_finished_at = Some(p);
             }
             Some(Hit::Node(n)) => d.nodes.push(DrawNode::Existing(n)),
             Some(Hit::Way(w, i, q)) => {
@@ -2172,6 +2174,7 @@ impl MapView {
             None => {
                 if d.nodes.len() >= 3 && first_new_screen.is_some_and(|f| f.distance(p) < PICK_PX) {
                     self.finish_drawing_closed(ds, out);
+                    self.draw_finished_at = Some(p);
                     return;
                 }
                 d.nodes.push(DrawNode::New(world));

@@ -124,8 +124,8 @@ fn alive_elsewhere(pid: u32) -> bool {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     match std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"]).creation_flags(CREATE_NO_WINDOW).output() {
-        Ok(out) => String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")),
-        Err(_) => true,
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")),
+        _ => true,
     }
 }
 
@@ -375,7 +375,7 @@ mod tests {
         let l = ed.layer_mut().unwrap();
         let n = l.ds.find("n1".parse().unwrap()).unwrap();
         let Prim::Node(ni) = n else { panic!() };
-        let tags = l.ds.tags_with(n, &[("name", Some("C")), ("shop", Some("bakery"))]);
+        let tags = l.ds.tags_with(n, [("name", Some("C")), ("shop", Some("bakery"))]);
         let was = l.ds.coord(ni);
         let mut cmd = mapache_core::Command::new("edit");
         cmd.push(mapache_core::Edit::Tags { prim: n, tags });

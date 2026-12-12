@@ -48,7 +48,7 @@ fn remove(ds: &mut DataSet, sel: &[Prim], item: &crate::index::Item) -> Command 
     let label = item.kind.label();
     let mut cmd = Command::new(format!("Remove {}", item.name));
     for &p in sel {
-        let keys: Vec<String> = ds.tags(p).iter().map(|(k, _)| ds.str(*k)).filter(|k| *k == label || k.strip_prefix(label).is_some_and(|r| r.starts_with(':'))).map(str::to_string).collect();
+        let keys: Vec<String> = ds.tags(p).iter().map(|(k, _)| ds.str(*k)).filter(|k| of_kind(label, k)).map(str::to_string).collect();
         if keys.is_empty() {
             continue;
         }
@@ -59,12 +59,27 @@ fn remove(ds: &mut DataSet, sel: &[Prim], item: &crate::index::Item) -> Command 
     cmd
 }
 
+fn of_kind(label: &str, key: &str) -> bool {
+    key.strip_prefix(label).is_some_and(|r| r.is_empty() || r.starts_with(':'))
+}
+
 fn left_over(index: &crate::index::Index, ds: &DataSet, p: Prim, new: &crate::index::Item) -> Vec<String> {
-    let mut gone = Vec::new();
+    let label = new.kind.label();
+    let stays = |k: &str| new.tags.iter().any(|(nk, _)| nk == k) || new.preserves(k);
+    let mut gone: Vec<String> = Vec::new();
     for old in index.matches(ds, p).into_iter().filter(|o| o.kind == new.kind && o.id != new.id) {
         for (k, v) in &old.tags {
-            if ds.tag(p, k) == Some(v.as_str()) && !new.tags.iter().any(|(nk, _)| nk == k) && !gone.contains(k) {
+            if ds.tag(p, k) == Some(v.as_str()) && !stays(k) && !gone.contains(k) {
                 gone.push(k.clone());
+            }
+        }
+    }
+    let was = new.tags.iter().find(|(k, _)| k == label).map(|(_, v)| v.as_str());
+    if was.is_some() && ds.tag(p, label) != was {
+        for (k, _) in ds.tags(p) {
+            let k = ds.str(*k);
+            if of_kind(label, k) && !stays(k) && !gone.iter().any(|g| g == k) {
+                gone.push(k.to_string());
             }
         }
     }

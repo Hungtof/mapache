@@ -143,6 +143,7 @@ pub struct Number<'a, N: egui::emath::Numeric> {
     range: Option<std::ops::RangeInclusive<f64>>,
     speed: Option<f64>,
     shift_faster: bool,
+    on_enter: bool,
     suffix: String,
     decimals: Option<usize>,
     formatter: Option<Box<dyn 'a + Fn(f64, std::ops::RangeInclusive<usize>) -> String>>,
@@ -151,7 +152,7 @@ pub struct Number<'a, N: egui::emath::Numeric> {
 
 impl<'a, N: egui::emath::Numeric> Number<'a, N> {
     pub fn new(value: &'a mut N) -> Self {
-        Number { value, step: 1.0, range: None, speed: None, shift_faster: false, suffix: String::new(), decimals: None, formatter: None, parser: None }
+        Number { value, step: 1.0, range: None, speed: None, shift_faster: false, on_enter: false, suffix: String::new(), decimals: None, formatter: None, parser: None }
     }
     pub fn range<M: egui::emath::Numeric>(mut self, range: std::ops::RangeInclusive<M>) -> Self {
         self.range = Some(range.start().to_f64()..=range.end().to_f64());
@@ -163,6 +164,10 @@ impl<'a, N: egui::emath::Numeric> Number<'a, N> {
     }
     pub fn shift_faster(mut self) -> Self {
         self.shift_faster = true;
+        self
+    }
+    pub fn on_enter(mut self) -> Self {
+        self.on_enter = true;
         self
     }
     pub fn suffix(mut self, suffix: impl ToString) -> Self {
@@ -189,9 +194,9 @@ impl<'a, N: egui::emath::Numeric> Number<'a, N> {
 
 impl<N: egui::emath::Numeric> egui::Widget for Number<'_, N> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        let Number { value, step, range, speed, shift_faster, suffix, decimals, formatter, parser } = self;
+        let Number { value, step, range, speed, shift_faster, on_enter, suffix, decimals, formatter, parser } = self;
         let (lo, hi) = range.as_ref().map_or((f64::NEG_INFINITY, f64::INFINITY), |r| (*r.start(), *r.end()));
-        let mut drag = egui::DragValue::new(&mut *value).suffix(suffix);
+        let mut drag = egui::DragValue::new(&mut *value).suffix(suffix).update_while_editing(!on_enter);
         if let Some(r) = range {
             drag = drag.range(r);
         }

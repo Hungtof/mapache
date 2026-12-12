@@ -2732,19 +2732,24 @@ fn merged_selection(mut sel: Vec<Prim>, ids: impl IntoIterator<Item = Prim>, tog
 }
 
 fn same_as_sent(ds: &mapache_core::DataSet, p: mapache_core::Prim, sent: &mapache_core::DataSet, q: mapache_core::Prim) -> bool {
+    use mapache_core::Prim;
     let tags = |d: &mapache_core::DataSet, x| {
         let mut t: Vec<(String, String)> = d.tag_pairs(x).map(|(k, v)| (k.to_string(), v.to_string())).collect();
         t.sort();
         t
     };
-    let place = match (p, q) {
-        (mapache_core::Prim::Node(a), mapache_core::Prim::Node(b)) => {
+    let nodes = |d: &mapache_core::DataSet, w| d.way(w).nodes.iter().map(|&n| d.osm_id(Prim::Node(n))).collect::<Vec<_>>();
+    let members = |d: &mapache_core::DataSet, r| d.relation(r).members.iter().map(|m| (d.osm_id(m.prim), d.str(m.role).to_string())).collect::<Vec<_>>();
+    let shape = match (p, q) {
+        (Prim::Node(a), Prim::Node(b)) => {
             let (a, b) = (ds.coord(a), sent.coord(b));
             (a.lat() - b.lat()).abs() < 1e-6 && (a.lon() - b.lon()).abs() < 1e-6
         }
-        _ => true,
+        (Prim::Way(a), Prim::Way(b)) => nodes(ds, a) == nodes(sent, b),
+        (Prim::Relation(a), Prim::Relation(b)) => members(ds, a) == members(sent, b),
+        _ => false,
     };
-    place && tags(ds, p) == tags(sent, q)
+    shape && tags(ds, p) == tags(sent, q)
 }
 
 #[cfg(test)]
@@ -2776,6 +2781,26 @@ mod tests {
             let ods = &other.layer().unwrap().ds;
             assert!(!same_as_sent(ods, ods.find(oid).unwrap(), &sent, q), "{lat} {name}");
         }
+    }
+
+    #[test]
+    fn an_unsure_uploads_new_way_is_the_same_with_the_same_nodes() {
+        let way = |nodes: Value| {
+            let mut e = ed();
+            let r = e.run_id("draw.way", json!({"nodes": nodes, "tags": {"highway": "path"}})).unwrap();
+            let id: mapache_core::OsmId = r["id"].as_str().unwrap().parse().unwrap();
+            (e, id)
+        };
+        let (e, id) = way(json!([[0.0, 0.0], [0.0, 0.001]]));
+        let ds = &e.layer().unwrap().ds;
+        let sent = mapache_io::osmchange::read_as_edits(&mapache_io::osmchange::to_string(ds, &ds.changes(), 1)).unwrap();
+        let q = sent.find(id).unwrap();
+        assert!(same_as_sent(ds, ds.find(id).unwrap(), &sent, q));
+        let (mut other, oid) = way(json!([[0.0, 0.0], [0.0, 0.001]]));
+        other.run_id("tool.reverse_way", Value::Null).unwrap();
+        assert_eq!(oid, id);
+        let ods = &other.layer().unwrap().ds;
+        assert!(!same_as_sent(ods, ods.find(oid).unwrap(), &sent, q));
     }
 
     #[test]

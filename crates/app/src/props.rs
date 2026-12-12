@@ -36,6 +36,7 @@ pub struct Props {
     pub shortcut_tips: bool,
     coords_dragged: Option<(Prim, [f64; 2])>,
     coords_mark: Option<mapache_editor::module::Mark>,
+    coords_cancelled: bool,
     shown: Option<Shown>,
     button_marks: Vec<mapache_editor::module::Mark>,
     gap_mark: Option<mapache_editor::module::Mark>,
@@ -1263,6 +1264,11 @@ impl Props {
         out
     }
 
+    pub fn cancel_coords_drag(&mut self) -> bool {
+        self.coords_cancelled = self.coords_dragged.take().is_some();
+        self.coords_cancelled
+    }
+
     pub fn ui(&mut self, ui: &mut egui::Ui, editor: &Editor) -> Vec<ActionCall> {
         let mut out = Vec::new();
         self.inspecting = false;
@@ -1468,20 +1474,25 @@ impl Props {
                         let max = [90.0, 180.0][i];
                         let parser = |t: &str| match two_numbers(t) {
                             Some(pair) => {
+                                let pair = lat_lon(pair)?;
                                 pasted.set(Some(pair));
                                 Some(pair[i])
                             }
-                            None => t.trim().parse().ok(),
+                            None => t.trim().parse().ok().filter(|v: &f64| v.is_finite()),
                         };
-                        let r = ui.add_sized([field_w, crate::theme::ROW], crate::theme::Number::new(&mut vals[i]).range(-max..=max).fixed_decimals(7).step(1e-6).speed(1e-6).shift_faster().parser(parser));
+                        let r = ui.add_sized([field_w, crate::theme::ROW], crate::theme::Number::new(&mut vals[i]).range(-max..=max).fixed_decimals(7).step(1e-6).speed(1e-6).shift_faster().on_enter().parser(parser));
                         dragging |= r.dragged();
                         apply |= r.drag_stopped() || (r.changed() && !r.dragged());
                     }
                     let can_swap = now[1].abs() <= 90.0;
                     swap = crate::ui::row_icon_button_if(ui, can_swap, "arrow-left-right").on_hover_text(tr("Swap latitude and longitude")).clicked();
                 });
-                if let Some([a, b]) = pasted.get() {
-                    vals = if a.abs() > 90.0 && b.abs() <= 90.0 { [b, a] } else { [a, b] };
+                if self.coords_cancelled {
+                    self.coords_cancelled = dragging;
+                    (vals, dragging, apply) = (now, false, false);
+                }
+                if let Some(pair) = pasted.get() {
+                    vals = pair;
                     apply = true;
                 }
                 if swap {
@@ -2188,6 +2199,7 @@ impl Props {
         if let Some(i) = came {
             self.moved = Some((rp, i, i, std::time::Instant::now()));
         }
+        let mut warned: Option<usize> = None;
         if chained && !rings {
             use crate::continuity::Break;
             let gaps = links.iter().filter(|l| matches!(l.brk, Break::Gap { .. })).count();
@@ -2204,32 +2216,33 @@ impl Props {
                 r.clicked().then(|| rows.iter().copied().find(|&i| last.is_none_or(|l| i > l)).or(rows.first().copied())).flatten()
             };
             if gaps > 0 {
-                go = go.or(warn(ui, crate::i18n::trn("⚠ {n} gap between ways (red cut)", "⚠ {n} gaps between ways (red cuts)", gaps), &|l| matches!(l.brk, Break::Gap { .. })));
+                warned = warned.or(warn(ui, crate::i18n::trn("⚠ {n} gap between ways (red cut)", "⚠ {n} gaps between ways (red cuts)", gaps), &|l| matches!(l.brk, Break::Gap { .. })));
             }
             if branches > 0 {
-                go = go.or(warn(ui, crate::i18n::trn("⚠ {n} branch that leads nowhere (orange, on the side)", "⚠ {n} branches that lead nowhere (orange, on the side)", branches), &|l| l.branch_out.is_some()));
+                warned = warned.or(warn(ui, crate::i18n::trn("⚠ {n} branch that leads nowhere (orange, on the side)", "⚠ {n} branches that lead nowhere (orange, on the side)", branches), &|l| l.branch_out.is_some()));
             }
             if forks > 0 {
-                go = go.or(warn(ui, crate::i18n::trn("⚠ {n} way starts in the middle of another (orange dot)", "⚠ {n} ways start in the middle of others (orange dots)", forks), &|l| matches!(l.brk, Break::Fork { .. })));
+                warned = warned.or(warn(ui, crate::i18n::trn("⚠ {n} way starts in the middle of another (orange dot)", "⚠ {n} ways start in the middle of others (orange dots)", forks), &|l| matches!(l.brk, Break::Fork { .. })));
             }
             if midways > 0 {
-                go = go.or(warn(ui, crate::i18n::trn("⚠ {n} way to split where the route goes on along it (orange cut)", "⚠ {n} ways to split where the route goes on along them (orange cuts)", midways), &|l| matches!(l.brk, Break::Midway { .. })));
+                warned = warned.or(warn(ui, crate::i18n::trn("⚠ {n} way to split where the route goes on along it (orange cut)", "⚠ {n} ways to split where the route goes on along them (orange cuts)", midways), &|l| matches!(l.brk, Break::Midway { .. })));
             }
             if against > 0 {
-                go = go.or(warn(ui, crate::i18n::trn("⚠ {n} way whose role says the other way (orange arrow)", "⚠ {n} ways whose roles say the other way (orange arrows)", against), &|l| matches!(l.brk, Break::AgainstRole { .. })));
+                warned = warned.or(warn(ui, crate::i18n::trn("⚠ {n} way whose role says the other way (orange arrow)", "⚠ {n} ways whose roles say the other way (orange arrows)", against), &|l| matches!(l.brk, Break::AgainstRole { .. })));
             }
             if inner > 0 {
-                go = go.or(warn(ui, crate::i18n::trn("⚠ {n} route in it with breaks of its own (orange ring)", "⚠ {n} routes in it with breaks of their own (orange rings)", inner), &|l| l.inner > 0));
+                warned = warned.or(warn(ui, crate::i18n::trn("⚠ {n} route in it with breaks of its own (orange ring)", "⚠ {n} routes in it with breaks of their own (orange rings)", inner), &|l| l.inner > 0));
             }
             if gaps + branches + forks + midways + against + inner > 0 {
                 ui.label(crate::theme::hint(tr("Click a warning to go to its mark. Click a mark to see it on the map and fix it")));
             }
-            if let Some(i) = go {
+            if let Some(i) = warned {
                 self.went = Some((rp, i));
                 self.focus = Some(crate::continuity::about_row(members, &links, i));
                 self.moved = Some((rp, i, i, std::time::Instant::now()));
             }
         }
+        go = go.or(warned);
         let list_id = egui::Id::unique(("members-list", rp));
         self.members_list = Some(list_id);
         if ui.memory(|m| m.has_focus(list_id)) {
@@ -2340,6 +2353,11 @@ impl Props {
                             self.suggest = Some((sid.clone(), resp.rect, resp.id));
                             self.suggest_sel = None;
                         }
+                        if let Some((x, at, _)) = &mut self.suggest
+                            && *x == sid
+                        {
+                            *at = resp.rect;
+                        }
                         let listed = self.suggest.as_ref().is_some_and(|(x, ..)| *x == sid);
                         let mut chosen = None;
                         if listed {
@@ -2348,16 +2366,24 @@ impl Props {
                         }
                         let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
                         let waiting = resp.lost_focus() && Self::over_suggestions(ui.ctx(), &sid);
+                        let entered = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let chosen_now = chosen.is_some();
                         let role = chosen.or_else(|| (resp.lost_focus() && !escaped && !waiting).then_some(typed));
                         if let Some(role) = role {
                             let several = is_picked && picked.len() > 1;
-                            if several && picked.iter().any(|&j| ds.str(members[j].role) != role) {
-                                out.push(ActionCall::new("relation.set_roles", json!({ "relation": rid, "indices": picked, "role": role })));
+                            let meant = chosen_now || entered || role != ds.str(m.role);
+                            let call = if several && meant && picked.iter().any(|&j| ds.str(members[j].role) != role) {
+                                Some(ActionCall::new("relation.set_roles", json!({ "relation": rid, "indices": picked, "role": role })))
+                            } else if !several && role != ds.str(m.role) {
+                                Some(ActionCall::new("relation.set_role", json!({ "relation": rid, "index": i, "role": role })))
+                            } else {
+                                None
+                            };
+                            if let Some(call) = call {
+                                out.push(call);
                                 if let Some(p) = &mut self.picked {
                                     p.expect(sent_by_order(&(0..n).collect::<Vec<_>>()));
                                 }
-                            } else if !several && role != ds.str(m.role) {
-                                out.push(ActionCall::new("relation.set_role", json!({ "relation": rid, "index": i, "role": role })));
                             }
                             self.role_edit = None;
                             ui.memory_mut(|m| m.surrender_focus(role_id));
@@ -2675,7 +2701,7 @@ impl Props {
                 if f.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     give = Some(text.trim().to_string());
                 }
-                if ui.input(|i| i.key_pressed(egui::Key::Escape)) && f.has_focus() {
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) && (f.has_focus() || f.lost_focus()) {
                     close = true;
                 }
                 if ui.small_button(tr("Set role")).clicked() {
@@ -3086,9 +3112,18 @@ use mapache_core::measure::{format_area as fmt_area, format_length as fmt_length
 
 fn two_numbers(text: &str) -> Option<[f64; 2]> {
     let mut parts = text.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty());
-    let a: f64 = parts.next()?.parse().ok()?;
-    let b: f64 = parts.next()?.parse().ok()?;
+    let a: f64 = parts.next()?.parse().ok().filter(|v: &f64| v.is_finite())?;
+    let b: f64 = parts.next()?.parse().ok().filter(|v: &f64| v.is_finite())?;
     parts.next().is_none().then_some([a, b])
+}
+
+fn lat_lon([a, b]: [f64; 2]) -> Option<[f64; 2]> {
+    let fits = |lat: f64, lon: f64| lat.abs() <= 90.0 && lon.abs() <= 180.0;
+    if fits(a, b) {
+        Some([a, b])
+    } else {
+        fits(b, a).then_some([b, a])
+    }
 }
 
 fn measure_line(ds: &DataSet, sel: &[Prim]) -> Option<String> {
@@ -3461,9 +3496,13 @@ mod tests {
         assert_eq!(two_numbers(" 40.4 -3.7 "), Some([40.4, -3.7]));
         assert_eq!(two_numbers("40.4,-3.7"), Some([40.4, -3.7]));
         assert_eq!(two_numbers("-96.7261419, 17.0588889"), Some([-96.7261419, 17.0588889]));
-        for bad in ["40.4", "1, 2, 3", "north, south", ""] {
+        for bad in ["40.4", "1, 2, 3", "north, south", "", "NaN, 3", "40.4, inf"] {
             assert_eq!(two_numbers(bad), None, "{bad}");
         }
+        assert_eq!(lat_lon([40.4, -3.7]), Some([40.4, -3.7]));
+        assert_eq!(lat_lon([-96.7261419, 17.0588889]), Some([17.0588889, -96.7261419]));
+        assert_eq!(lat_lon([95.0, 200.0]), None);
+        assert_eq!(lat_lon([120.0, 100.0]), None);
     }
 
     #[test]

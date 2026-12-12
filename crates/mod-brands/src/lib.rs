@@ -216,7 +216,7 @@ mod tests {
         assert_eq!(ds.tag(unnamed, "name"), Some("Lidl"));
         assert_eq!(ds.tag(unnamed, "brand"), Some("Lidl"));
         assert!(tools::SetBrand.run(&mut ds, &[unnamed], &json!({ "id": "nope" })).is_err());
-        let tags = ds.tags_with(unnamed, &[("opening_hours", Some("Mo-Sa 09:00-21:30"))]);
+        let tags = ds.tags_with(unnamed, [("opening_hours", Some("Mo-Sa 09:00-21:30"))]);
         ds.apply_all(vec![mapache_core::Edit::Tags { prim: unnamed, tags }]);
         assert_eq!(ds.tag(unnamed, "brand:wikipedia"), Some("es:Lidl"));
         let out = tools::SetBrand.run(&mut ds, &[unnamed], &json!({ "id": "mercadona-d9bffc" })).unwrap();
@@ -224,6 +224,12 @@ mod tests {
         assert_eq!((ds.tag(unnamed, "brand"), ds.tag(unnamed, "brand:wikidata"), ds.tag(unnamed, "name")), (Some("Mercadona"), Some("Q377705"), Some("Mercadona")));
         assert_eq!(ds.tag(unnamed, "brand:wikipedia"), None);
         assert_eq!(ds.tag(unnamed, "opening_hours"), Some("Mo-Sa 09:00-21:30"));
+        let local = node(&mut ds, 40.42, -3.70, &[("shop", "supermarket"), ("brand", "Súper Paco"), ("brand:wikidata", "Q1"), ("brand:es", "Súper Paco"), ("opening_hours", "24/7")]);
+        let out = tools::SetBrand.run(&mut ds, &[local], &json!({ "id": "mercadona-d9bffc" })).unwrap();
+        ds.apply_all(out.command.edits);
+        assert_eq!((ds.tag(local, "brand"), ds.tag(local, "brand:wikidata")), (Some("Mercadona"), Some("Q377705")));
+        assert_eq!(ds.tag(local, "brand:es"), None);
+        assert_eq!(ds.tag(local, "opening_hours"), Some("24/7"));
         let out = tools::SetBrand.run(&mut ds, &[unnamed], &json!({ "id": "mercadona-d9bffc", "remove": true })).unwrap();
         ds.apply_all(out.command.edits);
         assert_eq!((ds.tag(unnamed, "brand"), ds.tag(unnamed, "brand:wikidata")), (None, None));

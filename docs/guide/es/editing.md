@@ -409,9 +409,11 @@ Al seleccionar una relación, sus miembros aparecen en el panel derecho:
   seleccionados y sus medidas (longitud, área y perímetro, o
   la latitud y longitud de un punto: arrastra cualquiera de lado, o
   haz clic en sus flechas, para mover el punto poco a poco, unos 10 cm
-  por paso, diez veces más con `Mayús`; o haz doble clic para escribir,
-  o pega un par en cualquiera de los dos; el botón que les sigue las
-  intercambia si vienen al revés). Haz clic encima en **Enfocar este objeto** —o usa
+  por paso, diez veces más con `Mayús`, y `Esc` mientras arrastras lo
+  deja donde estaba; o haz doble clic para escribir: el punto se mueve
+  al pulsar `Intro` y `Esc` deshace lo escrito; o pega un par en
+  cualquiera de los dos; el botón que les sigue las intercambia si
+  vienen al revés). Haz clic encima en **Enfocar este objeto** —o usa
   **Vista → Enfocar la selección**— para dejar en el mapa solo la
   selección. Mientras está activo, la parte superior del panel derecho
   indica cuántos objetos están enfocados, con botones para **Seleccionar

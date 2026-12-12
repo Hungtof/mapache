@@ -509,7 +509,10 @@ pub fn geometries_for(ds: &DataSet, p: Prim) -> Vec<Geometry> {
 pub fn selection_geometries(ds: &DataSet, sel: &[Prim]) -> Vec<Vec<Geometry>> {
     let mut sets: Vec<Vec<Geometry>> = Vec::new();
     for &p in sel.iter().take(300) {
-        let g = geometries_for(ds, p);
+        let mut g = geometries_for(ds, p);
+        if matches!(p, Prim::Relation(_)) && g == [Geometry::Area] {
+            g.push(Geometry::Relation);
+        }
         if !sets.contains(&g) {
             sets.push(g);
         }

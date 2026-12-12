@@ -169,8 +169,11 @@ fn could_be_tag(k: &str, v: &str) -> bool {
 }
 
 fn names_objects(text: &str) -> bool {
+    if text.len() > 64 * 1024 || text.lines().any(|l| l.split("://").next().is_some_and(|k| k.contains('='))) {
+        return false;
+    }
     let (ids, bad) = mapache_core::OsmId::parse_list(text);
-    text.len() <= 64 * 1024 && !ids.is_empty() && bad.is_empty()
+    !ids.is_empty() && bad.is_empty()
 }
 
 fn is_session(p: &std::path::Path) -> bool {
@@ -274,7 +277,7 @@ struct App {
     tool_bar_rect: Option<egui::Rect>,
     tool_rects: Vec<(String, egui::Rect)>,
     session_path: Option<PathBuf>,
-    session_saved: Vec<(u64, usize)>,
+    session_saved: Vec<(u64, u64)>,
     title: String,
     accounts: Vec<mapache_editor::Account>,
     notes: notes_ui::Notes,
@@ -282,8 +285,8 @@ struct App {
     quit_confirmed: bool,
     quit_after_upload: bool,
     reset_asking: bool,
-    merge_asking: Option<(ActionCall, mapache_editor::MergeReport)>,
-    far_drag_asking: Option<(ActionCall, f64)>,
+    merge_asking: Option<(u64, ActionCall, mapache_editor::MergeReport)>,
+    far_drag_asking: Option<(u64, ActionCall, f64)>,
     mode_change: Option<ModeChange>,
     link_choice: Option<remote::Command>,
     start: start_ui::StartWindow,
@@ -818,7 +821,7 @@ impl App {
         match call.action.as_str() {
             _ if call.params.get("ask_far").is_some() => {
                 let meters = call.params.as_object_mut().and_then(|p| p.remove("ask_far")).and_then(|v| v.as_f64()).unwrap_or_default();
-                self.far_drag_asking = Some((call, meters));
+                self.far_drag_asking = self.editor.layer().map(|l| (l.uid, call, meters));
                 return;
             }
             "tool.merge_into" => {
@@ -842,7 +845,7 @@ impl App {
                 match ends(&self.editor).and_then(|(from, to)| self.editor.merge_report(from, to)) {
                     Ok(r) if r.is_empty() => {}
                     Ok(r) => {
-                        self.merge_asking = Some((call, r));
+                        self.merge_asking = self.editor.layer().map(|l| (l.uid, call, r));
                         return;
                     }
                     Err(e) => {
@@ -2394,7 +2397,7 @@ impl App {
     }
 
     fn dispatch(&mut self, id: &str) {
-        if (id == "edit.undo" || id == "edit.redo") && (self.map.drawing_way() || self.map.rect_mode.is_some()) {
+        if (id == "edit.undo" || id == "edit.redo") && self.map.takes_back_drawn() {
             if id == "edit.undo" {
                 self.map.take_back_drawn();
             }
@@ -2422,7 +2425,8 @@ impl App {
 
     fn can_run(&self, id: &str) -> bool {
         match id {
-            "edit.undo" if self.map.drawing_way() || self.map.rect_mode.is_some() => true,
+            "edit.undo" if self.map.takes_back_drawn() => true,
+            "edit.redo" if self.map.takes_back_drawn() => false,
             "app.save" | "app.save_as" | "app.export_journal" | "app.replace_tags" | "view.zoom_data" => self.editor.layer().is_some(),
             "app.review" | "app.export_changes" => self.has_upload(),
             "app.download_view" => self.map.scale < 60.0,
@@ -2953,7 +2957,8 @@ impl App {
             self.typed_in_field = true;
         }
         let field = ctx.egui_wants_keyboard_input();
-        let busy = self.palette.open || self.uploading() || self.settings_win.capturing();
+        let modal = ctx.memory(|m| m.top_modal_layer()).is_some();
+        let busy = self.palette.open || self.uploading() || self.settings_win.capturing() || modal;
         if !busy && (!field || !self.typed_in_field) && self.shapes_win.hovered(ctx) && self.shapes_win.keys(ctx) {
             return;
         }
@@ -2998,7 +3003,7 @@ impl App {
             return;
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            if self.props.stop_map_mode() {
+            if self.props.cancel_coords_drag() || self.props.stop_map_mode() {
                 return;
             }
             if self.map.pending_area.take().is_some() {
@@ -3151,11 +3156,11 @@ impl App {
 
 impl App {
     fn unsaved_layers(&self) -> Vec<String> {
-        self.editor.layers().iter().filter(|l| l.has_unsaved_edits() && !self.session_saved.contains(&(l.uid, l.history.len_done()))).map(|l| l.name.clone()).collect()
+        self.editor.layers().iter().filter(|l| l.has_unsaved_edits() && !self.session_saved.contains(&(l.uid, l.ds.generation()))).map(|l| l.name.clone()).collect()
     }
 
     fn note_session_saved(&mut self) {
-        self.session_saved = self.editor.layers().iter().map(|l| (l.uid, l.history.len_done())).collect();
+        self.session_saved = self.editor.layers().iter().map(|l| (l.uid, l.ds.generation())).collect();
     }
 
     fn ask_session_path(&self) -> Option<PathBuf> {
@@ -3550,6 +3555,8 @@ impl App {
         self.remote_after = None;
         self.zoom_target = None;
         self.keep_view = false;
+        self.far_drag_asking = None;
+        self.merge_asking = None;
         self.start_layer_due = true;
         self.set_status(tr("New session").into());
     }
@@ -3723,7 +3730,10 @@ impl App {
     }
 
     fn merge_guard(&mut self, ctx: &egui::Context) {
-        let Some((call, report)) = &self.merge_asking else { return };
+        if self.merge_asking.as_ref().is_some_and(|(uid, ..)| self.editor.layer().map(|l| l.uid) != Some(*uid)) {
+            self.merge_asking = None;
+        }
+        let Some((_, call, report)) = &self.merge_asking else { return };
         let choice = theme::confirm(ctx, "merge_into", "merge", tr("Merge anyway?"), tr("Merge"), false, |ui| {
             if !report.collisions.is_empty() {
                 ui.add_space(theme::space::S);
@@ -3765,7 +3775,10 @@ impl App {
     }
 
     fn far_drag_guard(&mut self, ctx: &egui::Context) {
-        let Some((call, meters)) = &self.far_drag_asking else { return };
+        if self.far_drag_asking.as_ref().is_some_and(|(uid, ..)| self.editor.layer().map(|l| l.uid) != Some(*uid)) {
+            self.far_drag_asking = None;
+        }
+        let Some((_, call, meters)) = &self.far_drag_asking else { return };
         let title = trf("Move it {distance}?", &[("distance", &mapache_core::measure::format_length(*meters))]);
         let choice = theme::confirm(ctx, "far_drag", "move", &title, tr("Move"), false, |ui| {
             ui.label(tr("That is farther than a drag usually goes: the pointer may have grabbed it instead of the map."));
@@ -4235,7 +4248,7 @@ impl eframe::App for App {
                     app_cmds.push(if self.review.open { "app.review_close" } else { "app.review" });
                 }
                 group(ui);
-                let drawing = self.map.drawing_way() || self.map.rect_mode.is_some();
+                let drawing = self.map.takes_back_drawn();
                 if tool_button(ui, "undo-2", &key_tip(tr("Undo"), "edit.undo"), drawing || self.editor.check("edit.undo").is_ok()) {
                     if drawing {
                         self.map.take_back_drawn();
@@ -4243,7 +4256,7 @@ impl eframe::App for App {
                         calls.push(ActionCall::new("edit.undo", Value::Null));
                     }
                 }
-                if tool_button(ui, "redo-2", &key_tip(tr("Redo"), "edit.redo"), self.editor.check("edit.redo").is_ok()) {
+                if tool_button(ui, "redo-2", &key_tip(tr("Redo"), "edit.redo"), !drawing && self.editor.check("edit.redo").is_ok()) {
                     calls.push(ActionCall::new("edit.redo", Value::Null));
                 }
                 let shapes_on = self.editor.modules().any(|(m, on)| on && m.id == "shapes");
@@ -5951,6 +5964,7 @@ mod tag_clipboard_tests {
         assert!(names_objects("w1, n2"));
         assert!(names_objects("https://www.openstreetmap.org/node/14478871320"));
         assert!(!names_objects("highway=residential\nref=w12"));
+        assert!(!names_objects("source=https://www.openstreetmap.org/way/123"));
         assert!(!names_objects("Calle 5 de Mayo"));
         assert!(!names_objects("https://www.openstreetmap.org/#map=18/19.4/-99.1"));
         assert!(!names_objects(""));

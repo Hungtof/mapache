@@ -1071,7 +1071,7 @@ mod tests {
         let l = ed.layer_mut().unwrap();
         let (Some(Prim::Node(n1)), Some(Prim::Node(n2))) = (l.ds.find("n1".parse().unwrap()), l.ds.find("n2".parse().unwrap())) else { panic!() };
         let was = l.ds.coord(n2);
-        let (t1, t2) = (l.ds.tags_with(Prim::Node(n1), &[("name", Some("C"))]), l.ds.tags_with(Prim::Node(n2), &[("name", Some("D"))]));
+        let (t1, t2) = (l.ds.tags_with(Prim::Node(n1), [("name", Some("C"))]), l.ds.tags_with(Prim::Node(n2), [("name", Some("D"))]));
         let mut cmd = Command::new("edit");
         cmd.push(Edit::Tags { prim: Prim::Node(n1), tags: t1 });
         cmd.push(Edit::Tags { prim: Prim::Node(n2), tags: t2 });

@@ -379,9 +379,10 @@ Selecting a relation lists its members in the right panel:
   (**Mixed types** when mixed), count, and measurements (length, area
   and perimeter, or a point's latitude and longitude: drag either
   sideways, or click its arrows, to nudge the point, about 10 cm a
-  step, ten times as much with `Shift`; or double-click to type, or
-  paste a pair into either; the button after them swaps them when they
-  came the other way round). Click **Focus on this object** above
+  step, ten times as much with `Shift`, `Esc` while dragging to leave
+  it where it was; or double-click to type, the point moving on `Enter`
+  and `Esc` taking the typing back, or paste a pair into either; the
+  button after them swaps them when they came the other way round). Click **Focus on this object** above
   it — or use **View → Focus on the Selection** — to hide everything
   else on the map while you work. While focus mode is active, the top of
   the right panel shows how many objects are in focus, with **Select

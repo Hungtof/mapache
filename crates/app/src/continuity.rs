@@ -37,17 +37,20 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
             _ => None,
         });
     }
-    if !l.way {
-        return out;
-    }
     let p = ui.painter();
     let ink = ui.visuals().text_color().gamma_multiply(0.7);
     let stroke = Stroke::new(1.5, ink);
-    let orange = crate::theme::warning(ui);
-    let red = crate::theme::error(ui);
     let (x0, x1, mid) = (rect.left() + 6.0, rect.left() + 16.0, rect.center().y);
     let reach = ui.spacing().item_spacing.y / 2.0 + 0.5;
     let (top, bottom) = (rect.top() - reach, rect.bottom() + reach);
+    if !l.way {
+        if l.ring == Some(RingPart::Middle) {
+            p.line_segment([pos2(x1, top), pos2(x1, bottom)], stroke);
+        }
+        return out;
+    }
+    let orange = crate::theme::warning(ui);
+    let red = crate::theme::error(ui);
     let arrow = |x: f32, dir: i8, color: Color32| {
         let s = dir as f32 * 3.5;
         egui::Shape::convex_polygon(vec![pos2(x - 3.5, mid - s / 2.0), pos2(x + 3.5, mid - s / 2.0), pos2(x, mid + s / 2.0 + dir as f32)], color, Stroke::NONE)
@@ -203,7 +206,7 @@ pub fn gap_row(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Lin
     };
     let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), crate::theme::ROW));
     let resp = ui.interact(row, ui.scope_id().with(("gap-row", i)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Zoom here"));
-    if resp.hovered() {
+    if ui.rect_contains_pointer(row) {
         ui.painter().rect_filled(row, crate::theme::ROW_RADIUS, ui.visuals().widgets.hovered.weak_bg_fill);
         out.gap = Some((from, to));
     }

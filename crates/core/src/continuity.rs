@@ -368,10 +368,11 @@ fn mark_rings(links: &mut [Link], ends: &[Option<(NodeIdx, NodeIdx)>]) {
         let run = &rows[s..=e];
         let simple = run.len() >= 2 && run.iter().all(|&k| !links[k].closed && !links[k].branch && links[k].lane == Lane::None && walk(links, k).is_some());
         if simple && walk(links, run[0]).map(|w| w.0) == walk(links, run[run.len() - 1]).map(|w| w.1) {
-            for (n, &k) in run.iter().enumerate() {
-                links[k].ring = Some(match n {
-                    0 => RingPart::First,
-                    n if n == run.len() - 1 => RingPart::Last,
+            let (first, last) = (run[0], run[run.len() - 1]);
+            for (k, l) in links.iter_mut().enumerate().take(last + 1).skip(first) {
+                l.ring = Some(match k {
+                    k if k == first => RingPart::First,
+                    k if k == last => RingPart::Last,
                     _ => RingPart::Middle,
                 });
             }
@@ -566,6 +567,9 @@ mod tests {
         assert_eq!(ring(continuity(&ds, &[a, b])), [None, None], "open");
         assert_eq!(ring(continuity(&ds, &[a, b, c, on])), [None; 4], "the chain goes on past where it started");
         assert!(wide(&continuity(&ds, &[a, b, c])));
+        let stop = Member { prim: Prim::Node(n[4]), role: Sym::EMPTY };
+        let (a, b, c) = (role(&mut ds, a, "forward"), role(&mut ds, b, "backward"), role(&mut ds, c, "forward"));
+        assert_eq!(ring(continuity(&ds, &[a, stop, b, c])), [Some(First), Some(Middle), Some(Middle), Some(Last)]);
     }
 
     #[test]

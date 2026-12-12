@@ -156,3 +156,28 @@ fn turns_for_some_vehicles_or_hours_only() {
     assert!(turn(0.0).partial.is_empty(), "straight on is the lorries' only way");
     assert_eq!(turn(90.0).partial, ["only_straight_on (hgv)"], "right");
 }
+
+#[test]
+fn restrictions_limited_in_other_ways() {
+    let mut b = B::new();
+    let c = b.point(0.0, 0.0);
+    let street = |b: &mut B, lat: f64, lon: f64| {
+        let end = b.point(lat, lon);
+        b.way(&[end, c], &[("highway", "residential")])
+    };
+    let (n, s, e, w) = (street(&mut b, 0.001, 0.0), street(&mut b, -0.001, 0.0), street(&mut b, 0.0, 0.001), street(&mut b, 0.0, -0.001));
+    let turn = |from, to| vec![(Prim::Way(from), "from"), (Prim::Node(c), "via"), (Prim::Way(to), "to")];
+    b.rel(&turn(s, w), &[("type", "restriction"), ("restriction", "no_left_turn"), ("restriction:bus", "none")]);
+    b.rel(&turn(s, e), &[("type", "restriction"), ("restriction:conditional", "no_entry@(22:00-06:00)")]);
+    b.rel(&turn(s, n), &[("type", "restriction")]);
+    b.rel(&[(Prim::Way(w), "from"), (Prim::Node(c), "via")], &[("type", "restriction"), ("restriction:hgv", "only_straight_on")]);
+    b.ds.finish_load();
+    let a = junction::analyze(&b.ds, c);
+    let from_south = arm(&b.ds, &a, 180.0);
+    let turn = |bearing| a.turns.iter().find(|t| t.from == from_south && t.to == arm(&b.ds, &a, bearing)).unwrap();
+    assert_eq!(turn(270.0).partial, ["no_left_turn, none (bus)"], "left: not for everyone");
+    assert_eq!(a.restrictions.iter().find(|x| x.value.is_none() && x.detail.is_some()).unwrap().partial_rule, junction::Rule::Other, "no_entry@ isn't a no_ turn");
+    assert!(turn(0.0).partial.is_empty(), "a restriction that says nothing limits nothing");
+    let from_west = arm(&b.ds, &a, 270.0);
+    assert!(a.turns.iter().filter(|t| t.from == from_west).all(|t| t.partial.is_empty()), "an only_ without its to limits nothing");
+}
