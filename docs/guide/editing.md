@@ -301,8 +301,15 @@ Selecting a relation lists its members in the right panel:
   click its position on the continuity bar at the left to zoom to it, or
   double-click to select it on the map. Gaps appear in red (orange where
   a route continues onto an unsplit way, with a button to split it
-  there). Hovering either side of a gap draws a dashed red line on the
-  map; clicking a warning above the list jumps to the next issue.
+  there). In a route, each gap also has a row of its own between the
+  two members it separates, with its length: clicking it zooms to the
+  gap, and its buttons offer the fix (bring here the member that goes
+  on, fill it along the streets). Hovering either side of a gap draws a
+  dashed red line on the map; clicking a warning above the list jumps to
+  the next issue.
+  Clicking a mark opens its menu, **Zoom here** first: it zooms to what
+  the mark is about even when that is already in sight, and a gap's
+  dashed line stays until you click the map.
   Where a route splits into ways with the `forward` or `backward` role,
   going one way along some and coming back along others, the bar shows
   two lanes that part and meet again; a way the route goes along against
@@ -310,6 +317,9 @@ Selecting a relation lists its members in the right panel:
   In a superroute, each downloaded route is a row of the bar, joined to
   its neighbors by where it starts and ends; one with breaks of its own
   gets an orange ring, and clicking it offers to open that route.
+  Ways that close into a ring together, one after another in the list,
+  are joined by a loop on the right of the bar (a closed way alone has a
+  circle).
 - **Sort and reverse**: the **Sort** icon in the Members header orders
   the whole relation, or right-click a member for **Sort from here**
   (keeps earlier members fixed and orders the rest — useful when a route
@@ -350,7 +360,9 @@ Selecting a relation lists its members in the right panel:
 - **Member of / Add to relation**: when objects are selected, **Member
   of** shows which relations contain them (with counts when multiple
   objects are selected), `✕` removes them, and `+` adds the remaining
-  selected objects. **Add to relation** suggests nearby relations before
+  selected objects. Clicking a relation there selects it, with its
+  members list scrolled to the objects you had selected, which stay
+  selected in the list. **Add to relation** suggests nearby relations before
   you even type and inserts route ways where they connect.
 - **Build on the map**: turn on the pointer button in the **Members**
   header to click objects directly on the map to add them (clicking an

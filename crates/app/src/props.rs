@@ -39,6 +39,7 @@ pub struct Props {
     shown: Option<Shown>,
     button_marks: Vec<mapache_editor::module::Mark>,
     gap_mark: Option<mapache_editor::module::Mark>,
+    kept_gap: Option<(Prim, u64, mapache_editor::module::Mark)>,
     text: String,
     fields: FxHashMap<String, String>,
     pub(crate) search: Option<String>,
@@ -52,6 +53,7 @@ pub struct Props {
     member_drag: Option<(Prim, Vec<usize>, String, u64)>,
     went: Option<(Prim, usize)>,
     picked: Option<crate::members_list::Picked>,
+    came_from: Option<(Prim, Vec<usize>)>,
     members_copied: Option<CopiedMembers>,
     role_for: Option<String>,
     links: Option<((Prim, u64), Vec<crate::continuity::Link>)>,
@@ -1268,6 +1270,9 @@ impl Props {
         self.button_marks.clear();
         self.gap_mark = None;
         self.coords_mark = None;
+        if ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !ui.clip_rect().contains(p))) || self.kept_gap.as_ref().is_some_and(|(p, ..)| editor.selection() != [*p]) {
+            self.kept_gap = None;
+        }
         self.hover.clear();
         self.click = None;
         self.members_list = None;
@@ -1793,6 +1798,7 @@ impl Props {
             self.member_of = Some((key, member_of_rows(ds, sel)));
         }
         let Some(cache) = self.member_of.take() else { return };
+        let mut came_from = None;
         let rows = &cache.1;
         let many = sel.len() > 1;
         let rels = rows.iter().filter(|w| w.first).count();
@@ -1849,6 +1855,7 @@ impl Props {
                     let link = egui::Label::new(RichText::new(&name).color(ui.visuals().hyperlink_color)).truncate().selectable(false).sense(egui::Sense::click());
                     if ui.add(link).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         out.push(crate::map::select(ds, &[rp]));
+                        came_from = Some((rp, row.indices.clone()));
                     }
                     ui.add(egui::Label::new(RichText::new(role).weak()).truncate());
                 });
@@ -1923,6 +1930,9 @@ impl Props {
                 });
             });
         }
+        if came_from.is_some() {
+            self.came_from = came_from;
+        }
         self.member_of = Some(cache);
     }
 }
@@ -1989,7 +1999,8 @@ fn relation_label(editor: &Editor, ds: &DataSet, r: mapache_core::RelIdx) -> Str
 }
 
 impl Props {
-    fn member_drop(&mut self, ui: &mut egui::Ui, ds: &DataSet, r: mapache_core::RelIdx, rid: &str, top: f32, out: &mut Vec<ActionCall>) {
+    #[allow(clippy::too_many_arguments)]
+    fn member_drop(&mut self, ui: &mut egui::Ui, ds: &DataSet, r: mapache_core::RelIdx, rid: &str, top: f32, list_rows: &[ListRow], out: &mut Vec<ActionCall>) {
         let rp = Prim::Relation(r);
         let Some((_, rows, carried, _)) = self.member_drag.clone().filter(|(p, _, _, g)| *p == rp && *g == ds.generation()) else {
             self.member_drag = None;
@@ -1998,8 +2009,9 @@ impl Props {
         let n = ds.relation(r).members.len();
         let gap = ui.spacing().item_spacing.y;
         let step = crate::theme::ROW + gap;
-        let list = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), top..=(top + n as f32 * step));
-        let at = ui.ctx().pointer_latest_pos().filter(|p| list.expand2(egui::vec2(0.0, step)).contains(*p)).map(|p| (((p.y - top) / step).round().max(0.0) as usize).min(n));
+        let list = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), top..=(top + list_rows.len() as f32 * step));
+        let slot = ui.ctx().pointer_latest_pos().filter(|p| list.expand2(egui::vec2(0.0, step)).contains(*p)).map(|p| (((p.y - top) / step).round().max(0.0) as usize).min(list_rows.len()));
+        let at = slot.map(|k| list_rows[..k].iter().filter(|x| matches!(x, ListRow::Member(_))).count());
         let cancel = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         if cancel || !ui.input(|i| i.pointer.primary_down()) {
             self.member_drag = None;
@@ -2019,8 +2031,8 @@ impl Props {
         }
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         ui.ctx().request_repaint();
-        if let Some(at) = at {
-            let y = top + at as f32 * step - gap / 2.0;
+        if let Some(k) = slot {
+            let y = top + k as f32 * step - gap / 2.0;
             crate::ui::drop_line(ui, list.x_range(), y);
         }
         if let Some(p) = ui.ctx().pointer_latest_pos() {
@@ -2050,6 +2062,11 @@ impl Props {
         let members = &ds.relation(r).members;
         let n = members.len();
         self.picked.get_or_insert_with(|| Picked::new(rp, ds.generation())).sync(rp, ds.generation(), n);
+        let came: Option<usize> = self.came_from.take_if(|(p, _)| *p == rp).and_then(|(_, rows)| {
+            let rows: Vec<usize> = rows.into_iter().filter(|&i| i < n).collect();
+            self.picked.as_mut()?.set(&rows);
+            rows.first().copied()
+        });
         let id = if open { "props.members" } else { "props.members.raw" };
         let missing = ds.members_to_download(r).0.len();
         let alone = editor.selection() == [rp];
@@ -2163,7 +2180,14 @@ impl Props {
             },
         };
         let wide = crate::continuity::wide(&links);
-        let mut go: Option<usize> = None;
+        match &self.kept_gap {
+            Some((p, g, mark)) if *p == rp && *g == ds.generation() => self.gap_mark = Some(mark.clone()),
+            _ => self.kept_gap = None,
+        }
+        let mut go: Option<usize> = came;
+        if let Some(i) = came {
+            self.moved = Some((rp, i, i, std::time::Instant::now()));
+        }
         if chained && !rings {
             use crate::continuity::Break;
             let gaps = links.iter().filter(|l| matches!(l.brk, Break::Gap { .. })).count();
@@ -2243,7 +2267,17 @@ impl Props {
         self.picked_prims = picked.iter().map(|&i| members[i].prim).filter(|&p| ds.is_live(p) && seen.insert(p)).collect();
         let mut clicked: Option<(usize, bool)> = None;
         let top = ui.cursor().top();
-        crate::theme::virtual_rows_to(ui, crate::theme::ROW, n, go, |ui, i| {
+        let rows: Vec<ListRow> = (0..n).flat_map(|i| links.get(i).filter(|l| matches!(l.brk, crate::continuity::Break::Gap { .. })).map(|_| ListRow::Gap(i)).into_iter().chain([ListRow::Member(i)])).collect();
+        let go = go.and_then(|i| rows.iter().position(|x| *x == ListRow::Member(i)));
+        crate::theme::virtual_rows_to(ui, crate::theme::ROW, rows.len(), go, |ui, k| {
+                let i = match rows[k] {
+                    ListRow::Member(i) => i,
+                    ListRow::Gap(i) => {
+                        let c = crate::continuity::gap_row(ui, ds, members, &links, i, wide, fillable.contains(&i));
+                        self.cell_did(ds, r, &rid, i, &fillable, c, out);
+                        return;
+                    }
+                };
                 let m = members[i];
                 let is_picked = picked.binary_search(&i).is_ok();
                 let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), crate::theme::ROW));
@@ -2285,50 +2319,7 @@ impl Props {
                 }
                 ui.horizontal(|ui| {
                     let c = if chained { crate::continuity::cell(ui, ds, members, &links, i, wide, fillable.contains(&i)) } else { Default::default() };
-                    if !c.hover.is_empty() {
-                        self.hover = c.hover;
-                    }
-                    if let Some((a, b)) = c.gap {
-                        let at = |n| {
-                            let p = ds.coord(n);
-                            [p.lat(), p.lon()]
-                        };
-                        self.gap_mark = Some(mapache_editor::module::Mark::Gap { from: at(a), to: at(b) });
-                    }
-                    if c.focus.is_some() {
-                        self.focus = c.focus;
-                    }
-                    if c.fit.is_some() {
-                        self.fit = c.fit;
-                    }
-                    match c.fix {
-                        Some(crate::continuity::Fix::Remove(ix)) => {
-                            if let Some(p) = &mut self.picked {
-                                p.expect(sent_by_removing(n, &ix));
-                            }
-                            out.push(ActionCall::new("relation.remove_members", json!({ "relation": rid, "indices": ix })));
-                        }
-                        Some(crate::continuity::Fix::Split { way, at }) => {
-                            out.push(crate::map::select(ds, &[Prim::Node(at), members[way].prim]));
-                            out.push(ActionCall::new("tool.split_way", json!({})));
-                            out.push(crate::map::select(ds, &[rp]));
-                        }
-                        Some(crate::continuity::Fix::SetRole { member, role }) => {
-                            out.push(ActionCall::new("relation.set_role", json!({ "relation": rid, "index": member, "role": role })));
-                        }
-                        Some(crate::continuity::Fix::MoveHere(from)) => {
-                            out.push(ActionCall::new("relation.move_member", json!({ "relation": rid, "from": from, "to": i })));
-                            self.moved = Some((rp, i, from, std::time::Instant::now()));
-                        }
-                        None => {}
-                    }
-                    if let Some(p) = c.open {
-                        out.push(crate::map::select(ds, &[p]));
-                    }
-                    if c.fill {
-                        let g = fillable.iter().position(|&m| m == i).unwrap_or(0);
-                        out.push(ActionCall::new("tool.pt_fill_gaps", json!({ "gaps": [g] })));
-                    }
+                    self.cell_did(ds, r, &rid, i, &fillable, c, out);
                     let icon = icons::prim(ds, m.prim);
                     ui.add(egui::Label::new(RichText::new(icons::icon(icon)).weak()).selectable(false));
                     let role_id = egui::Id::unique(("member-role", rp, i));
@@ -2424,7 +2415,7 @@ impl Props {
                     ui.painter().rect_filled(row, crate::theme::ROW_RADIUS, ui.visuals().panel_fill.gamma_multiply(0.7));
                 }
         });
-        self.member_drop(ui, ds, r, &rid, top, out);
+        self.member_drop(ui, ds, r, &rid, top, &rows, out);
         let area = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), top..=ui.cursor().top().max(top));
         ui.interact(area, list_id, egui::Sense::focusable_noninteractive());
         if let Some((i, right)) = clicked {
@@ -2452,6 +2443,52 @@ impl Props {
             p.click(i, false, k > 0);
         }
         self.picked = Some(p);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn cell_did(&mut self, ds: &DataSet, r: mapache_core::RelIdx, rid: &str, i: usize, fillable: &[usize], c: crate::continuity::CellOut, out: &mut Vec<ActionCall>) {
+        let rp = Prim::Relation(r);
+        let members = &ds.relation(r).members;
+        if !c.hover.is_empty() {
+            self.hover = c.hover;
+        }
+        if let Some((a, b)) = c.gap {
+            self.gap_mark = Some(gap_line(ds, a, b));
+        }
+        if c.fit.is_some() {
+            self.fit = c.fit;
+        }
+        if let Some((a, b)) = c.keep_gap {
+            self.kept_gap = Some((rp, ds.generation(), gap_line(ds, a, b)));
+        }
+        match c.fix {
+            Some(crate::continuity::Fix::Remove(ix)) => {
+                if let Some(p) = &mut self.picked {
+                    p.expect(crate::members_list::sent_by_removing(members.len(), &ix));
+                }
+                out.push(ActionCall::new("relation.remove_members", json!({ "relation": rid, "indices": ix })));
+            }
+            Some(crate::continuity::Fix::Split { way, at }) => {
+                out.push(crate::map::select(ds, &[Prim::Node(at), members[way].prim]));
+                out.push(ActionCall::new("tool.split_way", json!({})));
+                out.push(crate::map::select(ds, &[rp]));
+            }
+            Some(crate::continuity::Fix::SetRole { member, role }) => {
+                out.push(ActionCall::new("relation.set_role", json!({ "relation": rid, "index": member, "role": role })));
+            }
+            Some(crate::continuity::Fix::MoveHere(from)) => {
+                out.push(ActionCall::new("relation.move_member", json!({ "relation": rid, "from": from, "to": i })));
+                self.moved = Some((rp, i, from, std::time::Instant::now()));
+            }
+            None => {}
+        }
+        if let Some(p) = c.open {
+            out.push(crate::map::select(ds, &[p]));
+        }
+        if c.fill {
+            let g = fillable.iter().position(|&m| m == i).unwrap_or(0);
+            out.push(ActionCall::new("tool.pt_fill_gaps", json!({ "gaps": [g] })));
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2670,6 +2707,20 @@ impl Props {
             self.role_for = None;
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ListRow {
+    Member(usize),
+    Gap(usize),
+}
+
+fn gap_line(ds: &DataSet, a: mapache_core::NodeIdx, b: mapache_core::NodeIdx) -> mapache_editor::module::Mark {
+    let at = |n| {
+        let p = ds.coord(n);
+        [p.lat(), p.lon()]
+    };
+    mapache_editor::module::Mark::Gap { from: at(a), to: at(b) }
 }
 
 fn changes(order: &[usize]) -> bool {

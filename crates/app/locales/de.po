@@ -3568,6 +3568,10 @@ msgid "Gap"
 msgstr "Lücke"
 
 #: crates/app/src/continuity.rs
+msgid "Gap of {m} m"
+msgstr ""
+
+#: crates/app/src/continuity.rs
 msgid "Gap: {m} m between the member above and this one"
 msgstr "Lücke: {m} m zwischen dem Mitglied davor und diesem"
 

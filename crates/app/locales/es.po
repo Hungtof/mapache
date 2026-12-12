@@ -3561,6 +3561,10 @@ msgid "Gap"
 msgstr "Hueco"
 
 #: crates/app/src/continuity.rs
+msgid "Gap of {m} m"
+msgstr "Hueco de {m} m"
+
+#: crates/app/src/continuity.rs
 msgid "Gap: {m} m between the member above and this one"
 msgstr "Hueco: {m} m entre el miembro anterior y este"
 

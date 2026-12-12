@@ -9,10 +9,10 @@ pub use mapache_core::continuity::*;
 pub struct CellOut {
     pub hover: Vec<Prim>,
     pub gap: Option<(NodeIdx, NodeIdx)>,
-    pub focus: Option<Vec<Prim>>,
     pub fit: Option<Vec<Prim>>,
     pub fix: Option<Fix>,
     pub fill: bool,
+    pub keep_gap: Option<(NodeIdx, NodeIdx)>,
     pub open: Option<Prim>,
 }
 
@@ -103,6 +103,25 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
             p.add(arrow(x0, l.dir, if matches!(l.brk, Break::AgainstRole { .. }) { orange } else { ink }));
         }
     }
+    if let Some(part) = l.ring {
+        let r = 4.0;
+        let corner = |from: egui::Pos2, bend: egui::Pos2, to: egui::Pos2| p.add(egui::epaint::QuadraticBezierShape::from_points_stroke([from, bend, to], false, Color32::TRANSPARENT, stroke));
+        match part {
+            RingPart::First => {
+                p.line_segment([pos2(x0 + 3.0, mid), pos2(x1 - r, mid)], stroke);
+                corner(pos2(x1 - r, mid), pos2(x1, mid), pos2(x1, mid + r));
+                p.line_segment([pos2(x1, mid + r), pos2(x1, bottom)], stroke);
+            }
+            RingPart::Middle => {
+                p.line_segment([pos2(x1, top), pos2(x1, bottom)], stroke);
+            }
+            RingPart::Last => {
+                p.line_segment([pos2(x1, top), pos2(x1, mid - r)], stroke);
+                corner(pos2(x1, mid - r), pos2(x1, mid), pos2(x1 - r, mid));
+                p.line_segment([pos2(x1 - r, mid), pos2(x0 + 3.0, mid)], stroke);
+            }
+        }
+    }
     if l.inner > 0 && l.lane == Lane::None && !l.branch {
         p.circle_stroke(pos2(x0, mid), 5.0, Stroke::new(1.5, orange));
     }
@@ -137,21 +156,14 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
     let name = |j: usize| ds.label(members[j].prim);
     egui::Popup::menu(&resp).show(|ui| {
         ui.set_max_width(crate::ui::width::INPUT_MD);
-        ui.label(&text);
-        ui.add_space(crate::theme::space::S);
         if ui.button(crate::icons::with("scan-search", tr("Zoom here"))).clicked() {
-            out.focus = Some(prims.clone());
+            out.fit = Some(prims.clone());
+            if let Break::Gap { from, to, .. } = l.brk {
+                out.keep_gap = Some((from, to));
+            }
         }
-        let fix = match &l.fix {
-            Some(Fix::Remove(ix)) if routes(members, ix) => Some(crate::icons::with("x", &trn("Remove this member from the relation", "Remove these {n} members from the relation", ix.len()))),
-            Some(Fix::Remove(ix)) => Some(crate::icons::with("x", &trn("Remove this way from the relation", "Remove these {n} ways from the relation", ix.len()))),
-            Some(Fix::MoveHere(m)) => Some(crate::icons::with("arrow-up", &trf("Move {name} here", &[("name", &name(*m))]))),
-            Some(Fix::Split { way, .. }) => Some(crate::icons::with("scissors", &trf("Split {name} here", &[("name", &name(*way))]))),
-            Some(Fix::SetRole { role, .. }) => Some(crate::icons::with("arrow-left-right", &trf("Change its role to {role}", &[("role", role)]))),
-            None => None,
-        };
-        if let Some(label) = fix
-            && ui.button(label).clicked()
+        if let Some((icon, label)) = fix_label(ds, members, l)
+            && ui.button(crate::icons::with(icon, &label)).clicked()
         {
             out.fix = l.fix.clone();
         }
@@ -161,10 +173,62 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
         if l.inner > 0 && ui.button(crate::icons::with("square-arrow-out-up-right", &trf("Open {name}", &[("name", &name(i))]))).clicked() {
             out.open = Some(members[i].prim);
         }
+        if !text.is_empty() {
+            ui.separator();
+            ui.label(crate::theme::hint(&text));
+        }
     });
     if !text.is_empty() {
         resp.on_hover_text(text);
     }
+    out
+}
+
+fn fix_label(ds: &DataSet, members: &[Member], l: &Link) -> Option<(&'static str, String)> {
+    let name = |j: usize| ds.label(members[j].prim);
+    Some(match l.fix.as_ref()? {
+        Fix::Remove(ix) if routes(members, ix) => ("x", trn("Remove this member from the relation", "Remove these {n} members from the relation", ix.len())),
+        Fix::Remove(ix) => ("x", trn("Remove this way from the relation", "Remove these {n} ways from the relation", ix.len())),
+        Fix::MoveHere(m) => ("arrow-up", trf("Move {name} here", &[("name", &name(*m))])),
+        Fix::Split { way, .. } => ("scissors", trf("Split {name} here", &[("name", &name(*way))])),
+        Fix::SetRole { role, .. } => ("arrow-left-right", trf("Change its role to {role}", &[("role", role)])),
+    })
+}
+
+pub fn gap_row(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link], i: usize, wide: bool, can_fill: bool) -> CellOut {
+    let mut out = CellOut::default();
+    let l = &links[i];
+    let Break::Gap { from, to, meters } = l.brk else {
+        return out;
+    };
+    let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), crate::theme::ROW));
+    let resp = ui.interact(row, ui.scope_id().with(("gap-row", i)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Zoom here"));
+    if resp.hovered() {
+        ui.painter().rect_filled(row, crate::theme::ROW_RADIUS, ui.visuals().widgets.hovered.weak_bg_fill);
+        out.gap = Some((from, to));
+    }
+    if resp.clicked() {
+        out.fit = Some(vec![Prim::Node(from), Prim::Node(to)]);
+        out.keep_gap = Some((from, to));
+    }
+    let red = crate::theme::error(ui);
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(if wide { 22.0 } else { 12.0 }, crate::theme::ROW), egui::Sense::hover());
+        let reach = ui.spacing().item_spacing.y / 2.0 + 0.5;
+        let x = rect.left() + 6.0;
+        ui.painter().extend(egui::Shape::dashed_line(&[pos2(x, rect.top() - reach), pos2(x, rect.bottom() + reach)], Stroke::new(1.5, red), 3.0, 2.5));
+        ui.add(egui::Label::new(egui::RichText::new(trf("Gap of {m} m", &[("m", &format!("{meters:.0}"))])).color(red)).selectable(false));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if can_fill && crate::theme::icon_button(ui, "wand-sparkles").on_hover_text(tr("Fill this gap (shortest path)")).clicked() {
+                out.fill = true;
+            }
+            if let Some((icon, label)) = fix_label(ds, members, l)
+                && crate::theme::icon_button(ui, icon).on_hover_text(label).clicked()
+            {
+                out.fix = l.fix.clone();
+            }
+        });
+    });
     out
 }
 

@@ -325,10 +325,17 @@ Al seleccionar una relación, sus miembros aparecen en el panel derecho:
   lista, haz clic en su posición en la línea de continuidad de la
   izquierda para acercar el mapa a él o haz doble clic para
   seleccionarlo. Los huecos se marcan en rojo (en naranja si la ruta
-  continúa por una vía sin dividir ahí, con un botón para dividirla). Al
+  continúa por una vía sin dividir ahí, con un botón para dividirla). En
+  una ruta, cada hueco tiene además su propia fila, con su longitud,
+  entre los dos miembros que separa: al hacer clic en ella el mapa se
+  acerca al hueco, y sus botones ofrecen el arreglo (traer aquí el
+  miembro que sigue, rellenarlo por las calles). Al
   pasar el puntero por cualquier extremo de un hueco se dibuja una línea
   roja discontinua en el mapa; al hacer clic en un aviso sobre la lista
-  saltas al siguiente problema. Donde una ruta se divide en vías con el
+  saltas al siguiente problema. Al hacer clic en una marca se abre su
+  menú, con **Ir aquí** primero: acerca el mapa a lo que señala la
+  marca aunque ya esté a la vista, y la línea discontinua de un hueco se
+  queda hasta que haces clic en el mapa. Donde una ruta se divide en vías con el
   rol `forward` o `backward`, de ida por unas y de vuelta por otras, la
   línea muestra dos carriles que se separan y vuelven a juntarse; una vía
   que la ruta recorre en contra de su rol lleva una flecha naranja y un
@@ -336,6 +343,9 @@ Al seleccionar una relación, sus miembros aparecen en el panel derecho:
   una fila de la línea, unida a las de al lado por donde empieza y
   termina; si tiene cortes propios lleva un anillo naranja, y al hacer
   clic en él puedes abrir esa ruta.
+  Las vías que, seguidas en la lista, cierran juntas un anillo quedan
+  unidas por un lazo a la derecha de la barra (una vía cerrada sola
+  lleva un círculo).
 - **Ordenar e invertir**: el icono **Ordenar** de la cabecera de
   Miembros ordena toda la relación, o haz clic derecho en un miembro
   para **Ordenar desde aquí** (mantiene fijos los anteriores y ordena el
@@ -379,7 +389,9 @@ Al seleccionar una relación, sus miembros aparecen en el panel derecho:
 - **Miembro de / Añadir a relación**: con uno o varios objetos
   seleccionados, **Miembro de** muestra a qué relaciones pertenecen (y
   cuántos objetos hay en cada una), `✕` los saca y `+` añade los que
-  faltan. **Añadir a relación** sugiere las relaciones cercanas incluso
+  faltan. Al hacer clic en una relación se selecciona, y su lista de
+  miembros baja hasta los objetos que tenías seleccionados, que quedan
+  seleccionados en la lista. **Añadir a relación** sugiere las relaciones cercanas incluso
   antes de escribir e inserta las vías de ruta donde conectan.
 - **Construir sobre el mapa**: activa el botón del puntero en la
   cabecera de **Miembros** para añadir objetos haciendo clic directamente

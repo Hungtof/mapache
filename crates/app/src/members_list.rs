@@ -105,6 +105,13 @@ impl Picked {
         }
     }
 
+    pub fn set(&mut self, rows: &[usize]) {
+        self.rows = rows.iter().copied().collect();
+        if let Some(&first) = rows.first() {
+            (self.anchor, self.cursor) = (first, first);
+        }
+    }
+
     pub fn all(&mut self, n: usize) {
         self.rows = (0..n).collect();
     }

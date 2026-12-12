@@ -44,6 +44,14 @@ pub struct Link {
     pub parts: bool,
     pub meets: bool,
     pub inner: usize,
+    pub ring: Option<RingPart>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RingPart {
+    First,
+    Middle,
+    Last,
 }
 
 impl Link {
@@ -78,7 +86,7 @@ pub fn continuity_as(ds: &DataSet, members: &[Member], look: &Look) -> Vec<Link>
 pub fn rings(ds: &DataSet, members: &[Member]) -> Vec<Link> {
     let mut links = continuity_of(ds, members, true, &Look::live(ds), &mut Routes::default(), &[]).0;
     for l in &mut links {
-        *l = Link { way: l.way, up: l.up, down: l.down, dir: l.dir, closed: l.closed, ..Default::default() };
+        *l = Link { way: l.way, up: l.up, down: l.down, dir: l.dir, closed: l.closed, ring: l.ring, ..Default::default() };
     }
     links
 }
@@ -337,7 +345,39 @@ fn continuity_of(ds: &DataSet, members: &[Member], rings: bool, look: &Look, rou
         tip = end;
         chain.push((i, entry.or(start)));
     }
+    mark_rings(&mut links, &ends);
     (links, ends, tip)
+}
+
+fn mark_rings(links: &mut [Link], ends: &[Option<(NodeIdx, NodeIdx)>]) {
+    let rows: Vec<usize> = (0..links.len()).filter(|&k| links[k].way).collect();
+    let walk = |links: &[Link], k: usize| -> Option<(NodeIdx, NodeIdx)> {
+        let (a, b) = ends[k]?;
+        match links[k].dir {
+            1 => Some((a, b)),
+            -1 => Some((b, a)),
+            _ => None,
+        }
+    };
+    let mut s = 0;
+    while s < rows.len() {
+        let mut e = s;
+        while e + 1 < rows.len() && links[rows[e + 1]].up && links[rows[e + 1]].brk == Break::None {
+            e += 1;
+        }
+        let run = &rows[s..=e];
+        let simple = run.len() >= 2 && run.iter().all(|&k| !links[k].closed && !links[k].branch && links[k].lane == Lane::None && walk(links, k).is_some());
+        if simple && walk(links, run[0]).map(|w| w.0) == walk(links, run[run.len() - 1]).map(|w| w.1) {
+            for (n, &k) in run.iter().enumerate() {
+                links[k].ring = Some(match n {
+                    0 => RingPart::First,
+                    n if n == run.len() - 1 => RingPart::Last,
+                    _ => RingPart::Middle,
+                });
+            }
+        }
+        s = e + 1;
+    }
 }
 
 type Chain = Vec<(usize, Option<NodeIdx>)>;
@@ -450,7 +490,7 @@ fn section(ds: &DataSet, ends: &[Option<(NodeIdx, NodeIdx)>], links: &mut [Link]
 }
 
 pub fn wide(links: &[Link]) -> bool {
-    links.iter().any(|l| l.branch || l.lane != Lane::None)
+    links.iter().any(|l| l.branch || l.lane != Lane::None || l.ring.is_some())
 }
 
 pub fn about(members: &[Member], l: &Link) -> Vec<Prim> {
@@ -510,6 +550,22 @@ mod tests {
         let gap = continuity(&ds, &[w1, w3]);
         assert!(matches!(gap[1].brk, Break::Gap { meters, .. } if (meters - 333.6).abs() < 1.0), "{:?}", gap[1].brk);
         assert!(!gap[0].down);
+    }
+
+    #[test]
+    fn ways_that_close_into_a_ring() {
+        use RingPart::*;
+        let (mut ds, n) = data(5);
+        let a = way(&mut ds, &n, 10, &[0, 1]);
+        let b = way(&mut ds, &n, 11, &[2, 1]);
+        let c = way(&mut ds, &n, 12, &[2, 0]);
+        let on = way(&mut ds, &n, 13, &[0, 3]);
+        ds.finish_load();
+        let ring = |l: Vec<Link>| l.iter().map(|k| k.ring).collect::<Vec<_>>();
+        assert_eq!(ring(continuity(&ds, &[a, b, c])), [Some(First), Some(Middle), Some(Last)]);
+        assert_eq!(ring(continuity(&ds, &[a, b])), [None, None], "open");
+        assert_eq!(ring(continuity(&ds, &[a, b, c, on])), [None; 4], "the chain goes on past where it started");
+        assert!(wide(&continuity(&ds, &[a, b, c])));
     }
 
     #[test]
@@ -575,6 +631,7 @@ mod tests {
         let l = rings(&ds, &[outer, inner, half, other]);
         assert!(l.iter().all(|k| k.brk == Break::None), "{:?}", l.iter().map(|k| k.brk.clone()).collect::<Vec<_>>());
         assert!(l[3].up && l[2].down, "open ways still chain");
+        assert_eq!(l.iter().map(|k| k.ring).collect::<Vec<_>>(), [None, None, Some(RingPart::First), Some(RingPart::Last)], "they close into a ring; a closed way is one alone");
         assert!(matches!(continuity(&ds, &[outer, inner])[1].brk, Break::Gap { .. }));
     }
 
