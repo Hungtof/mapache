@@ -11513,6 +11513,10 @@ msgstr "somente desembarque"
 msgid "allowed"
 msgstr "permitido"
 
+#: crates/app/src/junction_ui.rs
+msgid "allowed with limits"
+msgstr ""
+
 #: crates/app/src/props.rs
 msgid "already in it"
 msgstr "já está nele"

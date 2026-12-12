@@ -8,6 +8,11 @@ use crate::i18n::{tr, tr_msg, trf};
 const GREEN: Color32 = crate::theme::GOOD;
 const RED: Color32 = crate::theme::ERROR;
 const BLUE: Color32 = Color32::from_rgb(0x4a, 0x90, 0xd9);
+const YELLOW: Color32 = crate::theme::WARNING;
+
+fn limited(t: &Turn) -> bool {
+    t.state == TurnState::Allowed && !t.detail.is_empty()
+}
 
 fn kind_label(kind: &str) -> &'static str {
     match kind {
@@ -33,8 +38,9 @@ pub fn turn_icon(kind_or_value: &str) -> &'static str {
     }
 }
 
-fn state_label(s: TurnState) -> &'static str {
-    match s {
+fn state_label(t: &Turn) -> &'static str {
+    match t.state {
+        TurnState::Allowed if limited(t) => "allowed with limits",
         TurnState::Allowed => "allowed",
         TurnState::No => "forbidden",
         TurnState::Only => "the only way to go",
@@ -43,8 +49,9 @@ fn state_label(s: TurnState) -> &'static str {
     }
 }
 
-fn state_color(ui: &egui::Ui, s: TurnState) -> Color32 {
-    match s {
+fn state_color(ui: &egui::Ui, t: &Turn) -> Color32 {
+    match t.state {
+        TurnState::Allowed if limited(t) => YELLOW,
         TurnState::Allowed => GREEN,
         TurnState::No => RED,
         TurnState::Only => BLUE,
@@ -53,8 +60,9 @@ fn state_color(ui: &egui::Ui, s: TurnState) -> Color32 {
     }
 }
 
-fn state_ink(ui: &egui::Ui, s: TurnState) -> Color32 {
-    match s {
+fn state_ink(ui: &egui::Ui, t: &Turn) -> Color32 {
+    match t.state {
+        TurnState::Allowed if limited(t) => crate::ui::warning(ui),
         TurnState::Allowed => crate::ui::good(ui),
         TurnState::No => crate::ui::error(ui),
         TurnState::Only => crate::ui::diagram::info_accent(ui),
@@ -123,7 +131,7 @@ pub(crate) fn arms<'a>(ui: &mut egui::Ui, max_h: f32, road_w: f32, arms: impl It
 }
 
 fn tooltip(j: &Junction, t: &Turn) -> String {
-    let mut s = format!("{} → {}: {}", tr(kind_label(t.kind)), j.arms[t.to].label, tr(state_label(t.state)));
+    let mut s = format!("{} → {}: {}", tr(kind_label(t.kind)), j.arms[t.to].label, tr(state_label(t)));
     if !t.detail.is_empty() {
         s.push_str(&format!("\n{}", tr_msg(&t.detail)));
     }
@@ -180,7 +188,7 @@ pub fn show(ui: &mut egui::Ui, j: &Junction, cx: &mut PanelCx) {
     let turns: Vec<&Turn> = j.turns.iter().filter(|t| t.from == fi).collect();
     let mut targets = Vec::new();
     for t in &turns {
-        let color = state_color(ui, t.state);
+        let color = state_color(ui, t);
         let td = dir(j.arms[t.to].bearing);
         let (end, ctrl) = if t.to == fi {
             let side = Vec2::new(-fd.y, fd.x) * 16.0;
@@ -215,7 +223,7 @@ pub fn show(ui: &mut egui::Ui, j: &Junction, cx: &mut PanelCx) {
     let order = |k: &str| ["left", "straight", "right", "u"].iter().position(|x| *x == k).unwrap_or(4);
     sorted.sort_by_key(|t| order(t.kind));
     for t in sorted {
-        let color = state_ink(ui, t.state);
+        let color = state_ink(ui, t);
         let wrow = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(wrow, crate::theme::ROW), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = crate::theme::space::M;
@@ -231,7 +239,7 @@ pub fn show(ui: &mut egui::Ui, j: &Junction, cx: &mut PanelCx) {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = crate::theme::space::S;
                 ui.label(RichText::new(crate::icons::icon(turn_icon(t.kind))).color(color).size(crate::theme::size::ROW_ICON));
-                let text = format!("{} → {} · {}", tr(kind_label(t.kind)), j.arms[t.to].label, tr(state_label(t.state)));
+                let text = format!("{} → {} · {}", tr(kind_label(t.kind)), j.arms[t.to].label, tr(state_label(t)));
                 let r = ui.add(egui::Label::new(text).truncate().sense(Sense::hover())).on_hover_text(tooltip(j, t));
                 if r.hovered() {
                     *hover = t.prims.clone();

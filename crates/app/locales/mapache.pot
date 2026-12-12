@@ -11502,6 +11502,10 @@ msgstr ""
 msgid "allowed"
 msgstr ""
 
+#: crates/app/src/junction_ui.rs
+msgid "allowed with limits"
+msgstr ""
+
 #: crates/app/src/props.rs
 msgid "already in it"
 msgstr ""

@@ -20,6 +20,9 @@ junction:
    → **forbidden** (red, `no_*`) → **mandatory / only allowed** (blue,
    `only_*`) → **allowed**.
 
+A turn that a restriction limits only for some vehicles or hours
+(`except=psv`, `restriction:hgv`, `restriction:conditional`) is
+yellow, **allowed with limits**; its hover says which restriction.
 Turns already ruled out by one-way streets appear in gray. Each change
 creates, updates, or removes the underlying `type=restriction` relation
 and splits any road passing through the junction when needed. If a road

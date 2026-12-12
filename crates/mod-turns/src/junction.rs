@@ -129,6 +129,7 @@ pub struct Restriction {
     pub value: Option<String>,
     pub rule: Rule,
     pub detail: Option<String>,
+    pub partial_rule: Rule,
 }
 
 fn rule_of(v: &str) -> Rule {
@@ -174,7 +175,11 @@ pub fn restrictions(ds: &DataSet, n: NodeIdx) -> Vec<Restriction> {
             Some(v) => rule_of(v),
             None => Rule::Other,
         };
-        out.push(Restriction { rel: r, from: ways("from"), to: ways("to"), value: main, rule, detail: (!detail.is_empty()).then(|| detail.join("; ")) });
+        let partial_rule = match &main {
+            Some(_) => rule,
+            None => partial.first().and_then(|v| v.split_whitespace().next()).map_or(Rule::Other, rule_of),
+        };
+        out.push(Restriction { rel: r, from: ways("from"), to: ways("to"), value: main, rule, detail: (!detail.is_empty()).then(|| detail.join("; ")), partial_rule });
     }
     out
 }
@@ -234,7 +239,7 @@ pub fn analyze(ds: &DataSet, n: NodeIdx) -> Analysis {
             };
             let partial = here
                 .iter()
-                .filter(|x| to_arm(x, ta) && !plain(x))
+                .filter(|x| !plain(x) && if x.partial_rule == Rule::Only { !to_arm(x, ta) && ta.exit } else { to_arm(x, ta) })
                 .map(|x| match (&x.value, &x.detail) {
                     (Some(v), Some(d)) => format!("{v}, {d}"),
                     (None, Some(d)) => d.clone(),

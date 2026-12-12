@@ -134,3 +134,25 @@ fn checks_find_broken_and_pointless() {
     crate::checks::restriction_issues(&b.ds, odd, &mut issues);
     assert!(issues.iter().any(|i| i.code == "turn_value"));
 }
+
+#[test]
+fn turns_for_some_vehicles_or_hours_only() {
+    let mut b = B::new();
+    let c = b.point(0.0, 0.0);
+    let street = |b: &mut B, lat: f64, lon: f64| {
+        let end = b.point(lat, lon);
+        b.way(&[end, c], &[("highway", "residential")])
+    };
+    let (n, s, _east, w) = (street(&mut b, 0.001, 0.0), street(&mut b, -0.001, 0.0), street(&mut b, 0.0, 0.001), street(&mut b, 0.0, -0.001));
+    let turn = |from, to| vec![(Prim::Way(from), "from"), (Prim::Node(c), "via"), (Prim::Way(to), "to")];
+    b.rel(&turn(s, w), &[("type", "restriction"), ("restriction", "no_left_turn"), ("except", "psv")]);
+    b.rel(&turn(s, n), &[("type", "restriction"), ("restriction:hgv", "only_straight_on")]);
+    b.ds.finish_load();
+    let a = junction::analyze(&b.ds, c);
+    let from_south = arm(&b.ds, &a, 180.0);
+    let turn = |bearing| a.turns.iter().find(|t| t.from == from_south && t.to == arm(&b.ds, &a, bearing)).unwrap();
+    assert!([0.0, 90.0, 180.0, 270.0].iter().all(|&x| turn(x).state == TurnState::Allowed));
+    assert_eq!(turn(270.0).partial, ["no_left_turn, except psv", "only_straight_on (hgv)"], "left");
+    assert!(turn(0.0).partial.is_empty(), "straight on is the lorries' only way");
+    assert_eq!(turn(90.0).partial, ["only_straight_on (hgv)"], "right");
+}

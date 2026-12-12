@@ -20,7 +20,11 @@ cruce:
    alternar entre **permitido** (verde) → **prohibido** (rojo, `no_*`) →
    **único permitido** (azul, `only_*`) → **permitido**.
 
-Los giros ya impedidos por sentidos únicos aparecen en gris. Cada cambio
+Un giro que una restricción limita solo para algunos vehículos u
+horarios (`except=psv`, `restriction:hgv`, `restriction:conditional`)
+aparece en amarillo, **permitido con límites**; al pasar el puntero se
+ve qué restricción es. Los giros ya impedidos por sentidos únicos
+aparecen en gris. Cada cambio
 crea, actualiza o elimina la relación `type=restriction` correspondiente y
 divide la calle que atraviesa el cruce si hace falta. Si una entrada
 tiene una restricción `only_*` y vuelves a permitir otro giro desde esa
