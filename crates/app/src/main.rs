@@ -115,7 +115,7 @@ fn main() -> eframe::Result {
     if let (true, Some(f)) = (shot, &state) {
         let _ = std::fs::remove_file(f);
     }
-    eframe::run_native(
+    let ran = eframe::run_native(
         "Mapache",
         eframe::NativeOptions {
             viewport,
@@ -125,6 +125,10 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(move |cc| {
+            if let Some(gpu) = &cc.wgpu_render_state {
+                let i = gpu.adapter.get_info();
+                log::write(&format!("Graphics: {} ({:?}, {:?}) {} {}", i.name, i.device_type, i.backend, i.driver, i.driver_info));
+            }
             cc.egui_ctx.set_theme(egui::Theme::Dark);
             theme::apply(&cc.egui_ctx);
             if std::env::var_os("MAPACHE_SCREENSHOT").is_some() {
@@ -133,7 +137,22 @@ fn main() -> eframe::Result {
             let app = App::new(files, cc.egui_ctx.clone());
             Ok(Box::new(app))
         }),
-    )
+    );
+    if let Err(e) = &ran {
+        log::write(&format!("Mapache couldn't start: {e}"));
+        log::closed();
+    }
+    ran
+}
+
+fn download_line(d: &mapache_editor::download::Download) -> String {
+    let size = mapache_tools::bbox_param(&d.call.params, "bbox").ok().flatten().map(|b| {
+        let (a, c) = (b.min, b.max);
+        let w = mapache_core::geodesy::distance(a, mapache_core::LatLon { lon: c.lon, ..a });
+        let h = mapache_core::geodesy::distance(a, mapache_core::LatLon { lat: c.lat, ..a });
+        format!(", {w:.0} × {h:.0} m")
+    });
+    format!("{} from {}{}", d.call.action, d.server.name, size.unwrap_or_default())
 }
 
 enum Job {
@@ -1219,7 +1238,10 @@ impl App {
             Job::Open(p) => loader::Loading::open(p, self.map.look.clone(), ctx),
             Job::Reference(p, meta) => loader::Loading::reference(p, meta, ctx),
             Job::ImportReference(url, meta) => loader::Loading::import_reference(url, meta, ctx),
-            Job::Download(d) => loader::Loading::download(d, ctx),
+            Job::Download(d) => {
+                log::write(&download_line(&d));
+                loader::Loading::download(d, ctx)
+            }
             Job::SignIn(server, client_id, scopes, want) => loader::Loading::sign_in(server, client_id, scopes, want, ctx),
             Job::Upload(u) => loader::Loading::upload(u, ctx),
             Job::Conflicts(api, objs) => loader::Loading::conflicts(api, objs, ctx),
@@ -1297,6 +1319,8 @@ impl App {
             Ok(loader::Done::Fetched { call, journal, fetched }) => {
                 use mapache_editor::download::Fetched;
                 let had_layer = self.editor.layer().is_some();
+                let (came, open) = (fetched.data(), self.editor.layers().iter().map(|l| l.ds.node_count()).sum::<usize>());
+                log::write(&format!("{}: {} nodes, {} ways, {} relations came; {open} nodes open", call.action, came.node_count(), came.way_count(), came.relation_count()));
                 let (data, bounds, source) = match &fetched {
                     Fetched::Data { ds, source, millis, .. } => (true, ds.bounds.first().copied(), Some((source.clone(), *millis))),
                     _ => (false, None, None),
@@ -1313,6 +1337,7 @@ impl App {
                     }
                     value = a.value;
                 }
+                log::write(&format!("{}: added", call.action));
                 if for_window {
                     self.object_win.finished(&value);
                 }
@@ -4013,6 +4038,7 @@ impl eframe::App for App {
         } else if let Some(e) = self.autosave.flush(&self.editor) {
             eprintln!("autosave at exit: {e}");
         }
+        log::closed();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {

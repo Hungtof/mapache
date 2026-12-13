@@ -36,6 +36,15 @@ pub enum Fetched {
     ServerMatch { ds: DataSet, gone: Vec<OsmId>, ids: Vec<OsmId>, server: Server },
 }
 
+impl Fetched {
+    pub fn data(&self) -> &DataSet {
+        match self {
+            Fetched::Data { ds, .. } | Fetched::Update { ds, .. } | Fetched::Areas { ds, .. } | Fetched::Members { ds, .. } | Fetched::ServerMatch { ds, .. } => ds,
+            Fetched::Referrers(ds) => ds,
+        }
+    }
+}
+
 pub struct Applied {
     pub value: Value,
     pub then: Option<Download>,

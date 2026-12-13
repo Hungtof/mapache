@@ -133,3 +133,12 @@ abrir la ventana del registro (con lo más reciente al final), junto con
 Windows, `~/.config/mapache` en Linux). Las claves y tokens de las URL se
 omiten automáticamente, así que puedes pegarlo con tranquilidad en un
 informe de problema.
+
+Si Mapache se cierra solo, vuelve a abrirlo y mira el registro: ahí está
+el error interno que lo cerró, si lo hubo, y lo que se estaba haciendo
+antes (una descarga, cuántos datos llegaron). El registro está en inglés.
+Si una línea dice que Mapache no se cerró bien ("didn't close properly")
+y no hay ningún error encima, lo cerró otra cosa, por ejemplo la falta de
+memoria. Pega esas líneas en un
+[issue](https://github.com/oxcar/mapache/issues), desde el último
+"started" anterior al cierre.

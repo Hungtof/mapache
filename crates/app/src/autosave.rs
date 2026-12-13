@@ -102,7 +102,7 @@ fn files_in(dir: &Path, uid: u64) -> (PathBuf, PathBuf) {
     (dir.join(format!("{stem}.osm")), dir.join(format!("{stem}.json")))
 }
 
-fn alive(pid: u32) -> bool {
+pub fn alive(pid: u32) -> bool {
     if pid == std::process::id() {
         return true;
     }

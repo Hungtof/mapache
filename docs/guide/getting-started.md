@@ -122,3 +122,11 @@ folder**. The log is saved as `mapache.log` in Mapache's settings folder
 (`~/Library/Application Support/Mapache` on macOS, `%APPDATA%\Mapache`
 on Windows, `~/.config/mapache` on Linux). API keys and tokens in URLs
 are automatically stripped, so it is safe to paste into an issue report.
+
+If Mapache closes by itself, open it again and look at the log: it has
+the internal error that closed it, when there was one, and what was being
+done before (a download, how much data came). A line saying that Mapache
+didn't close properly, with no error above it, means something else ended
+it, such as running out of memory. Paste those lines in an
+[issue](https://github.com/oxcar/mapache/issues), from the last "started"
+before the crash.
