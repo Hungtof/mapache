@@ -179,7 +179,7 @@ pub fn relation(ds: &mapache_core::DataSet, p: mapache_core::Prim) -> &'static s
         return "signpost";
     }
     match t("type") {
-        Some("route") => route(t("route")).unwrap_or("route"),
+        Some("route" | "superroute") => route(t("route")).unwrap_or("route"),
         Some("route_master") => route(t("route_master")).unwrap_or("folder-tree"),
         Some("multipolygon") => area(),
         Some("boundary") => boundary(),
@@ -446,6 +446,8 @@ mod relation_tests {
             (rel(&[("type", "route_master"), ("route_master", "subway")]), "train-front"),
             (rel(&[("type", "route"), ("route", "hiking")]), "footprints"),
             (rel(&[("type", "route"), ("route", "bicycle")]), "bike"),
+            (rel(&[("type", "superroute"), ("route", "hiking")]), "footprints"),
+            (rel(&[("type", "superroute")]), "route"),
             (rel(&[("type", "route"), ("route", "road")]), "road"),
             (rel(&[("type", "multipolygon"), ("building", "yes")]), "building-2"),
             (rel(&[("type", "multipolygon"), ("natural", "water")]), "waves"),

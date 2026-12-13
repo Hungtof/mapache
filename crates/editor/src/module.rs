@@ -80,6 +80,7 @@ pub enum Mark {
     Spot { at: [f64; 2], label: String, status: Status },
     Gap { from: [f64; 2], to: [f64; 2] },
     Cut { at: [f64; 2], along: [f64; 2], to: Option<[f64; 2]> },
+    Join { at: [f64; 2] },
 }
 
 #[derive(Clone, Debug, Serialize)]

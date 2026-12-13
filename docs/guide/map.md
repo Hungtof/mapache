@@ -75,12 +75,13 @@ the map:
   map where the point faces.
 
 **View → Wireframe** toggles bare geometry view on and off. When zoomed
-out, small features are hidden for clarity, with a note at the bottom
-left listing what is omitted. Points remain visible in sparse areas so
-quiet neighborhoods don't look empty, and objects in
-[focus mode](editing.md#focus-mode-and-history) remain visible at every
-zoom level when there are up to about 20,000 of them (a whole city in
-focus is drawn like any large area).
+out over a lot of data, small features are hidden for clarity, with a
+note at the bottom left listing what is omitted: in a big city,
+buildings first, then footpaths, then minor streets. A town, a long
+route or a few objects in
+[focus mode](editing.md#focus-mode-and-history) are drawn whole at every
+zoom level. Points remain visible in sparse areas so quiet neighborhoods
+don't look empty.
 
 ![The View tab: what the map shows, icons by kind, levels and quick filters](images/map-view-tab.jpg)
 

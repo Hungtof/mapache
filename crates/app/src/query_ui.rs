@@ -73,7 +73,7 @@ impl QueryWindow {
                 ui.fonts_mut(|f| f.layout_job(job))
             };
             let r = ui.add(
-                egui::TextEdit::multiline(&mut self.text)
+                crate::ui::TextEdit::multiline(&mut self.text)
                     .font(egui::TextStyle::Monospace)
                     .desired_rows(if is_ql { 18 } else { 4 })
                     .desired_width(f32::INFINITY)
@@ -214,7 +214,7 @@ impl QueryWindow {
             let mut done = None;
             ui.horizontal(|ui| {
                 ui.label(tr("Save as"));
-                let r = ui.add(egui::TextEdit::singleline(name).desired_width(ui.available_width() - crate::theme::ROW * 8.0));
+                let r = ui.add(crate::ui::TextEdit::singleline(name).desired_width(ui.available_width() - crate::theme::ROW * 8.0));
                 if std::mem::take(&mut self.name_focus) {
                     r.request_focus();
                 }

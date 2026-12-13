@@ -56,8 +56,9 @@ const NAMES: &[(&str, &str)] = &[
     ("tr", "Türkçe"),
     ("uk", "Українська"),
     ("vi", "Tiếng Việt"),
-    ("zh-Hans", "中文（简体）"),
-    ("zh-Hant", "中文（繁體）"),
+    ("zh-CN", "简体中文"),
+    ("zh-HK", "繁體中文（香港）"),
+    ("zh-TW", "繁體中文（台灣）"),
 ];
 
 fn bcp47(code: &str) -> String {
@@ -102,8 +103,28 @@ fn lang() -> &'static Language {
     &languages()[CURRENT.load(Ordering::Relaxed)]
 }
 
+fn chinese(code: String) -> String {
+    let lower = code.to_lowercase();
+    let mut parts = lower.split('-');
+    if parts.next() != Some("zh") {
+        return code;
+    }
+    let parts: Vec<&str> = parts.collect();
+    let has = |p: &str| parts.contains(&p);
+    let region = if has("hans") {
+        "CN"
+    } else if has("hk") || has("mo") {
+        "HK"
+    } else if has("hant") || has("tw") {
+        "TW"
+    } else {
+        "CN"
+    };
+    format!("zh-{region}")
+}
+
 fn find(code: &str) -> Option<usize> {
-    let mut code = bcp47(code);
+    let mut code = chinese(bcp47(code));
     loop {
         if let Some(i) = languages().iter().position(|l| l.code.eq_ignore_ascii_case(&code)) {
             return Some(i);
@@ -181,8 +202,11 @@ pub fn trn(one: &str, other: &str, n: usize) -> String {
 }
 
 pub fn trnf(one: &str, other: &str, n: usize, args: &[(&str, &dyn Display)]) -> String {
-    let l = lang();
-    let form = l.msgs.get(one).filter(|f| f.len() > 1).and_then(|f| f.get(l.plural.index(n as u64)));
+    trnf_in(lang(), one, other, n, args)
+}
+
+fn trnf_in(l: &Language, one: &str, other: &str, n: usize, args: &[(&str, &dyn Display)]) -> String {
+    let form = l.msgs.get(one).filter(|f| f.len() > 1 || l.plural.forms == 1).and_then(|f| f.get(l.plural.index(n as u64)));
     let text = match form {
         Some(t) => t.as_str(),
         None if n == 1 => one,
@@ -377,6 +401,17 @@ mod tests {
     }
 
     #[test]
+    fn a_language_with_one_form_uses_it_for_every_count() {
+        let po = "msgid \"\"\nmsgstr \"Plural-Forms: nplurals=1; plural=0;\\n\"\n\n\
+                  msgid \"{n} way\"\nmsgid_plural \"{n} ways\"\nmsgstr[0] \"{n} 条路径\"\n";
+        let zh = Language::from_po("zh-CN", po);
+        for n in [0, 1, 5] {
+            assert_eq!(trnf_in(&zh, "{n} way", "{n} ways", n, &[]), format!("{n} 条路径"));
+            assert_eq!(tr_msg_depth(&zh, &mapache_editor::trn("{n} way", "{n} ways", n), 3), format!("{n} 条路径"));
+        }
+    }
+
+    #[test]
     fn keys_spelled_away_from_macos() {
         assert_eq!(spell_keys("Save (⌘S) or upload (⌘⇧U)"), "Save (Ctrl+S) or upload (Ctrl+Shift+U)");
         assert_eq!(spell_keys("Paste  (⌥⌘V)"), "Paste  (Ctrl+Alt+V)");
@@ -462,6 +497,15 @@ mod tests {
         assert_eq!(find("es-MX").map(|i| languages()[i].code.as_str()), Some("es"));
         assert_eq!(find("en-GB"), Some(0));
         assert_eq!(find("xx"), None);
+        for (ours, systems) in [
+            ("zh-CN", &["zh-Hans-CN", "zh_CN.UTF-8", "zh-Hans", "zh-SG", "zh-Hans-HK", "zh"][..]),
+            ("zh-TW", &["zh-Hant-TW", "zh_TW.UTF-8", "zh-Hant"]),
+            ("zh-HK", &["zh-Hant-HK", "zh_HK.UTF-8", "zh-Hant-MO"]),
+        ] {
+            for system in systems {
+                assert_eq!(find(system).map(|i| languages()[i].code.as_str()), Some(ours), "{system}");
+            }
+        }
         assert_eq!(resolve("es"), "es");
         let es = &languages()[find("es").unwrap()];
         assert_eq!((es.name.as_str(), es.percent), ("Español", 100));

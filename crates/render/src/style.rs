@@ -8,7 +8,7 @@ pub const fn with_alpha(c: Rgba, a: u8) -> Rgba {
     [c[0], c[1], c[2], a]
 }
 
-pub const LAYERS: usize = 11;
+pub const LAYERS: usize = 12;
 pub mod layer {
     pub const LANDUSE: u8 = 0;
     pub const STREAM: u8 = 1;
@@ -20,7 +20,8 @@ pub mod layer {
     pub const RAIL: u8 = 7;
     pub const SECONDARY: u8 = 8;
     pub const MAJOR: u8 = 9;
-    pub const TOP: u8 = 10;
+    pub const CROSSING: u8 = 10;
+    pub const TOP: u8 = 11;
 }
 
 pub fn layer_max_scale(layer: usize) -> f32 {
@@ -30,7 +31,7 @@ pub fn layer_max_scale(layer: usize) -> f32 {
         layer::WATER => 400.0,
         layer::BUILDING => 15.0,
         layer::OTHER => 15.0,
-        layer::PATH => 20.0,
+        layer::PATH | layer::CROSSING => 20.0,
         layer::MINOR => 60.0,
         layer::RAIL => 200.0,
         layer::SECONDARY => 300.0,

@@ -209,7 +209,7 @@ pub fn show(ui: &mut egui::Ui, p: &StreetProfile, ds: &mapache_core::DataSet, on
         ui.horizontal(|ui| {
             let buf_key = egui::Id::unique(("street_profile_width", p.way.as_str(), pick));
             let now = shown.width.clone().unwrap_or_default();
-            if let Some(v) = crate::theme::commit_field(ui, buf_key, &now, |ui, buf| ui.add_sized([METERS_W, crate::theme::ROW], egui::TextEdit::singleline(buf).hint_text("m"))) {
+            if let Some(v) = crate::theme::commit_field(ui, buf_key, &now, |ui, buf| ui.add_sized([METERS_W, crate::theme::ROW], crate::ui::TextEdit::singleline(buf).hint_text("m"))) {
                 out.push(call(side_name, "width", Some(v.as_str()).filter(|b| !b.is_empty())));
             }
             ui.label("m");

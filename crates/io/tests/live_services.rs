@@ -29,6 +29,12 @@ fn live_wiki_lookup() {
     assert!(w.description.unwrap().contains("residencial"));
     assert!(w.page.contains("ES:Tag:highway"), "{}", w.page);
     assert!(w.count.unwrap()[2] > 1_000_000);
+    let pt = wiki::lookup("building", None, "pt-BR").unwrap();
+    assert!(pt.description.as_deref().unwrap().contains("edifício") && pt.page.ends_with("/Pt-br:Key:building"), "{pt:?}");
+    for (lang, word, page) in [("zh-CN", "公路", "/Zh-hans:Key:highway"), ("zh-TW", "道路", "/Zh-hant:Key:highway"), ("zh-HK", "道路", "/Zh-hant:Key:highway")] {
+        let zh = wiki::lookup("highway", None, lang).unwrap();
+        assert!(zh.description.as_deref().unwrap().contains(word) && zh.page.ends_with(page), "{zh:?}");
+    }
     let k = wiki::lookup("highway", Some("no_such_value_xyz"), "es").unwrap();
     assert!(k.from_key && k.page.ends_with("Key:highway"), "{k:?}");
     let old = wiki::lookup("highway", Some("ford"), "en").unwrap();

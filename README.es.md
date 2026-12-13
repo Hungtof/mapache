@@ -170,6 +170,9 @@ y documentación 📖.
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/rodrigoes"><img src="https://avatars.githubusercontent.com/u/36699060?v=4?s=80" width="80px;" alt="Rodrigo"/><br /><sub><b>Rodrigo</b></sub></a><br /><a href="#translation-rodrigoes" title="Translation">🌐</a></td>
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/Robot8A"><img src="https://avatars.githubusercontent.com/u/19521377?v=4?s=80" width="80px;" alt="Héctor Ochoa Ortiz"/><br /><sub><b>Héctor Ochoa Ortiz</b></sub></a><br /><a href="#ideas-Robot8A" title="Ideas, Planning, & Feedback">💡</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="16.67%"><a href="https://github.com/ShiauPa46"><img src="https://avatars.githubusercontent.com/u/175497877?v=4?s=80" width="80px;" alt="晓怕ShiauPa"/><br /><sub><b>晓怕ShiauPa</b></sub></a><br /><a href="#ideas-ShiauPa46" title="Ideas, Planning, & Feedback">💡</a></td>
+    </tr>
   </tbody>
 </table>
 

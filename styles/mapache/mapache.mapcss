@@ -7,11 +7,11 @@
  * only along their edges when large so what is inside stays clear, and
  * common problems can light up as you work (Settings → Map → options).
  *
- * Draw layers (z-index), as in Mapache's own styles; layers 0–8 hide
- * when zoomed far out:
+ * Draw layers (z-index), as in Mapache's own styles; layers 0–8 and
+ * crossings hide when zoomed far out on a lot of data:
  *   0 land · 1 streams · 2 water · 3 buildings · 4 other · 5 paths
  *   6 minor roads · 7 railways · 8 secondary roads · 9 major roads
- *   10 on top (crossings, problems)
+ *   9.5 crossings · 10 on top (problems)
  *
  * Zoom levels used: |z-14 far, |z15-16 middle, |z17- close (editing).
  */
@@ -168,7 +168,7 @@ way[highway=footway], way[highway=corridor] { color: #ff8f80; width: 1.6; dashes
 way[highway=footway]|z17- { width: 2; }
 way[highway=footway][footway=sidewalk] { color: #f0a6c0; dashes: 4,2; }
 way[highway=footway][footway=crossing], way[highway=cycleway][cycleway=crossing], way[highway=path][path=crossing] {
-    color: #ffffff; width: 3; dashes: 2,2; dashes-background-color: #2a2d33; z-index: 10;
+    color: #ffffff; width: 3; dashes: 2,2; dashes-background-color: #2a2d33; z-index: 9.5;
 }
 way[highway=path] { color: #d6b07a; width: 1.4; dashes: 2,3; }
 way[highway=cycleway] { color: #4ea3ff; width: 2; dashes: 5,3; }
@@ -283,8 +283,10 @@ area[name]|z16- { text: name; font-size: 10; text-color: #d0d3d8; text-halo-colo
 area[leisure][name]|z16-, area[landuse=~/^(grass|forest|meadow|recreation_ground)$/][name]|z16-, area[natural=wood][name]|z16- { text-color: #9fe09f; }
 area[natural=water][name]|z15-, area[water][name]|z15- { text-color: #8fb8ff; }
 area[building][name]|z17- { font-size: 10; text-color: #f0d0c4; }
-area[building][addr:housenumber][!name][setting("housenumbers")]|z18- { text: "addr:housenumber"; font-size: 9; text-color: #d8a898; text-halo-radius: 1.5; text-position: center; }
-node[addr:housenumber][!name][setting("housenumbers")]|z18- { text: "addr:housenumber"; font-size: 9; text-color: #d8a898; text-halo-radius: 1.5; }
+/* Addresses: number and unit; closer, the flats too (a list of them is long). */
+area[building][addr:housenumber][!name][setting("housenumbers")]|z18- { text: eval(concat(tag("addr:housenumber"), cond(has_tag_key("addr:unit"), concat(" ", tag("addr:unit")), ""))); font-size: 9; text-color: #d8a898; text-halo-radius: 1.5; text-position: center; }
+node[addr:housenumber][!name][setting("housenumbers")]|z18- { text: eval(concat(tag("addr:housenumber"), cond(has_tag_key("addr:unit"), concat(" ", tag("addr:unit")), ""))); font-size: 9; text-color: #d8a898; text-halo-radius: 1.5; }
+area[building][addr:housenumber][addr:flats][!name][setting("housenumbers")]|z19-, node[addr:housenumber][addr:flats][!name][setting("housenumbers")]|z19- { text: eval(concat(tag("addr:housenumber"), cond(has_tag_key("addr:unit"), concat(" ", tag("addr:unit")), ""), " ", tag("addr:flats"))); }
 
 node[name]|z17- { text: name; font-size: 10; text-color: #e8e8e8; text-halo-color: #121417; text-halo-radius: 1.5; }
 node[place=~/^(city|town)$/] { text: name; font-size: 18; font-weight: bold; text-color: #ffffff; text-halo-radius: 2.5; symbol-size: 0; }

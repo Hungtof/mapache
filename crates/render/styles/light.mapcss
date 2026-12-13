@@ -40,7 +40,7 @@ way[highway] { color: #9a9a9a; width: 1; z-index: 5; }
 way[highway=footway], way[highway=path], way[highway=steps], way[highway=bridleway] { color: #d0506a; width: 1.5; }
 way[highway=cycleway] { color: #2a5ee0; width: 2; }
 /* Crossings: over the road they cross, a little wider. */
-way[highway][footway=crossing], way[highway][cycleway=crossing], way[highway][path=crossing], way[highway=crossing] { width: 2.5; z-index: 10; }
+way[highway][footway=crossing], way[highway][cycleway=crossing], way[highway][path=crossing], way[highway=crossing] { width: 2.5; z-index: 9.5; }
 way[highway=track] { color: #8a6a30; width: 1.5; }
 way[highway=service] { color: #a8a8a8; width: 1.2; z-index: 6; }
 way[highway=pedestrian] { color: #9a9ab8; width: 2; z-index: 6; }
@@ -54,5 +54,9 @@ area[highway][area=yes] { fill-color: #dcdcec; fill-opacity: 0.7; }
 
 /* names, when zoomed in */
 way[highway][name]|z16- { text: name; font-size: 10; text-halo-radius: 1.5; }
-area[name]|z16-, area[building][addr:housenumber]|z18- { text: auto; font-size: 10; text-halo-radius: 1.5; }
+area[name]|z16- { text: name; font-size: 10; text-halo-radius: 1.5; }
 node[name]|z17- { text: name; font-size: 10; text-halo-radius: 1.5; }
+
+/* addresses: number and unit; closer, the flats too (a list of them is long) */
+area[building][addr:housenumber][!name]|z18-, node[addr:housenumber][!name]|z18- { text: eval(concat(tag("addr:housenumber"), cond(has_tag_key("addr:unit"), concat(" ", tag("addr:unit")), ""))); font-size: 10; text-halo-radius: 1.5; }
+area[building][addr:housenumber][addr:flats][!name]|z19-, node[addr:housenumber][addr:flats][!name]|z19- { text: eval(concat(tag("addr:housenumber"), cond(has_tag_key("addr:unit"), concat(" ", tag("addr:unit")), ""), " ", tag("addr:flats"))); }

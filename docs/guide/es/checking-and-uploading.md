@@ -40,6 +40,18 @@ bicis; lo mismo para rutas a pie, a caballo o de autobús. Solo cuenta
 `no` (`bicycle=dismount` o `private` no), y no donde el acceso cambia
 según la hora o la época (`:conditional`).
 
+Una ruta de una red de nodos (`network:type=node_network`: cruces
+numerados, con una ruta de cada uno al siguiente) recibe el aviso *Ruta
+de red de nodos que no termina en un nodo* cuando uno de sus extremos no
+es un nodo de una red de su tipo: con `rwn_ref` o `rwn_name` si la ruta
+es a pie (`network=rwn`), con `rcn_ref` o `rcn_name` si es ciclista,
+etc. (también vale el de una red local, `lwn_ref`). Un cruce puede estar
+dividido en varios nodos con el mismo número. Si la ruta pasa por más de
+dos números distintos, el aviso es *Ruta de red de nodos que pasa por
+más de dos nodos*. Ambos solo salen si la ruta está toda descargada y no
+tiene huecos, y no en las rutas con `state=connection` o
+`state=proposed`.
+
 Haz clic en un problema para encuadrarlo en el mapa. **Corregir** lo
 repara mediante una edición que puedes deshacer. El icono del ojo ignora
 un aviso (con clic derecho puedes ignorar todos los de ese tipo o

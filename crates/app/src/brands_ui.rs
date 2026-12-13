@@ -117,7 +117,7 @@ fn kind_block(ui: &mut egui::Ui, k: &BrandKind, action: &str, titled: bool, cx: 
     } else {
         theme::section_title(ui, title, Some(others.len()), |_| {});
     }
-    ui.add(egui::TextEdit::singleline(&mut q).id(id.with("field")).hint_text(tr("Search by name")).desired_width(f32::INFINITY));
+    ui.add(crate::ui::TextEdit::singleline(&mut q).id(id.with("field")).hint_text(tr("Search by name")).desired_width(f32::INFINITY));
     ui.data_mut(|d| d.insert_temp(id, q.clone()));
     let needle = crate::i18n::Search::new(&q);
     let found: Vec<&BrandChoice> = others.iter().copied().filter(|o| needle.finds(&o.name)).collect();

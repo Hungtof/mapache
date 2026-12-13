@@ -15,7 +15,7 @@ struct View {
     show_vertices: f32,
     point_scale: f32, // 0 hides points (zoomed far out)
     alpha: f32,       // whole-layer opacity (inactive layers are dimmed)
-    every_layer: f32, // 1: no layer hides zoomed out (read on the CPU side)
+    layers: u32,      // draw layers shown, a bit each (read on the CPU side)
     _p1: f32,
     _p2: f32,
 };
@@ -175,7 +175,7 @@ pub struct ViewUniform {
     pub show_vertices: f32,
     pub point_scale: f32,
     pub alpha: f32,
-    pub every_layer: f32,
+    pub layers: u32,
     pub _pad: [f32; 2],
 }
 
@@ -454,11 +454,7 @@ fn draw_layer(gpu: &MapGpu, layer: &LayerGpu, v: &ViewUniform, pass: &mut wgpu::
             bound = frame;
         }
     };
-    let scale = v.mpp * v.ppp;
-    for l in 0..LAYERS {
-        if v.every_layer < 0.5 && scale > crate::style::layer_max_scale(l) {
-            continue;
-        }
+    for l in (0..LAYERS).filter(|l| v.layers & (1 << l) != 0) {
         pass.set_pipeline(&gpu.fill_pipeline);
         for c in layer.segs.iter().filter(|c| visible(&c.bbox, c.frame)) {
             let (s, e) = c.fill_layers[l];

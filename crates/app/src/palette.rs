@@ -426,7 +426,7 @@ impl Palette {
         let modal = crate::theme::modal(ctx, "palette", |ui| {
             ui.set_width(crate::ui::width::MODAL_LG);
             let r = ui.add(
-                egui::TextEdit::singleline(&mut self.query)
+                crate::ui::TextEdit::singleline(&mut self.query)
                     .hint_text(tr("Action, preset, place, coordinates, tag query (highway=residential) or id (w123)…"))
                     .desired_width(f32::INFINITY)
                     .font(egui::TextStyle::Heading),

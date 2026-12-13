@@ -189,16 +189,29 @@ impl SortMembers {
     pub fn sorted(ds: &DataSet, r: mapache_core::RelIdx, from: usize) -> Vec<Member> {
         let all = &ds.relation(r).members;
         let from = from.min(all.len());
-        let (above, below) = all.split_at(from);
         let area = mapache_core::multipolygon::is_multipolygon(ds, r);
+        let sides = if area { Vec::new() } else { mapache_core::route_roles::side_members(ds, all) };
+        let mut places = if area { Vec::new() } else { mapache_core::route_roles::place_members(ds, all) };
+        places.retain(|&i| !stop_or_platform(ds.str(all[i].role)));
+        let split = |r: std::ops::Range<usize>| -> (Vec<Member>, Vec<Member>) {
+            let at = |v: &[usize]| -> Vec<Member> { v.iter().filter(|i| r.contains(i)).map(|&i| all[i]).collect() };
+            let main = r.clone().filter(|i| sides.binary_search(i).is_err() && places.binary_search(i).is_err()).map(|i| all[i]).collect();
+            (main, [at(&sides), at(&places)].concat())
+        };
+        let (mut above, _) = split(0..from);
+        above.retain(|m| area || !stop_or_platform(ds.str(m.role)));
+        let (below, beside) = split(from..all.len());
+        let above = &above[..];
         let ring = above.iter().rev().find_map(|m| piece(ds, m, area)).and_then(|p| p.ring);
         let up = match role_end(ds, above, area) {
             RoleEnd::Tail(tip, open) => Above { tip, by_roles: true, open, pending: None, ring },
             end => Above { tip: plain_tip(ds, above, area), by_roles: false, open: None, pending: if let RoleEnd::Pending(o) = end { Some(o) } else { None }, ring },
         };
-        let mut out: Vec<Member> = above.to_vec();
-        out.extend(below.iter().filter(|m| stop_or_platform(ds.str(m.role))));
-        let members: Vec<Member> = below.iter().filter(|m| !stop_or_platform(ds.str(m.role))).copied().collect();
+        let mut out: Vec<Member> = all[..from].to_vec();
+        let points = crate::route_points::ordered(ds, r);
+        let stop = |m: &&Member| stop_or_platform(ds.str(m.role)) && !(points && matches!(m.prim, Prim::Node(_)));
+        out.extend(below.iter().filter(stop));
+        let members: Vec<Member> = below.iter().filter(|m| !stop(m)).copied().collect();
         out.extend(members.iter().filter(|m| matches!(m.prim, Prim::Node(_))));
         let chained = |m: &Member| matches!(m.prim, Prim::Way(_)) || (!area && matches!(m.prim, Prim::Relation(_)));
         let ways: Vec<Member> = members.iter().filter(|m| chained(m)).copied().collect();
@@ -211,7 +224,11 @@ impl SortMembers {
         for g in groups {
             out.extend(chain_members(ds, g, &up, area));
         }
+        out.extend(beside);
         out.extend(members.iter().filter(|m| !chained(m) && matches!(m.prim, Prim::Relation(_))).copied());
+        if points {
+            crate::route_points::sort(ds, &mut out, from);
+        }
         out
     }
 
@@ -604,7 +621,7 @@ impl Tool for SortMembers {
             id: "sort_members",
             icon: "arrow-down-wide-narrow",
             name: "Sort members",
-            description: "Order the selected relation's members with points first, then the ways chained end to end (a multipolygon's outer rings before its inner ones), then relations",
+            description: "Order the selected relation's members with points first, then the ways chained end to end (a multipolygon's outer rings before its inner ones), then a route's alternatives, excursions, approaches and connections as they were, then relations",
             category: Category::Relations,
             shortcut: None,
             params: vec![],
@@ -858,6 +875,44 @@ mod tests {
         let run = SortMembers.run(&mut ds, &[Prim::Relation(r2)], &serde_json::json!({ "from": 1 })).unwrap();
         ds.apply_all(run.command.edits);
         assert_eq!(ds.relation(r2).members.iter().map(|m| m.prim).collect::<Vec<_>>(), [a, bb, c]);
+    }
+
+    #[test]
+    fn a_routes_side_pieces_sort_after_its_main_line() {
+        let mut b = B::new();
+        let p: Vec<NodeIdx> = (0..8).map(|i| b.point(f64::from(i / 4) * 0.001, f64::from(i % 4) * 0.001)).collect();
+        let wy = |b: &mut B, nodes: &[usize]| w(b.way(&nodes.iter().map(|&i| p[i]).collect::<Vec<_>>(), &[]));
+        let [m1, m2, m3] = [[0, 1], [1, 2], [2, 3]].map(|n| wy(&mut b, &n));
+        let alt = wy(&mut b, &[1, 5, 6, 2]);
+        let approach = wy(&mut b, &[4, 0]);
+        let tags = [("type", "route"), ("route", "hiking")];
+        let sorted = [(m1, ""), (m2, ""), (m3, "main"), (approach, "approach"), (alt, "alternative")];
+        let r = b.rel(&sorted, &tags);
+        let mixed = b.rel(&[(approach, "approach"), (m1, ""), (alt, "alternative"), (m2, ""), (m3, "main")], &tags);
+        let from = b.rel(&[(m1, ""), (alt, "alternative"), (m3, "main"), (approach, "approach"), (m2, "")], &tags);
+        let ds = b.done();
+        let order = |r, from| SortMembers::sorted(&ds, r, from).iter().map(|m| m.prim).collect::<Vec<_>>();
+        assert!(SortMembers.check(&ds, &[Prim::Relation(r)]).unwrap_err().contains("already"));
+        assert_eq!(order(mixed, 0), [m1, m2, m3, approach, alt]);
+        assert_eq!(order(from, 2), [m1, alt, m2, m3, approach]);
+    }
+
+    #[test]
+    fn places_by_a_route_sort_after_it_and_say_nothing_of_its_line() {
+        let mut b = B::new();
+        let p: Vec<NodeIdx> = (0..8).map(|i| b.point(f64::from(i / 4) * 0.001, f64::from(i % 4) * 0.001)).collect();
+        let wy = |b: &mut B, nodes: &[usize]| w(b.way(&nodes.iter().map(|&i| p[i]).collect::<Vec<_>>(), &[]));
+        let [m1, m2, m3] = [[0, 1], [1, 2], [2, 3]].map(|n| wy(&mut b, &n));
+        let parking = wy(&mut b, &[1, 5, 6, 1]);
+        let platform = wy(&mut b, &[3, 7]);
+        let alt = wy(&mut b, &[1, 4, 2]);
+        let tags = [("type", "route"), ("route", "hiking")];
+        let mixed = b.rel(&[(parking, "parking"), (m1, ""), (alt, "alternative"), (m3, ""), (platform, "platform"), (m2, "")], &tags);
+        let from = b.rel(&[(platform, "platform"), (m1, ""), (m3, ""), (m2, "")], &tags);
+        let ds = b.done();
+        let order = |r, from| SortMembers::sorted(&ds, r, from).iter().map(|m| m.prim).collect::<Vec<_>>();
+        assert_eq!(order(mixed, 0), [platform, m1, m2, m3, alt, parking]);
+        assert_eq!(order(from, 1), [platform, m1, m2, m3]);
     }
 
     #[test]

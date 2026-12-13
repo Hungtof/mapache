@@ -123,7 +123,7 @@ impl ObjectWindow {
                 crate::theme::info(ui, tr("Each with its type (n123, w45, r6, node/123, way 45, or an openstreetmap.org address), separated by commas, spaces or lines."));
             });
             ui.add_space(space::S);
-            let r = ui.add(egui::TextEdit::multiline(&mut self.text).font(egui::TextStyle::Monospace).desired_rows(3).desired_width(f32::INFINITY).hint_text("w123, n456, https://www.openstreetmap.org/relation/789"));
+            let r = ui.add(crate::ui::TextEdit::multiline(&mut self.text).font(egui::TextStyle::Monospace).desired_rows(3).desired_width(f32::INFINITY).hint_text("w123, n456, https://www.openstreetmap.org/relation/789"));
             if std::mem::take(&mut self.focus) {
                 r.request_focus();
             }

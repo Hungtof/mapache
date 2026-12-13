@@ -709,7 +709,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
             row(ui, tr("Max stay"), &parked, &mut |ui, side, w, out| {
                 let key = egui::Id::unique(("lanes_maxstay", p.way.as_str(), side));
                 let now = pk[side].maxstay.clone().unwrap_or_default();
-                if let Some(v) = crate::theme::commit_field(ui, key, &now, |ui, buf| ui.add(egui::TextEdit::singleline(buf).hint_text(tr("e.g. 2 hours")).desired_width(w))) {
+                if let Some(v) = crate::theme::commit_field(ui, key, &now, |ui, buf| ui.add(crate::ui::TextEdit::singleline(buf).hint_text(tr("e.g. 2 hours")).desired_width(w))) {
                     out.push(set(side, "parking_maxstay", (!v.is_empty()).then_some(v.as_str())));
                 }
             });

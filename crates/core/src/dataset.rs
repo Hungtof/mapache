@@ -1027,6 +1027,26 @@ impl DataSet {
         self.node(n).tags.is_empty() && self.relations_of(Prim::Node(n)).is_empty() && self.ways_of(n).all(owned)
     }
 
+    pub fn members_deep(&self, r: RelIdx) -> Vec<Prim> {
+        let mut seen = rustc_hash::FxHashSet::from_iter([Prim::Relation(r)]);
+        let mut out: Vec<Prim> = Vec::new();
+        let mut todo = vec![r];
+        while let Some(q) = todo.pop() {
+            for m in &self.relation(q).members {
+                if !seen.insert(m.prim) {
+                    continue;
+                }
+                out.push(m.prim);
+                if let Prim::Relation(sub) = m.prim
+                    && self.is_live(m.prim)
+                {
+                    todo.push(sub);
+                }
+            }
+        }
+        out
+    }
+
     pub fn way_members(&self, r: RelIdx, role: &str) -> Vec<WayIdx> {
         self.relation(r).members.iter().filter(|m| self.str(m.role) == role && self.is_live(m.prim)).filter_map(|m| m.prim.way()).collect()
     }

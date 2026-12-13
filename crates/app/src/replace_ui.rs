@@ -47,7 +47,7 @@ impl ReplaceWindow {
                         crate::query_help::button(ui);
                     }
                 });
-                ui.add(egui::TextEdit::singleline(text).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).hint_text(hint))
+                ui.add(crate::ui::TextEdit::singleline(text).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).hint_text(hint))
             };
             ui.horizontal(|ui| {
                 ui.label(crate::theme::hint(tr("Replace in")));

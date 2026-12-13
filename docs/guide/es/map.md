@@ -83,13 +83,14 @@ controlas qué se muestra en el mapa:
   donde mira el punto.
 
 **Vista → Wireframe** alterna entre la vista solo de geometría y el
-estilo normal. Al alejar el mapa, los elementos pequeños dejan de
-dibujarse para mantener la claridad; un aviso abajo a la izquierda
-indica qué se ha ocultado. Los puntos siguen visibles en zonas poco
-densas para que no parezcan vacías, y los objetos en
-[modo enfocado](editing.md#modo-enfocado-e-historial) permanecen
-visibles a cualquier zoom si son hasta unos 20 000 (una ciudad entera
-enfocada se dibuja como cualquier zona grande).
+estilo normal. Al alejar el mapa sobre muchos datos, los elementos
+pequeños dejan de dibujarse para mantener la claridad, y un aviso abajo
+a la izquierda indica qué se ha ocultado: en una ciudad grande, primero
+los edificios, luego los caminos peatonales y después las calles
+menores. Un pueblo, una ruta larga o unos pocos objetos en
+[modo enfocado](editing.md#modo-enfocado-e-historial) se dibujan
+completos a cualquier zoom. Los puntos siguen visibles en zonas poco
+densas para que no parezcan vacías.
 
 ![La pestaña Vista: qué se muestra en el mapa, iconos por tipo, niveles y filtros rápidos](images/map-view-tab.jpg)
 

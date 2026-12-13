@@ -22,7 +22,7 @@ pub use forms::{FormGrid, ValueCombo, form_grid, option_row, percent_slider, rec
 #[allow(unused_imports)]
 pub use headers::{collapsible, collapsible_with, group_gap, group_title, indent_marked, info, more, more_text, panel_title, section_after_rule, section_info_after_rule, section_title, section_title_info};
 #[allow(unused_imports)]
-pub use inputs::{Number, commit_field, copy_block, ellipsize, flagged, search_field, unflagged, text_viewer};
+pub use inputs::{Number, TextEdit, commit_field, copy_block, copy_button, ellipsize, flagged, search_field, unflagged, text_viewer};
 #[allow(unused_imports)]
 pub use layout::{Col, Scroll, ScrollOutputExt, col_width, contained, left_panel, right_panel, scroll, table, virtual_rows, virtual_rows_to};
 #[allow(unused_imports)]
@@ -64,6 +64,8 @@ mod conventions {
         let forbidden: &[(&str, &str)] = &[
             ("egui::Modal::new(", "use crate::ui::modal or crate::ui::confirm"),
             ("egui::DragValue::new(", "use crate::ui::Number"),
+            ("egui::TextEdit::singleline(", "use crate::ui::TextEdit"),
+            ("egui::TextEdit::multiline(", "use crate::ui::TextEdit"),
             ("egui::Window::new(", "use crate::ui::window, plain_window, or maximizable_window"),
             ("egui::Panel::left(", "use crate::ui::left_panel"),
             ("egui::Panel::right(", "use crate::ui::right_panel"),

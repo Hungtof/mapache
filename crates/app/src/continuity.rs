@@ -32,7 +32,8 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
         ui.painter().rect_filled(rect.expand(1.0), 3.0, ui.visuals().widgets.hovered.weak_bg_fill);
     }
     if resp.hovered() {
-        out.gap = [Some(l), links.get(i + 1)].into_iter().flatten().find_map(|l| match l.brk {
+        let below = links[i + 1..].iter().find(|b| b.way && !b.side).filter(|_| !l.side);
+        out.gap = [Some(l), below].into_iter().flatten().find_map(|l| match l.brk {
             Break::Gap { from, to, .. } => Some((from, to)),
             _ => None,
         });
@@ -44,6 +45,13 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
     let reach = ui.spacing().item_spacing.y / 2.0 + 0.5;
     let (top, bottom) = (rect.top() - reach, rect.bottom() + reach);
     if !l.way {
+        if l.pass {
+            p.line_segment([pos2(x0, top), pos2(x0, bottom)], stroke);
+        }
+        if l.pass_right {
+            let branch = links[..i].iter().rev().find(|a| a.way).is_some_and(|a| a.branch);
+            p.line_segment([pos2(x1, top), pos2(x1, bottom)], if branch { Stroke::new(1.5, crate::theme::warning(ui)) } else { stroke });
+        }
         if l.ring == Some(RingPart::Middle) {
             p.line_segment([pos2(x1, top), pos2(x1, bottom)], stroke);
         }
@@ -55,7 +63,25 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
         let s = dir as f32 * 3.5;
         egui::Shape::convex_polygon(vec![pos2(x - 3.5, mid - s / 2.0), pos2(x + 3.5, mid - s / 2.0), pos2(x, mid + s / 2.0 + dir as f32)], color, Stroke::NONE)
     };
-    if l.lane != Lane::None {
+    let own = if l.side { x1 } else { x0 };
+    if l.side {
+        if l.pass {
+            p.line_segment([pos2(x0, top), pos2(x0, bottom)], stroke);
+        }
+        if l.up {
+            p.line_segment([pos2(x1, top), pos2(x1, mid)], stroke);
+        }
+        if l.down {
+            p.line_segment([pos2(x1, mid), pos2(x1, bottom)], stroke);
+        }
+        if l.closed {
+            p.circle_stroke(pos2(x1, mid), 3.5, stroke);
+        } else if l.dir == 0 {
+            p.circle_filled(pos2(x1, mid), 2.0, ink);
+        } else {
+            p.add(arrow(x1, l.dir, ink));
+        }
+    } else if l.lane != Lane::None {
         let line = |x: f32, from: f32, to: f32| p.line_segment([pos2(x, from), pos2(x, to)], stroke);
         let curve = |pts: [egui::Pos2; 4]| p.add(egui::epaint::CubicBezierShape::from_points_stroke(pts, false, Color32::TRANSPARENT, stroke));
         line(x0, if l.parts && !l.up { mid } else { top }, if l.meets && !l.down { mid } else { bottom });
@@ -126,11 +152,14 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
         }
     }
     if l.inner > 0 && l.lane == Lane::None && !l.branch {
-        p.circle_stroke(pos2(x0, mid), 5.0, Stroke::new(1.5, orange));
+        p.circle_stroke(pos2(own, mid), 5.0, Stroke::new(1.5, orange));
     }
     match l.brk {
         Break::Gap { .. } => {
-            p.line_segment([pos2(x0 - 5.0, top), pos2(x0 + 5.0, top)], Stroke::new(2.0, red));
+            p.line_segment([pos2(own - 5.0, top), pos2(own + 5.0, top)], Stroke::new(2.0, red));
+        }
+        Break::Loose { .. } => {
+            p.line_segment([pos2(own - 4.0, top), pos2(own + 4.0, top)], stroke);
         }
         Break::Fork { .. } => {
             p.circle_filled(pos2(x0, top), 2.5, orange);
@@ -218,7 +247,11 @@ pub fn gap_row(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Lin
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(if wide { 22.0 } else { 12.0 }, crate::theme::ROW), egui::Sense::hover());
         let reach = ui.spacing().item_spacing.y / 2.0 + 0.5;
-        let x = rect.left() + 6.0;
+        if l.side && l.pass {
+            let x = rect.left() + 6.0;
+            ui.painter().line_segment([pos2(x, rect.top() - reach), pos2(x, rect.bottom() + reach)], Stroke::new(1.5, ui.visuals().text_color().gamma_multiply(0.7)));
+        }
+        let x = rect.left() + if l.side { 16.0 } else { 6.0 };
         ui.painter().extend(egui::Shape::dashed_line(&[pos2(x, rect.top() - reach), pos2(x, rect.bottom() + reach)], Stroke::new(1.5, red), 3.0, 2.5));
         ui.add(egui::Label::new(egui::RichText::new(trf("Gap of {m} m", &[("m", &format!("{meters:.0}"))])).color(red)).selectable(false));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -243,6 +276,8 @@ fn describe(members: &[Member], links: &[Link], i: usize) -> String {
     let l = &links[i];
     let above = (0..i).rev().find(|&k| links[k].way);
     match l.brk {
+        Break::Gap { meters, .. } if l.side => trf("Doesn't join the route, whose nearest point is {m} m away", &[("m", &format!("{meters:.0}"))]),
+        Break::Loose { meters, .. } => trf("Joins the route at one end only. The other end is {m} m from it", &[("m", &format!("{meters:.0}"))]),
         Break::Gap { meters, .. } if routes(members, &[i]) || above.is_some_and(|k| routes(members, &[k])) => trf("Gap: {m} m between the member above and this one", &[("m", &format!("{meters:.0}"))]),
         Break::Gap { meters, .. } => trf("Gap: {m} m between the way above and this one", &[("m", &format!("{meters:.0}"))]),
         Break::Fork { .. } => tr("Fork. This way starts in the middle of a way above, so split that way there").to_string(),

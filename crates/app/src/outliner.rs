@@ -578,7 +578,7 @@ impl Outliner {
             if ui.add(egui::Button::new(if self.new_filter_dim { tr("Dim") } else { tr("Hide") }).min_size(Vec2::new(48.0, 0.0))).on_hover_text(tr("What the new filter does")).clicked() {
                 self.new_filter_dim = !self.new_filter_dim;
             }
-            let r = ui.add(egui::TextEdit::singleline(&mut self.new_filter).hint_text(tr("+ filter, e.g. landuse")).desired_width(ui.available_width().max(40.0)));
+            let r = ui.add(crate::ui::TextEdit::singleline(&mut self.new_filter).hint_text(tr("+ filter, e.g. landuse")).desired_width(ui.available_width().max(40.0)));
             let submit = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if submit && !self.new_filter.trim().is_empty() {
                 calls.push(ActionCall::new("filter.add", json!({ "query": self.new_filter.trim(), "mode": mode })));
@@ -722,7 +722,7 @@ impl Outliner {
                             });
                             ui.horizontal(|ui| {
                                 ui.label(crate::theme::hint(tr("to")));
-                                ui.add(egui::TextEdit::singleline(query).desired_width(130.0).font(egui::TextStyle::Monospace));
+                                ui.add(crate::ui::TextEdit::singleline(query).desired_width(130.0).font(egui::TextStyle::Monospace));
                             });
                             ui.horizontal(|ui| {
                                 ui.add(crate::theme::Number::new(meters).step(0.5).range(0.5..=100.0).speed(0.5).suffix(" m"));
@@ -1268,8 +1268,8 @@ impl Outliner {
                     let Some((_, _, text, focused)) = &mut self.renaming else { unreachable!() };
                     let r = ui
                         .scope(|ui| {
-                            crate::theme::text_selection(ui);
-                            ui.add(egui::TextEdit::singleline(text).desired_width(ui.available_width()))
+                            ui.visuals_mut().override_text_color = None;
+                            ui.add(crate::ui::TextEdit::singleline(text).desired_width(ui.available_width()))
                         })
                         .inner;
                     if !*focused {

@@ -159,9 +159,11 @@ fn measure_part(ds: &DataSet, prims: &[Prim]) -> Measure {
                 }
             }
             Prim::Relation(r) => {
+                let route = matches!(ds.tag(p, "type"), Some("route" | "superroute"));
                 for mm in &ds.relation(r).members {
                     if let Prim::Way(w) = mm.prim
                         && ds.is_live(mm.prim)
+                        && !(route && crate::route_roles::place(ds.str(mm.role)))
                     {
                         m.length += path_length(ds, &ds.way(w).nodes);
                     }
@@ -230,5 +232,23 @@ mod tests {
         let near = |a: f64, b: f64| (a - b).abs() <= b.abs() * 1e-9;
         assert!(near(all.length, one.length) && near(all.perimeter, one.perimeter) && near(all.area, one.area), "{all:?} {one:?}");
         assert!(near(all.length, 5000.0 * l.length), "{all:?}");
+    }
+
+    #[test]
+    fn a_routes_length_is_its_lines() {
+        let mut b = crate::testkit::Builder::new();
+        let p: Vec<_> = (0..4).map(|i| b.point(0.0, f64::from(i) * 0.001)).collect();
+        let line = Prim::Way(b.way(&[p[0], p[1]], &[]));
+        let beside = Prim::Way(b.way(&[p[2], p[3]], &[]));
+        let members = [(line, ""), (beside, "platform"), (beside, "parking")];
+        let route = b.rel(&members, &[("type", "route")]);
+        let top = b.rel(&members, &[("type", "superroute")]);
+        let other = b.rel(&members, &[("type", "site")]);
+        let ds = b.done();
+        let one = measure(&ds, &[line]).length;
+        for r in [route, top] {
+            assert!((measure(&ds, &[Prim::Relation(r)]).length - one).abs() < 1e-6);
+        }
+        assert!((measure(&ds, &[Prim::Relation(other)]).length - 3.0 * one).abs() < 1e-3);
     }
 }

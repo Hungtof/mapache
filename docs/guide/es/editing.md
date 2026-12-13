@@ -319,7 +319,11 @@ pulsa el botón de enfoque para aislarla en el mapa.
 
 ### Inspeccionar y ordenar miembros
 
-Al seleccionar una relación, sus miembros aparecen en el panel derecho:
+Al seleccionar una relación, sus miembros aparecen en el panel derecho.
+Los puntos y las relaciones muestran su número (`ref`) antes del nombre,
+así se ve si los hitos están en orden o si falta alguno. Una ruta sin
+nombre muestra de dónde a dónde va (`from` y `to`). Deja el puntero sobre
+un nombre para ver su ID y sus etiquetas.
 
 - **Navegar y revisar**: haz clic en un miembro para marcarlo en la
   lista, haz clic en su posición en la línea de continuidad de la
@@ -343,6 +347,17 @@ Al seleccionar una relación, sus miembros aparecen en el panel derecho:
   una fila de la línea, unida a las de al lado por donde empieza y
   termina; si tiene cortes propios lleva un anillo naranja, y al hacer
   clic en él puedes abrir esa ruta.
+  Los miembros con el rol `alternative`, `excursion`, `approach` o
+  `connection` se dibujan a la derecha, aparte de la línea principal:
+  pueden salir de la ruta en cualquier punto, así que solo muestran un
+  hueco (medido hasta el punto más cercano de la ruta) cuando nada los
+  une a ella. Una alternativa unida solo por un extremo lleva una nota,
+  no un aviso. Con el puntero sobre uno de estos miembros, unos puntos
+  blancos en el mapa muestran dónde se une al resto de la ruta.
+  Los lugares junto a la ruta no tienen que unirse a nada, así que la
+  línea no los tiene en cuenta: paradas y andenes, y los miembros con
+  roles como `parking`, `station`, `guidepost`, `information` o
+  `trailhead`. Tampoco los puntos.
   Las vías que, seguidas en la lista, cierran juntas un anillo quedan
   unidas por un lazo a la derecha de la barra (una vía cerrada sola
   lleva un círculo).
@@ -351,7 +366,15 @@ Al seleccionar una relación, sus miembros aparecen en el panel derecho:
   para **Ordenar desde aquí** (mantiene fijos los anteriores y ordena el
   resto, útil cuando una ruta se cruza consigo misma). En una superruta,
   sus rutas descargadas se ordenan igual, cada una después de aquella
-  desde la que sale. El icono **Invertir**, a su lado, da la vuelta al
+  desde la que sale. Las alternativas, excursiones, accesos y conexiones
+  van después de la línea principal, en el orden que tenían. También se
+  ordenan los puntos de una ruta de senderismo, un circuito deportivo o
+  similar: el `start` primero, el `stop`, `end` o `finish` al final y,
+  entre ellos, los de cada rol por su número (`ref`) si todos lo tienen o,
+  si no, por su distancia a lo largo de la ruta. Se quedan como están si
+  la ruta tiene huecos o si ese orden contradice los números que tienen
+  algunos. Las paradas de transporte público conservan su orden. El icono
+  **Invertir**, a su lado, da la vuelta al
   orden manteniendo las paradas delante y conservando los roles. Si
   faltan miembros por descargar, un icono de descarga amarillo con su
   número los descarga; en una superruta o una ruta maestra (route
@@ -412,8 +435,8 @@ Al seleccionar una relación, sus miembros aparecen en el panel derecho:
   por paso, diez veces más con `Mayús`, y `Esc` mientras arrastras lo
   deja donde estaba; o haz doble clic para escribir: el punto se mueve
   al pulsar `Intro` y `Esc` deshace lo escrito; o pega un par en
-  cualquiera de los dos; el botón que les sigue las intercambia si
-  vienen al revés). Haz clic encima en **Enfocar este objeto** —o usa
+  cualquiera de los dos; los botones que les siguen las intercambian,
+  si vienen al revés, y las copian juntas). Haz clic encima en **Enfocar este objeto** —o usa
   **Vista → Enfocar la selección**— para dejar en el mapa solo la
   selección. Mientras está activo, la parte superior del panel derecho
   indica cuántos objetos están enfocados, con botones para **Seleccionar

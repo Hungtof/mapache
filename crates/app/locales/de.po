@@ -2102,6 +2102,10 @@ msgstr ""
 msgid "Copy a way at a distance to its side (a negative one for the other side)"
 msgstr ""
 
+#: crates/app/src/props.rs
+msgid "Copy coordinates"
+msgstr ""
+
 #: crates/app/src/main.rs
 msgid "Copy it into the data layer as new ways or points (simplified), to tag and upload; only from sources whose license allows it in OSM"
 msgstr ""
@@ -2489,6 +2493,10 @@ msgstr ""
 
 #: crates/app/src/analysis_ui.rs
 msgid "Doesn't fit: {class}"
+msgstr ""
+
+#: crates/app/src/continuity.rs
+msgid "Doesn't join the route, whose nearest point is {m} m away"
 msgstr ""
 
 #: crates/app/src/props.rs
@@ -4331,6 +4339,10 @@ msgstr ""
 msgid "Join {0} crossings"
 msgstr ""
 
+#: crates/app/src/continuity.rs
+msgid "Joins the route at one end only. The other end is {m} m from it"
+msgstr ""
+
 #. TRANSLATORS: a month's short name (a season's tab: "Jun–Sep").
 #: crates/app/src/hours_ui.rs
 msgctxt "month"
@@ -5805,6 +5817,14 @@ msgstr ""
 msgid "Nobody"
 msgstr "Niemand"
 
+#: crates/validator/src/node_network.rs
+msgid "Node network route that doesn't end at a node"
+msgstr ""
+
+#: crates/validator/src/node_network.rs
+msgid "Node network route through more than two nodes"
+msgstr ""
+
 #: crates/app/src/wiki_ui.rs
 msgid "Nodes"
 msgstr "Knoten"
@@ -6517,7 +6537,7 @@ msgid "Orange"
 msgstr "Orange"
 
 #: crates/tools/src/relations.rs
-msgid "Order the selected relation's members with points first, then the ways chained end to end (a multipolygon's outer rings before its inner ones), then relations"
+msgid "Order the selected relation's members with points first, then the ways chained end to end (a multipolygon's outer rings before its inner ones), then a route's alternatives, excursions, approaches and connections as they were, then relations"
 msgstr ""
 
 #: crates/tools/src/geometry/shape.rs
@@ -9264,6 +9284,10 @@ msgstr ""
 msgid "Square to the street"
 msgstr "Rechtwinklig zur Straße"
 
+#: crates/app/src/props.rs
+msgid "Stage {stage}"
+msgstr ""
+
 #: crates/app/src/menus.rs
 msgid "Start Window"
 msgstr "Startdialog"
@@ -9470,6 +9494,14 @@ msgstr "Zusammenfassung (JSON)"
 #: crates/app/src/hours_ui.rs
 msgid "Sun"
 msgstr "Son"
+
+#: crates/app/src/props.rs
+msgid "Superroute"
+msgstr ""
+
+#: crates/app/src/props.rs
+msgid "Superroute ({type})"
+msgstr ""
 
 #: crates/app/src/profile_ui.rs
 msgid "Surface"
@@ -11811,7 +11843,7 @@ msgstr ""
 msgid "end not said"
 msgstr ""
 
-#: crates/mod-transit/src/others.rs
+#: crates/core/src/route_roles.rs
 msgid "entrance"
 msgstr "Eingang"
 
@@ -12004,6 +12036,10 @@ msgstr ""
 
 #: crates/validator/src/lib.rs
 msgid "it doesn't touch any other road"
+msgstr ""
+
+#: crates/validator/src/node_network.rs
+msgid "it goes by {list}"
 msgstr ""
 
 #: crates/core/src/edit.rs
@@ -12338,6 +12374,14 @@ msgstr ""
 
 #: crates/tools/src/util.rs
 msgid "no way {s}"
+msgstr ""
+
+#: crates/validator/src/node_network.rs
+msgid "no {network}_ref or {network}_name on any of its nodes"
+msgstr ""
+
+#: crates/validator/src/node_network.rs
+msgid "no {network}_ref or {network}_name where it ends"
 msgstr ""
 
 #: crates/app/src/main.rs
@@ -12696,7 +12740,7 @@ msgstr "Zuerst bei OpenStreetMap anmelden"
 msgid "state must be no, only or allowed, not {state}"
 msgstr ""
 
-#: crates/mod-transit/src/others.rs
+#: crates/core/src/route_roles.rs
 msgid "station"
 msgstr "Station"
 
@@ -12764,6 +12808,10 @@ msgstr ""
 
 #: crates/editor/src/actions.rs
 msgid "the OSM wiki isn't downloaded for offline use (tag.wiki_offline)"
+msgstr ""
+
+#: crates/validator/src/lib.rs
+msgid "the alternative that starts with {two} has an end {meters} m from the rest of the route, which it joined before"
 msgstr ""
 
 #: crates/editor/src/actions.rs
@@ -13635,6 +13683,10 @@ msgstr[1] ""
 msgid "{name} — {n} changes, {ago}{source}"
 msgstr ""
 
+#: crates/app/src/props.rs
+msgid "{name}, stage {stage}"
+msgstr ""
+
 #: crates/app/src/main.rs
 msgid "{name}: {n} feature · click a line or polygon to download the OSM data along or inside it"
 msgid_plural "{name}: {n} features · click a line or polygon to download the OSM data along or inside it"
@@ -13658,6 +13710,12 @@ msgid "{n} action"
 msgid_plural "{n} actions"
 msgstr[0] "{n} Aktion"
 msgstr[1] "{n} Aktionen"
+
+#: crates/app/src/props.rs
+msgid "{n} alternative joins the route at one end only"
+msgid_plural "{n} alternatives join the route at one end only"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/tools/src/geometry/shape.rs
 msgid "{n} at the largest radius that fits"
@@ -13940,6 +13998,12 @@ msgid "{n} month"
 msgid_plural "{n} months"
 msgstr[0] "{n} Monat"
 msgstr[1] "{n} Monate"
+
+#: crates/app/src/autosave.rs
+msgid "{n} month ago"
+msgid_plural "{n} months ago"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/app/src/brands_ui.rs
 msgid "{n} more (type to narrow them down)"
@@ -14317,6 +14381,12 @@ msgid_plural "{n} ways, {len}"
 msgstr[0] "{n} Weg, {len}"
 msgstr[1] "{n} Wege, {len}"
 
+#: crates/app/src/autosave.rs
+msgid "{n} week ago"
+msgid_plural "{n} weeks ago"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/app/src/analysis_ui.rs
 msgid "{n} with problems"
 msgid_plural "{n} with problems"
@@ -14334,6 +14404,12 @@ msgid "{n} year"
 msgid_plural "{n} years"
 msgstr[0] "{n} Jahr"
 msgstr[1] "{n} Jahren"
+
+#: crates/app/src/autosave.rs
+msgid "{n} year ago"
+msgid_plural "{n} years ago"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/app/src/props.rs
 msgid "{n}: doesn't look like a valid one"
@@ -14504,6 +14580,10 @@ msgstr "{style}: Optionen"
 #: crates/app/src/settings_ui.rs
 msgid "{s} s"
 msgstr "{s} s"
+
+#: crates/validator/src/lib.rs
+msgid "{two} is {meters} m from the rest of the route, which it joined before"
+msgstr ""
 
 #: crates/validator/src/lib.rs
 msgid "{two} starts in the middle of a way above it"
@@ -14714,6 +14794,12 @@ msgstr ""
 #: crates/app/src/props.rs
 msgid "⚠ {n} route in it with breaks of its own (orange ring)"
 msgid_plural "⚠ {n} routes in it with breaks of their own (orange rings)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/props.rs
+msgid "⚠ {n} variant doesn't join the route (red cut)"
+msgid_plural "⚠ {n} variants don't join the route (red cuts)"
 msgstr[0] ""
 msgstr[1] ""
 

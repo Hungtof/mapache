@@ -38,6 +38,17 @@ walking, horse and bus routes. Only `no` counts (`bicycle=dismount`
 or `private` don't), and not where access changes with the time
 (`:conditional`).
 
+A route of a node network (`network:type=node_network`, numbered
+junctions with a route from each to the next) gets *Node network route
+that doesn't end at a node* when one of its ends isn't a network node of
+its kind: one with `rwn_ref` or `rwn_name` for a walking route
+(`network=rwn`), `rcn_ref` or `rcn_name` for a cycling one, and so on
+(a local network's, `lwn_ref`, will do too). A junction may be split
+into several nodes with the same number. A route with more than two
+different numbers along it gets *Node network route through more than
+two nodes*. Both only when the route is all downloaded and has no gaps,
+and not for routes with `state=connection` or `state=proposed`.
+
 Click any issue to frame it on the map. **Fix** repairs it as an
 undoable edit. Click the eye icon to ignore a warning (right-click to
 ignore all warnings of that type, or disable the underlying check or

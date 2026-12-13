@@ -91,7 +91,7 @@ impl Splitter {
         let list = self.members.entry(r).or_insert_with(|| ds.relation(r).members.clone()).clone();
         let way_ends = |m: &Member| -> Option<(Option<NodeIdx>, Option<NodeIdx>)> {
             let Prim::Way(x) = m.prim else { return None };
-            if mapache_core::route_roles::stop_or_platform(ds.str(m.role)) {
+            if mapache_core::route_roles::place(ds.str(m.role)) {
                 return None;
             }
             let split = self.pieces.values().flatten().find(|p| p.0 == x).map(|p| p.1.as_slice());

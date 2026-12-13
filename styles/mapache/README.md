@@ -16,5 +16,5 @@ Its options (Settings → Map → *mapache: options*):
 
 The images in `images/` are drawn for this style.
 
-Draw layers follow Mapache's own styles (z-index 0 land … 10 on top), so
-far-out zooms hide the same things.
+Draw layers follow Mapache's own styles (z-index 0 land … 9.5 crossings, 10
+on top), so far-out zooms hide the same things.

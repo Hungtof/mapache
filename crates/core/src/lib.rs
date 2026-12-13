@@ -20,6 +20,7 @@ pub mod multipolygon;
 pub mod plane;
 pub mod query;
 pub mod route_roles;
+mod route_sides;
 pub mod space;
 pub mod spatial;
 #[cfg(any(test, feature = "testkit"))]

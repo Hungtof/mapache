@@ -1148,7 +1148,7 @@ impl App {
                                 let id = egui::Id::unique(("adjust_text", spec.name));
                                 let shown = params.get(spec.name).and_then(Value::as_str).unwrap_or(default).to_string();
                                 let width = crate::theme::ROW * 6.0;
-                                if let Some(v) = crate::theme::commit_field(ui, id, &shown, |ui, buf| ui.add(egui::TextEdit::singleline(buf).desired_width(width))) {
+                                if let Some(v) = crate::theme::commit_field(ui, id, &shown, |ui, buf| ui.add(crate::ui::TextEdit::singleline(buf).desired_width(width))) {
                                     params[spec.name] = json!(v);
                                     changed = true;
                                 }
@@ -4525,51 +4525,47 @@ impl eframe::App for App {
         if self.show_right {
             crate::ui::right_panel("props").frame(theme::panel_frame(ui.style())).default_size(340.0).min_size(310.0).show(ui, |ui| {
                 calls.extend(ui.scope(|ui| self.props.isolated(ui, &self.editor)).inner);
-                let scroll = ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    self.props.photo_layers = !self.photos.layers.is_empty();
-                    self.props.photos_near = self.photos_along_selection();
-                    self.props.drag_pans = self.map.drag_pans;
-                    self.props.pad_pans = self.map.pad_pans;
-                    self.props.shortcut_tips = !self.settings.hide_shortcut_tips;
-                    self.props.tags_copied = self.tag_clipboard.is_some();
-                    calls.extend(self.props.ui(ui, &self.editor));
-                    if let Some(c) = std::env::var("MAPACHE_PREVIEW").ok().and_then(|s| serde_json::from_str::<ActionCall>(&s).ok()) {
-                        self.props.preview_call = Some(c);
+                self.props.photo_layers = !self.photos.layers.is_empty();
+                self.props.photos_near = self.photos_along_selection();
+                self.props.drag_pans = self.map.drag_pans;
+                self.props.pad_pans = self.map.pad_pans;
+                self.props.shortcut_tips = !self.settings.hide_shortcut_tips;
+                self.props.tags_copied = self.tag_clipboard.is_some();
+                calls.extend(self.props.ui(ui, &self.editor));
+                if let Some(c) = std::env::var("MAPACHE_PREVIEW").ok().and_then(|s| serde_json::from_str::<ActionCall>(&s).ok()) {
+                    self.props.preview_call = Some(c);
+                }
+                if let Some(i) = self.props.open_photo.take() {
+                    self.photos.open = Some(i);
+                }
+                if let Some((k, v)) = self.props.wiki_request.take() {
+                    self.wiki.show(ui.ctx(), &k, v.as_deref());
+                }
+                self.map.marks = self.props.marks();
+                self.map.highlight = self.props.hover.clone();
+                self.map.picked = self.props.picked_prims.clone();
+                self.map.click_action = self.props.click.clone();
+                if let Some(prims) = self.props.focus.take() {
+                    let b = self.editor.layer().map(|l| l.ds.bbox_of(&prims)).unwrap_or(mapache_core::BBox::EMPTY);
+                    self.map.show(b);
+                }
+                if let Some(prims) = self.props.fit.take() {
+                    let b = self.editor.layer().map(|l| l.ds.bbox_of(&prims)).unwrap_or(mapache_core::BBox::EMPTY);
+                    if !b.is_empty() {
+                        self.frame(b);
                     }
-                    if let Some(i) = self.props.open_photo.take() {
-                        self.photos.open = Some(i);
-                    }
-                    if let Some((k, v)) = self.props.wiki_request.take() {
-                        self.wiki.show(ui.ctx(), &k, v.as_deref());
-                    }
-                    self.map.marks = self.props.marks();
-                    self.map.highlight = self.props.hover.clone();
-                    self.map.picked = self.props.picked_prims.clone();
-                    self.map.click_action = self.props.click.clone();
-                    if let Some(prims) = self.props.focus.take() {
-                        let b = self.editor.layer().map(|l| l.ds.bbox_of(&prims)).unwrap_or(mapache_core::BBox::EMPTY);
-                        self.map.show(b);
-                    }
-                    if let Some(prims) = self.props.fit.take() {
-                        let b = self.editor.layer().map(|l| l.ds.bbox_of(&prims)).unwrap_or(mapache_core::BBox::EMPTY);
-                        if !b.is_empty() {
-                            self.frame(b);
-                        }
-                    }
-                    if std::mem::take(&mut self.props.prefs_changed) {
-                        self.settings.favorite_presets = self.props.favorites.clone();
-                        self.settings.recent_presets = self.props.recent.clone();
-                        self.save_settings();
-                    }
-                    if std::mem::take(&mut self.props.wants_history) {
-                        app_cmds.push("app.history");
-                    }
-                    if std::mem::take(&mut self.props.wants_isolate) {
-                        app_cmds.push("view.isolate");
-                    }
-                });
-                use crate::ui::ScrollOutputExt;
-                self.props.scrolls = scroll.overflows_y();
+                }
+                if std::mem::take(&mut self.props.prefs_changed) {
+                    self.settings.favorite_presets = self.props.favorites.clone();
+                    self.settings.recent_presets = self.props.recent.clone();
+                    self.save_settings();
+                }
+                if std::mem::take(&mut self.props.wants_history) {
+                    app_cmds.push("app.history");
+                }
+                if std::mem::take(&mut self.props.wants_isolate) {
+                    app_cmds.push("view.isolate");
+                }
             });
         }
 

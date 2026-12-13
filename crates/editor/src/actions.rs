@@ -1711,8 +1711,7 @@ impl Editor {
                 let mut cmd = Command::new(format!("Apply preset \"{name}\""));
                 for &t in &targets {
                     let l = self.layer().ok_or("no layer")?;
-                    let old = self.presets.match_prim(&l.ds, t);
-                    let changes = self.presets.apply_changes(old, new);
+                    let changes = self.presets.changes_for(&l.ds, t, new);
                     let l = self.layer_mut().ok_or("no layer")?;
                     let tags = l.ds.tags_with(t, changes.iter());
                     cmd.push(Edit::Tags { prim: t, tags });

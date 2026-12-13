@@ -89,13 +89,30 @@ pub fn link_url(target: &str) -> String {
 
 use crate::wikidata::values as claims;
 
+fn page_languages(lang: &str) -> Vec<String> {
+    let code = lang.to_lowercase();
+    let base = code.split('-').next().unwrap_or("").to_string();
+    let script = match code.as_str() {
+        "zh-tw" | "zh-hk" | "zh-mo" => Some("zh-hant"),
+        c if base == "zh" && !c.starts_with("zh-hant") => Some("zh-hans"),
+        _ => None,
+    };
+    let mut out = vec![code];
+    for l in script.map(str::to_string).into_iter().chain([base, "en".to_string()]) {
+        if !out.contains(&l) {
+            out.push(l);
+        }
+    }
+    out
+}
+
 pub fn lookup(key: &str, value: Option<&str>, lang: &str) -> Result<TagWiki, String> {
     let key_title = format!("Key:{key}");
     let tag_title = value.map(|v| format!("Tag:{key}={v}"));
     let titles: Vec<&str> = tag_title.iter().map(String::as_str).chain([key_title.as_str()]).collect();
     let url = format!(
         "{WIKI}/w/api.php?action=wbgetentities&sites=wiki&props=labels|descriptions|claims|sitelinks&languages={}|en&languagefallback=1&format=json&titles={}",
-        encode(lang),
+        encode(&lang.to_lowercase()),
         titles.iter().map(|t| encode(t)).collect::<Vec<_>>().join("|")
     );
     let answer = get(&url)?;
@@ -111,13 +128,13 @@ pub fn lookup(key: &str, value: Option<&str>, lang: &str) -> Result<TagWiki, Str
     w.page = page_url(&default_title);
     if let Some(e) = &item {
         let desc = |l: &str| e["descriptions"][l]["value"].as_str().map(str::to_string).filter(|d| !d.is_empty());
-        w.description = desc(lang).or_else(|| desc("en"));
+        w.description = desc(&lang.to_lowercase()).or_else(|| desc("en"));
         w.status = claims(e, "P6").find_map(|v| v["id"].as_str()).and_then(status_name).map(str::to_string);
         if let Some(file) = claims(e, "P28").find_map(Value::as_str) {
             w.image = Some(image_url(file));
         }
         let pages: Vec<(String, String)> = claims(e, "P31").filter_map(|v| Some((v["language"].as_str()?.to_string(), v["text"].as_str()?.to_string()))).collect();
-        if let Some((l, t)) = pages.iter().find(|(l, _)| l == lang).or_else(|| pages.iter().find(|(l, _)| l == "en")) {
+        if let Some((l, t)) = page_languages(lang).iter().find_map(|want| pages.iter().find(|(l, _)| l == want)) {
             w.page = page_url(t);
             w.page_lang = l.clone();
         }
@@ -226,5 +243,20 @@ mod tests {
         assert_eq!(page_url("ES:Tag:highway=residential"), "https://wiki.openstreetmap.org/wiki/ES:Tag:highway%3Dresidential");
         assert_eq!(page_url("Key:name:es"), "https://wiki.openstreetmap.org/wiki/Key:name:es");
         assert_eq!(page_url("Tag:shop=doityourself"), "https://wiki.openstreetmap.org/wiki/Tag:shop%3Ddoityourself");
+    }
+
+    #[test]
+    fn pages_by_the_wikis_language_codes() {
+        for (lang, want) in [
+            ("en", &["en"][..]),
+            ("es", &["es", "en"]),
+            ("pt-BR", &["pt-br", "pt", "en"]),
+            ("zh-CN", &["zh-cn", "zh-hans", "zh", "en"]),
+            ("zh-TW", &["zh-tw", "zh-hant", "zh", "en"]),
+            ("zh-HK", &["zh-hk", "zh-hant", "zh", "en"]),
+            ("zh-Hant", &["zh-hant", "zh", "en"]),
+        ] {
+            assert_eq!(page_languages(lang), want, "{lang}");
+        }
     }
 }

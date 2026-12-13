@@ -190,7 +190,7 @@ fn text(ui: &mut egui::Ui, f: &BuildingForm, key: &str, width: f32, hint: Option
     let id = egui::Id::unique(("building_field", key));
     let shown = f.value(key).unwrap_or("").to_string();
     let hint = if f.mixed(key) { tr("mixed").to_string() } else { hint.unwrap_or("").to_string() };
-    let typed = crate::theme::commit_field(ui, id, &shown, |ui, buf| ui.add(egui::TextEdit::singleline(buf).id(id.with("edit")).desired_width(width).hint_text(hint)));
+    let typed = crate::theme::commit_field(ui, id, &shown, |ui, buf| ui.add(crate::ui::TextEdit::singleline(buf).id(id.with("edit")).desired_width(width).hint_text(hint)));
     if let Some(v) = typed.filter(|v| !(v.is_empty() && f.mixed(key))) {
         out.push(set(key, Some(v).filter(|v| !v.is_empty())));
     }

@@ -263,7 +263,7 @@ impl Wiki {
                             go = Some((w.key.clone(), None));
                         }
                     });
-                    if w.page_lang != lang && lang != "en" {
+                    if w.page_lang == "en" && lang != "en" {
                         ui.label(crate::theme::hint(tr("No page in your language yet, so it opens in English.")));
                     }
                 }

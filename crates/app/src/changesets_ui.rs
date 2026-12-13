@@ -225,7 +225,7 @@ impl ChangesetsWindow {
                 }
             }
             if account.can("allow_write_changeset_comments") {
-                ui.add(egui::TextEdit::multiline(&mut self.draft).desired_rows(2).desired_width(f32::INFINITY).hint_text(tr("Write a comment")));
+                ui.add(crate::ui::TextEdit::multiline(&mut self.draft).desired_rows(2).desired_width(f32::INFINITY).hint_text(tr("Write a comment")));
                 let can = !self.draft.trim().is_empty() && self.write_rx.is_none();
                 if ui.add_enabled(can, egui::Button::new(icons::with("send", tr("Comment")))).clicked() {
                     let text = self.draft.trim().to_string();

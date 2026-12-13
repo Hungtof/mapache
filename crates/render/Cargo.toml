@@ -16,3 +16,6 @@ bytemuck.workspace = true
 rustc-hash.workspace = true
 rayon = "1.12.0"
 regex = "1"
+
+[dev-dependencies]
+mapache-core = { workspace = true, features = ["testkit"] }

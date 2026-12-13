@@ -116,7 +116,7 @@ impl Notes {
                     }
                     crate::theme::info(ui, tr("Describe what's wrong or missing so a mapper can fix it. Notes are public."));
                 });
-                ui.add(egui::TextEdit::multiline(&mut self.new_draft).desired_rows(4).desired_width(f32::INFINITY));
+                ui.add(crate::ui::TextEdit::multiline(&mut self.new_draft).desired_rows(4).desired_width(f32::INFINITY));
                 if let Some(e) = self.error.as_ref().filter(|_| self.sending_new) {
                     crate::ui::notice(ui, crate::ui::Status::Warning, e);
                 }
@@ -185,7 +185,7 @@ impl Notes {
                     }
                 }
                 Some(_) => {
-                    ui.add(egui::TextEdit::multiline(&mut self.draft).hint_text(tr("Comment")).desired_rows(2).desired_width(f32::INFINITY));
+                    ui.add(crate::ui::TextEdit::multiline(&mut self.draft).hint_text(tr("Comment")).desired_rows(2).desired_width(f32::INFINITY));
                     ui.horizontal(|ui| {
                         let has_text = !self.draft.trim().is_empty();
                         let mut act = None;

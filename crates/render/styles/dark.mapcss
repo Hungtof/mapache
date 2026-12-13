@@ -2,8 +2,8 @@
    tuned for a dark background. z-index is the draw layer:
    0 landuse · 1 streams · 2 water · 3 buildings · 4 other · 5 paths
    6 minor roads · 7 railways · 8 secondary roads · 9 major roads ·
-   10 on top (crossings).
-   Layers 0–8 hide when zoomed far out. */
+   9.5 crossings · 10 on top.
+   Layers 0–8 and crossings hide when zoomed far out on a lot of data. */
 
 meta { title: "Dark"; }
 canvas { fill-color: #101114; selected-color: #ff4d4d; hover-color: #ffd24d; vertex-color: #d8d84a; new-color: #5fe0a0; }
@@ -53,7 +53,7 @@ way[highway] { color: #a0a0a0; width: 1; z-index: 5; }
 way[highway=footway], way[highway=path], way[highway=steps], way[highway=bridleway] { color: #6fcf6f; width: 1.5; }
 way[highway=cycleway] { color: #4f7fff; width: 2; }
 /* Crossings: over the road they cross, a little wider. */
-way[highway][footway=crossing], way[highway][cycleway=crossing], way[highway][path=crossing], way[highway=crossing] { width: 2.5; z-index: 10; }
+way[highway][footway=crossing], way[highway][cycleway=crossing], way[highway][path=crossing], way[highway=crossing] { width: 2.5; z-index: 9.5; }
 way[highway=track] { color: #9b7a3c; width: 1.5; }
 way[highway=service] { color: #8a9bb5; width: 1.2; z-index: 6; }
 way[highway=pedestrian] { color: #b4b4d0; width: 2; z-index: 6; }
@@ -67,5 +67,9 @@ area[highway][area=yes] { fill-color: #b4b4d0; fill-opacity: 0.2; }
 
 /* names, when zoomed in */
 way[highway][name]|z16- { text: name; font-size: 10; text-halo-radius: 1.5; }
-area[name]|z16-, area[building][addr:housenumber]|z18- { text: auto; font-size: 10; text-halo-radius: 1.5; }
+area[name]|z16- { text: name; font-size: 10; text-halo-radius: 1.5; }
 node[name]|z17- { text: name; font-size: 10; text-halo-radius: 1.5; }
+
+/* addresses: number and unit; closer, the flats too (a list of them is long) */
+area[building][addr:housenumber][!name]|z18-, node[addr:housenumber][!name]|z18- { text: eval(concat(tag("addr:housenumber"), cond(has_tag_key("addr:unit"), concat(" ", tag("addr:unit")), ""))); font-size: 10; text-halo-radius: 1.5; }
+area[building][addr:housenumber][addr:flats][!name]|z19-, node[addr:housenumber][addr:flats][!name]|z19- { text: eval(concat(tag("addr:housenumber"), cond(has_tag_key("addr:unit"), concat(" ", tag("addr:unit")), ""), " ", tag("addr:flats"))); }

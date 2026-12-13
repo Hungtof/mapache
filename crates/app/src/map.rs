@@ -277,6 +277,7 @@ pub struct MapView {
     pub hover_ll: Option<LatLon>,
     pub rect: Rect,
     pub frame_ms: f32,
+    detail: FxHashMap<u64, mapache_render::Detail>,
     pub radial_at: Option<Pos2>,
     pub photos: Vec<(LatLon, Option<f32>, Color32, bool)>,
     pub photo_clicked: Option<usize>,
@@ -379,6 +380,7 @@ impl Default for MapView {
             hover_ll: None,
             rect: Rect::NOTHING,
             frame_ms: 0.0,
+            detail: FxHashMap::default(),
             radial_at: None,
             change_overlay: None,
             deleted: None,
@@ -960,6 +962,9 @@ impl MapView {
             let mut order: Vec<usize> = (0..editor.layers().len()).filter(|&i| editor.layers()[i].visible).collect();
             order.sort_by_key(|&i| Some(i) == active);
             let view = self.view_bbox();
+            let half = (self.rect.width() as f64 * self.scale / 2.0, self.rect.height() as f64 * self.scale / 2.0);
+            let en_box = [self.center.x - half.0, self.center.y - half.1, self.center.x + half.0, self.center.y + half.1];
+            let mut details = FxHashMap::default();
             let draws = order
                 .into_iter()
                 .filter_map(|i| {
@@ -968,6 +973,9 @@ impl MapView {
                     let in_focus = editor.view.filters.focus_size(&l.ds);
                     let focus = (1..=FEW_NODES).contains(&in_focus);
                     let few = focus || l.ds.node_count() <= FEW_NODES;
+                    let shown = self.detail.get(&l.uid).copied().unwrap_or_default();
+                    let detail = scene.detail(en_box, self.scale, shown);
+                    details.insert(l.uid, detail);
                     let few_points = few || l.ds.nodes_near_count(&view) <= FEW_POINTS;
                     Some(LayerDraw {
                         uid: l.uid,
@@ -987,12 +995,13 @@ impl MapView {
                                 _ => 0.0,
                             },
                             alpha: if Some(i) == active { 1.0 } else { 0.4 },
-                            every_layer: if few { 1.0 } else { 0.0 },
+                            layers: detail.shown,
                             _pad: [0.0; 2],
                         },
                     })
                 })
                 .collect();
+            self.detail = details;
             let live = editor.layers().iter().map(|l| l.uid).collect();
             let cb = MapPaint { draws, live, updates: self.gpu_queue.clone(), format };
             painter.add(egui_wgpu::Callback::new_paint_callback(self.rect, cb));
@@ -1028,9 +1037,7 @@ impl MapView {
             if editor.modules().any(|(m, on)| on && m.id == "turns") {
                 self.draw_turn_signs(&painter, &l.ds);
             }
-            if l.ds.node_count() > FEW_NODES && !few_in_focus(&editor.view.filters, &l.ds) {
-                self.draw_lod_hint(&painter);
-            }
+            self.draw_lod_hint(&painter, l.uid);
             self.draw_overlays(&painter, &l.ds, l.selection(), preview);
             self.draw_marks(&painter, &l.ds);
         }
@@ -2309,9 +2316,14 @@ impl MapView {
                 }
             }
             Prim::Relation(r) => {
-                for m in &ds.relation(r).members {
-                    if ds.is_live(m.prim) && !matches!(m.prim, Prim::Relation(_)) {
-                        self.outline(shapes, ds, m.prim, color.gamma_multiply(0.8), width - 0.5);
+                let view = self.view_bbox();
+                let (color, width) = (color.gamma_multiply(0.8), width - 0.5);
+                for m in ds.members_deep(r).into_iter().filter(|&m| ds.is_live(m)) {
+                    match m {
+                        Prim::Relation(_) => {}
+                        Prim::Way(w) if !ds.way_bbox(w).is_some_and(|b| b.intersects(&view)) => {}
+                        Prim::Way(w) if !self.shows_vertices() => shapes.push(Shape::line(thinned(self.way_points(ds, w)), Stroke::new(width, color))),
+                        _ => self.outline(shapes, ds, m, color, width),
                     }
                 }
             }
@@ -2714,8 +2726,9 @@ impl MapView {
         Some((l, default_m, default_m / self.scale as f32, fade))
     }
 
-    fn draw_lod_hint(&self, painter: &egui::Painter) {
-        use mapache_render::style::{layer, layer_max_scale};
+    fn draw_lod_hint(&self, painter: &egui::Painter, uid: u64) {
+        use mapache_render::style::layer;
+        let out = self.detail.get(&uid).map_or(0, |d| d.hidden);
         let hidden: Vec<&str> = [
             (layer::BUILDING, "buildings"),
             (layer::PATH, "footpaths and cycleways"),
@@ -2726,14 +2739,14 @@ impl MapView {
             (layer::SECONDARY, "secondary roads"),
         ]
         .into_iter()
-        .filter(|(l, _)| self.scale as f32 > layer_max_scale(*l as usize))
+        .filter(|(l, _)| out & (1 << l) != 0)
         .map(|(_, what)| crate::i18n::tr(what))
         .collect();
         if hidden.is_empty() {
             return;
         }
         let text = crate::i18n::trf("Zoom in to see {what}", &[("what", &hidden.join(", "))]);
-        painter.extend(map_tag(painter, text, Some(self.rect.width() * 0.6), |size| egui::pos2(self.rect.left() + 12.0, self.rect.bottom() - 12.0 - size.y)));
+        painter.extend(map_tag(painter, text, Some(self.rect.width() * 0.6), |size| egui::pos2(self.rect.left() + crate::theme::MARGIN + 6.0, self.bottom_bars - size.y)));
     }
 
     fn draw_turn_signs(&self, painter: &egui::Painter, ds: &DataSet) {
@@ -3404,7 +3417,7 @@ impl MapView {
                     shapes.push(Shape::line_segment([a, b], Stroke::new(5.0, Color32::WHITE)));
                     shapes.push(Shape::line_segment([a, b], Stroke::new(2.5, gap_color)));
                 }
-                Mark::Spot { .. } => {}
+                Mark::Spot { .. } | Mark::Join { .. } => {}
             }
         }
         let amber = Color32::from_rgb(0xff, 0xb0, 0x20);
@@ -3423,6 +3436,12 @@ impl MapView {
                 if let Prim::Node(n) = p {
                     shapes.push(Shape::circle_stroke(self.shown_at(ds, n), 13.0, Stroke::new(3.0, hl)));
                 }
+            }
+        }
+        for m in &self.marks {
+            if let Mark::Join { at: p } = m {
+                shapes.push(Shape::circle_filled(at(*p), 5.0, Color32::WHITE));
+                shapes.push(Shape::circle_stroke(at(*p), 5.0, Stroke::new(2.0, Color32::from_rgb(0x10, 0x50, 0x90))));
             }
         }
         let numbered = self.scale < 6.0;
@@ -4144,6 +4163,22 @@ fn chevron(tip: Pos2, dir: Vec2, length: f32, half: f32, stroke: Stroke) -> Shap
     Shape::line(vec![back + n * half, tip, back - n * half], stroke)
 }
 
+fn thinned(mut line: Vec<Pos2>) -> Vec<Pos2> {
+    let Some(&end) = line.last() else { return line };
+    let mut last: Option<Pos2> = None;
+    line.retain(|&p| {
+        let keep = last.is_none_or(|l| l.distance_sq(p) >= 1.0);
+        if keep {
+            last = Some(p);
+        }
+        keep
+    });
+    if last != Some(end) {
+        line.push(end);
+    }
+    line
+}
+
 fn few_in_focus(filters: &mapache_core::filter::FilterSet, ds: &DataSet) -> bool {
     (1..=FEW_NODES).contains(&filters.focus_size(ds))
 }
@@ -4159,13 +4194,7 @@ fn focus_points(ds: &DataSet, only: &[mapache_core::OsmId], view: &mapache_core:
         match ds.find(id) {
             Some(Prim::Node(n)) => add(n),
             Some(Prim::Relation(r)) => {
-                for m in &ds.relation(r).members {
-                    match m.prim {
-                        Prim::Node(n) => add(n),
-                        Prim::Relation(sub) => ds.relation(sub).members.iter().filter_map(|m| m.prim.node()).for_each(&mut add),
-                        Prim::Way(_) => {}
-                    }
-                }
+                ds.members_deep(r).into_iter().filter_map(Prim::node).for_each(&mut add);
             }
             _ => {}
         }
@@ -4320,6 +4349,14 @@ mod slide_tests {
         assert!(ask_if_far(FAR_DRAG_M - 1.0, limit, call.clone()).params.get("ask_far").is_none());
         assert_eq!(ask_if_far(250.0, limit, call.clone()).params["ask_far"], json!(250.0));
         assert!(ask_if_far(250.0, None, call).params.get("ask_far").is_none(), "turned off");
+    }
+
+    #[test]
+    fn a_thinned_line_keeps_its_ends() {
+        let p = |x: f32| egui::pos2(x, 0.0);
+        assert_eq!(thinned([0.0, 0.3, 0.9, 1.2, 5.0, 5.4].map(p).to_vec()), [0.0, 1.2, 5.0, 5.4].map(p));
+        assert_eq!(thinned([0.0, 0.2].map(p).to_vec()), [0.0, 0.2].map(p));
+        assert_eq!(thinned(Vec::new()), []);
     }
 
     #[test]

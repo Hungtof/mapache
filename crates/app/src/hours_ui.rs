@@ -184,14 +184,14 @@ fn field(ui: &mut egui::Ui, f: &HoursForm, field: &HoursField, out: &mut Vec<Act
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = space::S;
             let day_w = TIME_W * 0.7;
-            ui.add(egui::TextEdit::singleline(&mut da).desired_width(day_w).hint_text(tr("day")));
+            ui.add(crate::ui::TextEdit::singleline(&mut da).desired_width(day_w).hint_text(tr("day")));
             egui::ComboBox::from_id_salt(("hours_from_month", key)).width(TIME_W).selected_text(month_name(a)).show_ui(ui, |ui| {
                 for m in 0..12 {
                     ui.selectable_value(&mut a, m, month_name(m));
                 }
             });
             ui.label("–");
-            ui.add(egui::TextEdit::singleline(&mut db).desired_width(day_w).hint_text(tr("day")));
+            ui.add(crate::ui::TextEdit::singleline(&mut db).desired_width(day_w).hint_text(tr("day")));
             egui::ComboBox::from_id_salt(("hours_to_month", key)).width(TIME_W).selected_text(month_name(b)).show_ui(ui, |ui| {
                 for m in 0..12 {
                     ui.selectable_value(&mut b, m, month_name(m));
@@ -512,9 +512,9 @@ fn days_editor(ui: &mut egui::Ui, key: &str, week: &[DayHours], picked: u8, out:
         ui.spacing_mut().item_spacing.x = space::S;
         let buf_id = egui::Id::unique(("hours_new", key, picked));
         let (mut a, mut b): (String, String) = ui.data(|d| d.get_temp(buf_id)).unwrap_or_default();
-        let ra = ui.add(egui::TextEdit::singleline(&mut a).desired_width(TIME_W).hint_text(tr("from")));
+        let ra = ui.add(crate::ui::TextEdit::singleline(&mut a).desired_width(TIME_W).hint_text(tr("from")));
         ui.label("–");
-        let rb = ui.add(egui::TextEdit::singleline(&mut b).desired_width(TIME_W).hint_text(tr("to")));
+        let rb = ui.add(crate::ui::TextEdit::singleline(&mut b).desired_width(TIME_W).hint_text(tr("to")));
         let both = parse_start(&a).zip(parse_end(&b));
         let add = ui.add_enabled(both.is_some(), egui::Button::new(icons::icon("plus"))).on_hover_text(tr("Add these hours")).clicked();
         let done = (ra.lost_focus() || rb.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -564,7 +564,7 @@ fn days_editor(ui: &mut egui::Ui, key: &str, week: &[DayHours], picked: u8, out:
 }
 
 fn text_edit(ui: &mut egui::Ui, id: egui::Id, shown: &str, hint: &str) -> Option<String> {
-    theme::commit_field(ui, id, shown, |ui, buf| ui.add(egui::TextEdit::singleline(buf).id(id.with("edit")).desired_width(f32::INFINITY).hint_text(hint)))
+    theme::commit_field(ui, id, shown, |ui, buf| ui.add(crate::ui::TextEdit::singleline(buf).id(id.with("edit")).desired_width(f32::INFINITY).hint_text(hint)))
 }
 
 fn wrap(a: u16, b: u16) -> u16 {
@@ -574,7 +574,7 @@ fn wrap(a: u16, b: u16) -> u16 {
 fn time_edit(ui: &mut egui::Ui, id: egui::Id, shown: &str, hint: &str) -> Option<String> {
     theme::commit_field(ui, id, shown, |ui, buf| {
         let width = TIME_W.max(ui.fonts_mut(|f| f.layout_no_wrap(buf.clone(), egui::FontId::proportional(theme::size::BODY), egui::Color32::WHITE).size().x) + 3.0 * space::M);
-        ui.add(egui::TextEdit::singleline(buf).id(id.with("edit")).desired_width(width).hint_text(hint))
+        ui.add(crate::ui::TextEdit::singleline(buf).id(id.with("edit")).desired_width(width).hint_text(hint))
     })
 }
 

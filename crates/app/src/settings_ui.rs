@@ -376,14 +376,14 @@ impl SettingsWindow {
         crate::ui::FormGrid::new("street_photos").columns(3).show(ui, |ui| {
             ui.label(tr("Panoramax server"));
             let server = self.panoramax.get_or_insert_with(|| st.panoramax_server.to_string());
-            ui.add_sized([320.0, crate::theme::ROW], egui::TextEdit::singleline(server).hint_text(crate::photos::PANORAMAX).font(egui::TextStyle::Monospace));
+            ui.add_sized([320.0, crate::theme::ROW], crate::ui::TextEdit::singleline(server).hint_text(crate::photos::PANORAMAX).font(egui::TextStyle::Monospace));
             if ui.add_enabled(server.trim() != st.panoramax_server, egui::Button::new(tr("Save"))).clicked() {
                 out.push(Out::SetPanoramaxServer(server.trim().to_string()));
             }
             ui.end_row();
             ui.label(tr("Mapillary token"));
             let token = self.mapillary.get_or_insert_with(|| st.mapillary_token.to_string());
-            ui.add_sized([320.0, crate::theme::ROW], egui::TextEdit::singleline(token).password(true).hint_text(tr("Mapillary client token (MLY|…)")).font(egui::TextStyle::Monospace));
+            ui.add_sized([320.0, crate::theme::ROW], crate::ui::TextEdit::singleline(token).password(true).hint_text(tr("Mapillary client token (MLY|…)")).font(egui::TextStyle::Monospace));
             if ui.add_enabled(token.trim() != st.mapillary_token, egui::Button::new(tr("Save"))).clicked() {
                 out.push(Out::SetMapillaryToken(token.trim().to_string()));
             }
@@ -399,7 +399,7 @@ impl SettingsWindow {
                 crate::ui::web_link(ui, tr(label), *link).on_hover_text(tr("Where to get one"));
                 let saved = st.imagery_keys.get(*id).map(String::as_str).unwrap_or("");
                 let k = typed.entry(id.to_string()).or_default();
-                ui.add_sized([260.0, crate::theme::ROW], egui::TextEdit::singleline(k).password(true).font(egui::TextStyle::Monospace));
+                ui.add_sized([260.0, crate::theme::ROW], crate::ui::TextEdit::singleline(k).password(true).font(egui::TextStyle::Monospace));
                 if ui.add_enabled(k.trim() != saved, egui::Button::new(tr("Save"))).clicked() {
                     out.push(Out::SetImageryKey(id.to_string(), k.trim().to_string()));
                 }
@@ -445,7 +445,7 @@ impl SettingsWindow {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.label(tr("Points"));
-                    ui.add(egui::TextEdit::singleline(when).hint_text("amenity=bench").desired_width(220.0)).on_hover_text(tr("Search syntax: key, key=value, -key, key~text, a | b"));
+                    ui.add(crate::ui::TextEdit::singleline(when).hint_text("amenity=bench").desired_width(220.0)).on_hover_text(tr("Search syntax: key, key=value, -key, key~text, a | b"));
                     crate::query_help::button(ui);
                 });
                 ui.horizontal(|ui| {
@@ -705,12 +705,12 @@ impl SettingsWindow {
                 crate::ui::form_grid(ui, "rule_form", |ui| {
                     ui.label(tr("Objects"));
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut form.when).hint_text("highway=residential -surface").desired_width(crate::ui::width::INPUT_LG)).on_hover_text(tr("Search syntax: key, key=value, -key, key!=a|b, key~text, key!~/pattern/, type:way, a | b"));
+                        ui.add(crate::ui::TextEdit::singleline(&mut form.when).hint_text("highway=residential -surface").desired_width(crate::ui::width::INPUT_LG)).on_hover_text(tr("Search syntax: key, key=value, -key, key!=a|b, key~text, key!~/pattern/, type:way, a | b"));
                         crate::query_help::button(ui);
                     });
                     ui.end_row();
                     ui.label(tr("Message"));
-                    ui.add(egui::TextEdit::singleline(&mut form.message).hint_text(tr("{0.tag} without surface")).desired_width(crate::ui::width::INPUT_LG)).on_hover_text(tr("{0.key}, {0.value} and {0.tag} are those of the search's first term on the object, {1.…} the second's"));
+                    ui.add(crate::ui::TextEdit::singleline(&mut form.message).hint_text(tr("{0.tag} without surface")).desired_width(crate::ui::width::INPUT_LG)).on_hover_text(tr("{0.key}, {0.value} and {0.tag} are those of the search's first term on the object, {1.…} the second's"));
                     ui.end_row();
                     ui.label(tr("Severity"));
                     egui::ComboBox::from_id_salt("rule_sev").selected_text(sev_label(&form.severity)).show_ui(ui, |ui| {
@@ -721,7 +721,7 @@ impl SettingsWindow {
                     ui.end_row();
                     ui.label(tr("Fix"));
                     let hint = if form.keeps_action() { tr("keeps its fix (an action)") } else { tr("surface=asphalt -fixme (optional)") };
-                    ui.add(egui::TextEdit::singleline(&mut form.fix).hint_text(hint).desired_width(crate::ui::width::INPUT_LG)).on_hover_text(tr("Tags to set (key=value) or remove (-key) when the fix is clicked"));
+                    ui.add(crate::ui::TextEdit::singleline(&mut form.fix).hint_text(hint).desired_width(crate::ui::width::INPUT_LG)).on_hover_text(tr("Tags to set (key=value) or remove (-key) when the fix is clicked"));
                     ui.end_row();
                 });
                 let rule = form.rule(&lang).and_then(|r| mapache_packs::manage::rule_pack(r.clone()).map(|_| r));
@@ -783,7 +783,7 @@ impl SettingsWindow {
                 crate::theme::info(ui, tr("Rules written by hand, in JOSM's tag checker MapCSS (throwWarning, fixAdd…)."));
             });
             let text = self.custom.get_or_insert_with(mapache_packs::manage::local_mapcss);
-            ui.add(egui::TextEdit::multiline(text).font(egui::TextStyle::Monospace).desired_rows(8).desired_width(f32::INFINITY).hint_text("way[highway][!surface] {\n  throwWarning: tr(\"highway without surface\");\n}"));
+            ui.add(crate::ui::TextEdit::multiline(text).font(egui::TextStyle::Monospace).desired_rows(8).desired_width(f32::INFINITY).hint_text("way[highway][!surface] {\n  throwWarning: tr(\"highway without surface\");\n}"));
             let parsed = mapache_validator::mapcss::RuleSet::parse("check", text);
             ui.horizontal(|ui| {
                 ui.label(crate::theme::hint(crate::i18n::trnf("{n} rule ({m} not supported)", "{n} rules ({m} not supported)", parsed.len(), &[("m", &parsed.skipped)])));
@@ -1032,7 +1032,7 @@ impl SettingsWindow {
                     ui.selectable_value(&mut self.add_server, s.key.clone(), icons::with(s.icon, &s.name));
                 }
             });
-            let field = ui.add(egui::TextEdit::singleline(&mut self.add_user).hint_text(tr("User name")).desired_width(180.0));
+            let field = ui.add(crate::ui::TextEdit::singleline(&mut self.add_user).hint_text(tr("User name")).desired_width(180.0));
             if field.changed() {
                 self.add_error = None;
             }
@@ -1085,7 +1085,7 @@ impl SettingsWindow {
             let now = if picked.is_none() { st.overpass } else { "" };
             let id = ui.make_persistent_id("overpass_url");
             let typed = crate::theme::commit_field(ui, id, now, |ui, buf| {
-                ui.add(egui::TextEdit::singleline(buf).id(id.with("edit")).hint_text("https://…/api/interpreter").desired_width(f32::INFINITY))
+                ui.add(crate::ui::TextEdit::singleline(buf).id(id.with("edit")).hint_text("https://…/api/interpreter").desired_width(f32::INFINITY))
             });
             if let Some(url) = typed {
                 self.overpass_bad = !(url.is_empty() || url.starts_with("https://") || url.starts_with("http://"));
@@ -1471,7 +1471,7 @@ fn packs(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>, confirm: &mut Option
         });
         ui.add_space(crate::theme::space::M);
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(url).hint_text(tr("An address (https://…)")).desired_width(crate::ui::width::INPUT_LG));
+            ui.add(crate::ui::TextEdit::singleline(url).hint_text(tr("An address (https://…)")).desired_width(crate::ui::width::INPUT_LG));
             let ok = url.trim().starts_with("http") && busy.is_none();
             if ui.add_enabled(ok, egui::Button::new(icons::with("cloud-download", tr("Install")))).clicked() {
                 out.push(Out::InstallPack(json!({ "url": url.trim() })));

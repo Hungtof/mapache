@@ -299,7 +299,6 @@ pub fn on_accent(ui: &mut egui::Ui) {
 
 pub fn text_selection(ui: &mut egui::Ui) {
     let v = ui.visuals_mut();
-    v.override_text_color = None;
     v.selection.bg_fill = v.hyperlink_color.gamma_multiply(0.45);
     v.selection.stroke.color = v.strong_text_color();
 }
@@ -346,6 +345,14 @@ mod tests {
                 for st in [Status::Good, Status::Warning, Status::Error] {
                     assert!(contrast(color::status_ink(ui, st), panel) >= 3.5, "{setting}: {st:?} ink on panel");
                 }
+                let field = ui.visuals().text_edit_bg_color();
+                ui.scope(|ui| {
+                    text_selection(ui);
+                    let s = ui.visuals().selection;
+                    let fill = field.blend(s.bg_fill);
+                    assert!(contrast(fill, field) >= 1.5, "{setting}: selected text's fill on a field");
+                    assert!(contrast(s.stroke.color, fill) >= 4.5, "{setting}: selected text on its fill");
+                });
                 let asphalt = diagram::asphalt(ui);
                 assert!(contrast(diagram::marking_white(), asphalt) >= 4.5, "{setting}: white markings on asphalt");
                 assert!(contrast(diagram::selection_on_dark(), asphalt) >= 4.5, "{setting}: selection on asphalt");

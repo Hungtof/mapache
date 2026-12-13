@@ -116,15 +116,8 @@ impl FilterSet {
             if !ds.is_live(p) {
                 continue;
             }
-            for m in &ds.relation(r).members {
-                add(&mut set, m.prim);
-                if let Prim::Relation(x) = m.prim
-                    && ds.is_live(m.prim)
-                {
-                    for m2 in &ds.relation(x).members {
-                        add(&mut set, m2.prim);
-                    }
-                }
+            for m in ds.members_deep(r) {
+                add(&mut set, m);
             }
         }
         set
@@ -189,6 +182,26 @@ impl FilterSet {
 mod tests {
     use super::*;
     use crate::{LatLon, Meta};
+
+    #[test]
+    fn focus_shows_a_superroute_all_the_way_down() {
+        let mut b = crate::testkit::Builder::new();
+        let p: Vec<_> = (0..4).map(|i| b.point(0.0, f64::from(i) * 0.001)).collect();
+        let way = Prim::Way(b.way(&[p[0], p[1]], &[]));
+        let other = Prim::Way(b.way(&[p[2], p[3]], &[]));
+        let route = Prim::Relation(b.rel(&[(way, "")], &[("type", "route")]));
+        let inner = Prim::Relation(b.rel(&[(route, ""), (way, "")], &[("type", "superroute")]));
+        let top = b.rel(&[(inner, "")], &[("type", "superroute")]);
+        let mut ds = b.done();
+        let mut members = ds.relation(top).members.clone();
+        members.push(crate::Member { prim: Prim::Relation(top), role: crate::Sym::EMPTY });
+        ds.apply_all(vec![crate::Edit::Members { rel: top, members }]);
+        assert_eq!(ds.members_deep(top), [inner, route, way]);
+        let f = FilterSet { only: vec![ds.osm_id(Prim::Relation(top))].into(), ..Default::default() };
+        assert_eq!(f.visibility(&ds, way), Visibility::Normal);
+        assert_eq!(f.visibility(&ds, Prim::Node(p[1])), Visibility::Normal);
+        assert_eq!(f.visibility(&ds, other), Visibility::Hidden);
+    }
 
     #[test]
     fn a_building_passage_is_at_ground_level() {

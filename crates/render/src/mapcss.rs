@@ -3,7 +3,7 @@ use mapache_core::{DataSet, Prim};
 use mapache_mapcss::{blocks, declarations, parse_selector, split_selectors, strip_comments, unquote, Cond, Kind, Link, Options, Selector};
 use rustc_hash::FxHashMap;
 
-use crate::style::{rgb, Rgba, LAYERS};
+use crate::style::{layer, rgb, Rgba};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TextSrc {
@@ -355,6 +355,14 @@ fn style_prop(props: &Props, k: &str) -> mapache_mapcss::eval::Val {
     }
 }
 
+fn draw_layer(z: f32) -> u8 {
+    match z {
+        z if z >= 10.0 => layer::TOP,
+        z if z > 9.0 => layer::CROSSING,
+        z => z.max(0.0) as u8,
+    }
+}
+
 fn prop_names(src: &str) -> rustc_hash::FxHashSet<String> {
     let mut out = rustc_hash::FxHashSet::default();
     for (at, _) in src.match_indices("prop(") {
@@ -403,7 +411,7 @@ fn set_prop(name: &str, raw: &str, props: &mut Props, extra: &mut FxHashMap<Stri
         "width" => props.width = num(),
         "opacity" => props.opacity = num(),
         "z-index" | "major-z-index" => {
-            props.z = num().map(|z| z.clamp(0.0, (LAYERS - 1) as f32) as u8);
+            props.z = num().map(draw_layer);
             if name == "z-index" {
                 props.z_raw = num();
             }
@@ -1041,6 +1049,39 @@ mod tests {
     }
 
     #[test]
+    fn addresses_with_their_unit_and_flats() {
+        let mut b = mapache_core::testkit::Builder::new();
+        let c: Vec<_> = [(0.0, 0.0), (0.0, 0.001), (0.001, 0.001)].iter().map(|&(y, x)| b.point(y, x)).collect();
+        let addresses: [(&[(&str, &str)], [&str; 2]); 6] = [
+            (&[("addr:housenumber", "26")], ["26", "26"]),
+            (&[("addr:housenumber", "26"), ("addr:unit", "A")], ["26 A", "26 A"]),
+            (&[("addr:housenumber", "26"), ("addr:flats", "1-12")], ["26", "26 1-12"]),
+            (&[("addr:housenumber", "26"), ("addr:unit", "A"), ("addr:flats", "1-12")], ["26 A", "26 A 1-12"]),
+            (&[("addr:housenumber", "26"), ("addr:unit", "A"), ("addr:flats", "1-12"), ("name", "Villa")], ["Villa", "Villa"]),
+            (&[("addr:unit", "A")], ["", ""]),
+        ];
+        let objects: Vec<_> = addresses
+            .iter()
+            .map(|(tags, said)| {
+                let house = b.way(&[c[0], c[1], c[2], c[0]], &[tags, &[("building", "house")][..]].concat());
+                (Prim::Way(house), Prim::Node(b.node(0.002, 0.002, tags)), said)
+            })
+            .collect();
+        let ds = b.done();
+        let mapache = Style::parse(include_str!("../../../styles/mapache/mapache.mapcss")).unwrap();
+        for (name, style) in [("dark", Style::dark()), ("light", Style::light()), ("mapache", mapache)] {
+            assert_eq!(style.skipped, 0, "{name}: {:?}", style.warnings);
+            for &(house, point, said) in &objects {
+                for (p, zoom) in [(house, 18), (house, 19), (point, 18), (point, 19)] {
+                    let text = style.label(&ds, p, Some(zoom)).map(|l| l.text).unwrap_or_default();
+                    assert_eq!(text, said[usize::from(zoom - 18)], "{name}, {p:?} at {zoom}");
+                }
+            }
+            assert!(style.label(&ds, objects[0].0, Some(17)).is_none(), "{name}");
+        }
+    }
+
+    #[test]
     fn building_parts_are_outlined_not_filled() {
         let mut ds = DataSet::new();
         let m = |id| Meta { id, ..Default::default() };
@@ -1065,6 +1106,17 @@ mod tests {
 mod child_tests {
     use super::*;
     use mapache_core::{LatLon, Member, Meta};
+
+    #[test]
+    fn z_index_draw_layers() {
+        assert_eq!([-1.0, 0.0, 5.0, 8.5, 9.0, 9.5, 10.0, 99.0].map(draw_layer), [0, 0, layer::PATH, layer::SECONDARY, layer::MAJOR, layer::CROSSING, layer::TOP, layer::TOP]);
+        let mut ds = DataSet::new();
+        let t = ds.make_tags([("highway", "footway"), ("footway", "crossing")]);
+        let w = ds.load_way(Meta { id: 1, ..Default::default() }, t, vec![]);
+        for s in [Style::dark(), Style::light()] {
+            assert_eq!(s.way(&ds, mapache_core::Prim::Way(w)).unwrap().layer, layer::CROSSING);
+        }
+    }
 
     #[test]
     fn child_selectors() {

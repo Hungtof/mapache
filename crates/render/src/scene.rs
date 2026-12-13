@@ -7,6 +7,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use mapache_core::filter::Visibility;
 use mapache_core::multipolygon;
 
+use crate::detail::Detail;
 use crate::style::{self, Look, LAYERS};
 
 pub const WAY_CHUNK: usize = 16_384;
@@ -186,13 +187,20 @@ impl Updates {
 struct Built {
     origin: EastNorth,
     bbox: [f64; 4],
+    drawn: [u32; LAYERS],
 }
 
 impl Built {
+    fn of_ways(c: &SegChunk) -> Option<Built> {
+        let drawn = std::array::from_fn(|l| c.layers[l].1 - c.layers[l].0 + (c.fill_layers[l].1 - c.fill_layers[l].0) / 3);
+        Built::of(c.origin, c.bbox).map(|b| Built { drawn, ..b })
+    }
+
     fn of(origin: [f64; 2], b: [f32; 4]) -> Option<Built> {
         (b[0] <= b[2]).then(|| Built {
             origin: EastNorth::new(origin[0], origin[1]),
             bbox: [b[0] as f64 + origin[0], b[1] as f64 + origin[1], b[2] as f64 + origin[0], b[3] as f64 + origin[1]],
+            drawn: [0; LAYERS],
         })
     }
 }
@@ -257,6 +265,10 @@ impl Scene {
         self.dirty_ways.extend(self.built_segs.iter().enumerate().filter(|(_, b)| stale(b)).map(|(c, _)| c));
         self.dirty_nodes.extend(self.built_pts.iter().enumerate().filter(|(_, b)| stale(b)).map(|(c, _)| c));
         moved
+    }
+
+    pub fn detail(&self, view: [f64; 4], meters_per_point: f64, before: Detail) -> Detail {
+        Detail::of(self.built_segs.iter().flatten().map(|b| (b.bbox, b.drawn)), view, meters_per_point, before)
     }
 
     pub fn set_look(&mut self, ds: &DataSet, look: &Look) {
@@ -346,7 +358,7 @@ impl Scene {
         while let Some(c) = ways.pop() {
             let chunk = Arc::new(build_segs(ds, &self.look, self.origin, &self.layout.ways_of(c, ds)));
             self.note_built(c, &chunk);
-            note_built(&mut self.built_segs, c, Built::of(chunk.origin, chunk.bbox));
+            note_built(&mut self.built_segs, c, Built::of_ways(&chunk));
             u.segs.push((c, chunk));
             if t.elapsed() > budget {
                 break;
@@ -388,7 +400,7 @@ impl Scene {
             note_built(&mut self.built_pts, *c, Built::of(chunk.origin, chunk.bbox));
         }
         for (c, chunk) in &u.segs {
-            note_built(&mut self.built_segs, *c, Built::of(chunk.origin, chunk.bbox));
+            note_built(&mut self.built_segs, *c, Built::of_ways(chunk));
             self.note_built(*c, chunk);
         }
         u

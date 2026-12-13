@@ -9,6 +9,7 @@ pub enum Break {
     Midway { at: NodeIdx, way: usize },
     UTurn { at: NodeIdx },
     AgainstRole { at: NodeIdx },
+    Loose { from: NodeIdx, to: NodeIdx, meters: f64 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +38,10 @@ pub struct Link {
     pub brk: Break,
     pub branch: bool,
     pub pass: bool,
+    pub pass_right: bool,
+    pub side: bool,
+    pub apart: bool,
+    pub joins: Vec<NodeIdx>,
     pub branch_out: Option<NodeIdx>,
     pub dead_end: bool,
     pub fix: Option<Fix>,
@@ -55,12 +60,16 @@ pub enum RingPart {
 }
 
 impl Link {
+    pub(crate) fn joined_above(&self) -> bool {
+        (self.up && !self.side && !self.branch) || self.pass
+    }
+
     pub fn marked(&self) -> bool {
         self.brk != Break::None || self.branch_out.is_some()
     }
 
     pub fn broken(&self) -> bool {
-        self.branch_out.is_some() || !matches!(self.brk, Break::None | Break::UTurn { .. })
+        self.branch_out.is_some() || !matches!(self.brk, Break::None | Break::UTurn { .. } | Break::Loose { .. })
     }
 }
 
@@ -103,13 +112,64 @@ pub fn route_span(ds: &DataSet, r: RelIdx) -> Option<Span> {
     route_ends(ds, r, &Look::live(ds), &mut Routes::default(), &[])
 }
 
+pub fn route_line(ds: &DataSet, members: &[Member]) -> Option<Vec<NodeIdx>> {
+    let links = continuity(ds, members);
+    let mut rows: Vec<(&[NodeIdx], i8)> = Vec::new();
+    for (m, l) in members.iter().zip(&links) {
+        if l.side || crate::route_roles::place(ds.str(m.role)) || matches!(m.prim, Prim::Node(_)) {
+            continue;
+        }
+        let Prim::Way(w) = m.prim else { return None };
+        if !l.way || l.broken() {
+            return None;
+        }
+        if l.lane != Lane::Back {
+            rows.push((&ds.way(w).nodes, l.dir));
+        }
+    }
+    let mut line: Vec<NodeIdx> = Vec::new();
+    for (k, &(n, dir)) in rows.iter().enumerate() {
+        let next = rows.get(k + 1).map(|r| r.0);
+        let ring = n[0] == n[n.len() - 1];
+        let mut piece: Vec<NodeIdx> = if ring {
+            let on = |x: &NodeIdx| next.is_some_and(|o| o[0] == *x || o[o.len() - 1] == *x || (o[0] == o[o.len() - 1] && o.contains(x)));
+            let round = &n[1..];
+            let out = round.iter().position(on);
+            let into = match line.last() {
+                Some(t) => round.iter().position(|x| x == t)?,
+                None => out.unwrap_or(round.len() - 1),
+            };
+            let mut arc = vec![round[into]];
+            for s in 1..=round.len() {
+                let x = round[(into + s) % round.len()];
+                arc.push(x);
+                if on(&x) {
+                    break;
+                }
+            }
+            arc
+        } else {
+            n.to_vec()
+        };
+        if !ring && (dir == -1 || (dir == 0 && line.last() == piece.last())) {
+            piece.reverse();
+        }
+        match line.last() {
+            Some(t) if *t != piece[0] => return None,
+            Some(_) => line.extend(&piece[1..]),
+            None => line = piece,
+        }
+    }
+    (line.len() >= 2).then_some(line)
+}
+
 #[derive(Default)]
-struct Routes {
+pub(crate) struct Routes {
     read: rustc_hash::FxHashMap<(RelIdx, Vec<NodeIdx>), Option<Span>>,
     reading: Vec<RelIdx>,
 }
 
-fn route_ends(ds: &DataSet, r: RelIdx, look: &Look, routes: &mut Routes, after: &[NodeIdx]) -> Option<Span> {
+pub(crate) fn route_ends(ds: &DataSet, r: RelIdx, look: &Look, routes: &mut Routes, after: &[NodeIdx]) -> Option<Span> {
     let key = (r, after.to_vec());
     if let Some(&read) = routes.read.get(&key) {
         return read;
@@ -119,9 +179,10 @@ fn route_ends(ds: &DataSet, r: RelIdx, look: &Look, routes: &mut Routes, after: 
     }
     let members = (look.relation)(r)?;
     let superroute = ds.tag(Prim::Relation(r), "type") == Some("superroute");
-    if members.iter().any(|m| match m.prim {
+    let place = |m: &Member| crate::route_roles::place(ds.str(m.role));
+    if members.iter().filter(|m| !place(m)).any(|m| match m.prim {
         Prim::Way(w) => (look.way)(w).is_none(),
-        Prim::Relation(q) => superroute && (look.relation)(q).is_none(),
+        Prim::Relation(q) => (superroute || crate::route_roles::section(ds.str(m.role))) && (look.relation)(q).is_none(),
         Prim::Node(_) => false,
     }) {
         routes.read.insert(key, None);
@@ -130,8 +191,8 @@ fn route_ends(ds: &DataSet, r: RelIdx, look: &Look, routes: &mut Routes, after: 
     routes.reading.push(r);
     let (links, ends, tip) = continuity_of(ds, members, false, look, routes, after);
     routes.reading.pop();
-    let unread = |i: usize| ends[i].is_none() && matches!(members[i].prim, Prim::Relation(q) if matches!(ds.tag(Prim::Relation(q), "type"), Some("route" | "superroute")));
-    let main: Vec<usize> = (0..links.len()).filter(|&i| ends[i].is_some() && links[i].lane != Lane::Back && !links[i].branch).collect();
+    let unread = |i: usize| ends[i].is_none() && !links[i].side && !place(&members[i]) && matches!(members[i].prim, Prim::Relation(q) if matches!(ds.tag(Prim::Relation(q), "type"), Some("route" | "superroute")));
+    let main: Vec<usize> = (0..links.len()).filter(|&i| ends[i].is_some() && links[i].lane != Lane::Back && !links[i].branch && !links[i].side).collect();
     let read = match (main.first(), main.last()) {
         _ if (0..members.len()).any(unread) => None,
         (Some(&f), Some(&l)) => {
@@ -149,7 +210,26 @@ fn route_ends(ds: &DataSet, r: RelIdx, look: &Look, routes: &mut Routes, after: 
     read
 }
 
-fn continuity_of(ds: &DataSet, members: &[Member], rings: bool, look: &Look, routes: &mut Routes, after: &[NodeIdx]) -> (Vec<Link>, Vec<Option<(NodeIdx, NodeIdx)>>, Option<NodeIdx>) {
+fn continuity_of(ds: &DataSet, members: &[Member], rings: bool, look: &Look, routes: &mut Routes, after: &[NodeIdx]) -> Column {
+    if rings {
+        return chain_of(ds, members, true, look, routes, after);
+    }
+    let by: Vec<usize> = (0..members.len()).filter(|&i| matches!(members[i].prim, Prim::Node(_)) || crate::route_roles::place(ds.str(members[i].role))).collect();
+    if !by.is_empty() {
+        let mut column = crate::route_sides::without(members, &by, |rest| continuity_of(ds, rest, false, look, routes, after));
+        go_by(&mut column.0, &by);
+        return column;
+    }
+    let sides = crate::route_roles::side_members(ds, members);
+    if !sides.is_empty() {
+        return crate::route_sides::with_sides(ds, members, &sides, look, routes, |main, routes| chain_of(ds, main, false, look, routes, after));
+    }
+    chain_of(ds, members, false, look, routes, after)
+}
+
+pub(crate) type Column = (Vec<Link>, Vec<Option<(NodeIdx, NodeIdx)>>, Option<NodeIdx>);
+
+fn chain_of(ds: &DataSet, members: &[Member], rings: bool, look: &Look, routes: &mut Routes, after: &[NodeIdx]) -> Column {
     let mut inner = vec![0; members.len()];
     let mut route_nodes: Vec<Option<[NodeIdx; 2]>> = vec![None; members.len()];
     let mut next: Vec<NodeIdx> = after.to_vec();
@@ -195,21 +275,13 @@ fn continuity_of(ds: &DataSet, members: &[Member], rings: bool, look: &Look, rou
             continue;
         };
         if fixed(i).is_some() {
-            let point = |k: usize| matches!(members[k].prim, Prim::Node(_));
-            let mut j = i + 1;
-            for k in i + 1..members.len() {
-                if fixed(k).is_some() {
-                    j = k + 1;
-                } else if !point(k) {
-                    break;
-                }
-            }
+            let j = (i + 1..members.len()).find(|&k| fixed(k).is_none()).unwrap_or(members.len());
             let nodes_of = |k: usize| match ends[k] {
                 Some((p, q)) if p == q => nodes_at(k).to_vec(),
                 Some((p, q)) => vec![p, q],
                 None => Vec::new(),
             };
-            let before = (0..i).rev().find(|&k| !point(k));
+            let before = i.checked_sub(1);
             let from = match (tip, before) {
                 (Some(t), _) => vec![t],
                 (None, Some(k)) if links[k].dir == 1 => ends[k].map(|(_, q)| vec![q]).unwrap_or_default(),
@@ -217,7 +289,7 @@ fn continuity_of(ds: &DataSet, members: &[Member], rings: bool, look: &Look, rou
                 (None, Some(k)) => nodes_of(k),
                 (None, None) => Vec::new(),
             };
-            let meet = (j..members.len()).find(|&k| !point(k)).map(nodes_of).unwrap_or_else(|| after.to_vec());
+            let meet = if j < members.len() { nodes_of(j) } else { after.to_vec() };
             tip = section(ds, &ends, &mut links, &mut chain, &mut left, i..j, &from, &meet, &fixed);
             side_until = j;
             continue;
@@ -381,6 +453,24 @@ fn mark_rings(links: &mut [Link], ends: &[Option<(NodeIdx, NodeIdx)>]) {
     }
 }
 
+fn go_by(links: &mut [Link], by: &[usize]) {
+    let rows: Vec<usize> = (0..links.len()).filter(|&k| links[k].way).collect();
+    for w in rows.windows(2) {
+        let (a, b) = (&links[w[0]], &links[w[1]]);
+        let ring = matches!(a.ring, Some(RingPart::First | RingPart::Middle)) && matches!(b.ring, Some(RingPart::Middle | RingPart::Last));
+        let side = a.side && b.side && b.up;
+        let branch = a.branch && !a.dead_end && b.branch;
+        let lanes = a.lane != Lane::None && b.lane != Lane::None && !a.meets && !b.parts;
+        let main = b.joined_above();
+        let from = by.partition_point(|&p| p < w[0]);
+        for &p in by[from..].iter().take_while(|&&p| p < w[1]) {
+            links[p].ring = ring.then_some(RingPart::Middle);
+            links[p].pass = main;
+            links[p].pass_right = side || branch || lanes;
+        }
+    }
+}
+
 type Chain = Vec<(usize, Option<NodeIdx>)>;
 
 type Left = (crate::route_roles::Left, Vec<(usize, Lane)>);
@@ -491,12 +581,12 @@ fn section(ds: &DataSet, ends: &[Option<(NodeIdx, NodeIdx)>], links: &mut [Link]
 }
 
 pub fn wide(links: &[Link]) -> bool {
-    links.iter().any(|l| l.branch || l.lane != Lane::None || l.ring.is_some())
+    links.iter().any(|l| l.branch || l.side || l.lane != Lane::None || l.ring.is_some())
 }
 
 pub fn about(members: &[Member], l: &Link) -> Vec<Prim> {
     let mut prims: Vec<Prim> = match l.brk {
-        Break::Gap { from, to, .. } => vec![Prim::Node(from), Prim::Node(to)],
+        Break::Gap { from, to, .. } | Break::Loose { from, to, .. } => vec![Prim::Node(from), Prim::Node(to)],
         Break::Fork { at } | Break::UTurn { at } => vec![Prim::Node(at)],
         Break::AgainstRole { at } => match l.fix {
             Some(Fix::SetRole { member, .. }) => vec![Prim::Node(at), members[member].prim],
@@ -546,7 +636,8 @@ mod tests {
         let l = continuity(&ds, &[w1, w2, point, w3, ring]);
         assert!(l[0].down && l[1].up && !l[1].down, "w1 and w2 join");
         assert_eq!((l[0].dir, l[1].dir), (1, -1));
-        assert!(!l[2].way && l[3].brk == Break::None, "a point between them isn't a gap");
+        assert!(!l[2].way && matches!(l[3].brk, Break::Gap { from, to, .. } if from == n[2] && to == n[4]), "the gap past the point: {:?}", l[3].brk);
+        assert!(!l[2].pass && continuity(&ds, &[w1, point, w2])[1].pass, "a line goes by a point only where it goes on");
         assert!(l[3].down && l[4].up && l[4].closed);
         let gap = continuity(&ds, &[w1, w3]);
         assert!(matches!(gap[1].brk, Break::Gap { meters, .. } if (meters - 333.6).abs() < 1.0), "{:?}", gap[1].brk);
@@ -943,6 +1034,13 @@ mod tests {
         let l = continuity(&ds, &[ra, rb]);
         assert!(l[1].up && l[1].brk == Break::None, "{l:?}");
         assert!(!continuity(&ds, &[part])[0].way);
+        let with = |ds: &mut DataSet, id: i64, r: &str| {
+            let m = role(ds, missing, r);
+            let whole = route(ds, id, "route", vec![ra, rb, m]);
+            continuity(ds, &[whole])[0].way
+        };
+        assert!(with(&mut ds, 30, "") && with(&mut ds, 31, "platform"));
+        assert!(!with(&mut ds, 32, "main") && !with(&mut ds, 33, "alternative"));
         let (_, ends, _) = continuity_of(&ds, &[ra, missing, rb], false, &Look::live(&ds), &mut Routes::default(), &[]);
         assert_eq!(ends[0], Some((n[0], n[1])));
     }

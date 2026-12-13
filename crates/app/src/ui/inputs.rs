@@ -1,6 +1,57 @@
 use eframe::egui::{self, RichText};
 
-use super::tokens::{ROW, radius, size, space};
+use super::tokens::{ROW, radius, size, space, text_selection};
+
+fn with_text_selection<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let was = ui.visuals().selection;
+    text_selection(ui);
+    let out = add(ui);
+    ui.visuals_mut().selection = was;
+    out
+}
+
+#[must_use = "add it to a Ui"]
+pub struct TextEdit<'t>(egui::TextEdit<'t>);
+
+macro_rules! forward {
+    ($($name:ident($($arg:ident: $kind:ty),*);)*) => {
+        $(pub fn $name(self, $($arg: $kind),*) -> Self {
+            Self(self.0.$name($($arg),*))
+        })*
+    };
+}
+
+impl<'t> TextEdit<'t> {
+    pub fn singleline(text: &'t mut dyn egui::TextBuffer) -> Self {
+        Self(egui::TextEdit::singleline(text))
+    }
+
+    pub fn multiline(text: &'t mut dyn egui::TextBuffer) -> Self {
+        Self(egui::TextEdit::multiline(text))
+    }
+
+    forward! {
+        id(id: egui::Id);
+        hint_text(text: impl egui::IntoAtoms<'static>);
+        password(on: bool);
+        font(font: impl Into<egui::FontSelection>);
+        text_color(color: egui::Color32);
+        frame(frame: egui::Frame);
+        margin(margin: impl Into<egui::Margin>);
+        desired_width(width: f32);
+        desired_rows(rows: usize);
+        align(align: egui::Align2);
+        min_size(size: egui::Vec2);
+        code_editor();
+        layouter(layouter: &'t mut dyn FnMut(&egui::Ui, &dyn egui::TextBuffer, f32) -> std::sync::Arc<egui::Galley>);
+    }
+}
+
+impl egui::Widget for TextEdit<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        with_text_selection(ui, |ui| ui.add(self.0))
+    }
+}
 
 pub fn flagged<R>(ui: &mut egui::Ui, color: Option<egui::Color32>, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let Some(color) = color else { return add(ui) };
@@ -45,7 +96,7 @@ pub fn search_field(ui: &mut egui::Ui, query: &mut String, placeholder: &str, wi
     let clear_room = if query.is_empty() { 0.0 } else { size::ROW_ICON + space::S * 2.0 };
     let edit_w = (child.available_width() - clear_room).max(20.0);
     let mut resp = child.add(
-        egui::TextEdit::singleline(query)
+        TextEdit::singleline(query)
             .hint_text(placeholder)
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
@@ -92,20 +143,24 @@ pub fn ellipsize(s: &str, n: usize) -> String {
     if s.chars().count() > n { s.chars().take(n.saturating_sub(1)).chain(['…']).collect() } else { s.to_string() }
 }
 
+pub fn copy_button(ui: &mut egui::Ui, id: egui::Id, tip: &str, text: impl FnOnce() -> String, add: impl FnOnce(&mut egui::Ui, &str) -> egui::Response) {
+    let now = ui.input(|i| i.time);
+    let copied = ui.data(|d| d.get_temp::<f64>(id)).is_some_and(|t| now - t < 1.5);
+    let (icon, tip) = if copied { ("check", crate::i18n::tr("Copied")) } else { ("copy", tip) };
+    if add(ui, icon).on_hover_text(tip).clicked() {
+        ui.ctx().copy_text(text());
+        ui.data_mut(|d| d.insert_temp(id, now));
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(1600));
+    }
+}
+
 pub fn copy_block(ui: &mut egui::Ui, name: &str, text: &str) {
     let id = ui.make_persistent_id(("copy_block", name));
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_top(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                let copied = ui.ctx().data(|d| d.get_temp::<f64>(id)).is_some_and(|t| ui.input(|i| i.time) - t < 1.5);
-                let (icon, tip) = if copied { ("check", crate::i18n::tr("Copied")) } else { ("copy", crate::i18n::tr("Copy")) };
-                if super::buttons::icon_button(ui, icon).on_hover_text(tip).clicked() {
-                    ui.ctx().copy_text(text.to_string());
-                    let now = ui.input(|i| i.time);
-                    ui.ctx().data_mut(|d| d.insert_temp(id, now));
-                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(1600));
-                }
+                copy_button(ui, id, crate::i18n::tr("Copy"), || text.to_string(), super::buttons::icon_button);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                     super::layout::Scroll::horizontal().id_salt(id.with("scroll")).show(ui, |ui| {
                         ui.add(egui::Label::new(RichText::new(text).monospace()).extend());
@@ -217,6 +272,7 @@ impl<N: egui::emath::Numeric> egui::Widget for Number<'_, N> {
                 s.button_padding.x += STEP_ARROW;
                 s.interact_size.x += 2.0 * STEP_ARROW;
                 input_fill(ui);
+                text_selection(ui);
                 ui.add(drag)
             })
             .inner;

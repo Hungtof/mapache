@@ -1359,7 +1359,7 @@ impl Imagery {
                     ui.label(tr("Address"));
                     crate::theme::info(ui, tr("A tile address with {zoom}, {x} and {y} (or {quadkey}), or a WMS one with {bbox}. JOSM's form (tms[22]:https://…) works too. Use only imagery whose terms allow mapping for OSM."));
                 });
-                if ui.add(egui::TextEdit::singleline(&mut f.url).hint_text("https://…/{zoom}/{x}/{y}.png").desired_width(crate::ui::width::INPUT_LG).font(egui::TextStyle::Monospace)).changed() {
+                if ui.add(crate::ui::TextEdit::singleline(&mut f.url).hint_text("https://…/{zoom}/{x}/{y}.png").desired_width(crate::ui::width::INPUT_LG).font(egui::TextStyle::Monospace)).changed() {
                     let (url, wms, zoom) = parse_address(&f.url);
                     if url != f.url.trim() || wms {
                         f.wms = wms;
@@ -1372,7 +1372,7 @@ impl Imagery {
                 ui.end_row();
                 ui.label(tr("Name"));
                 let host = f.url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("").to_string();
-                ui.add(egui::TextEdit::singleline(&mut f.name).hint_text(host).desired_width(crate::ui::width::INPUT_LG));
+                ui.add(crate::ui::TextEdit::singleline(&mut f.name).hint_text(host).desired_width(crate::ui::width::INPUT_LG));
                 ui.end_row();
                 ui.label(tr("Kind"));
                 crate::theme::switch(ui, &mut f.wms, tr("Tiles"), tr("WMS"));
@@ -1381,7 +1381,7 @@ impl Imagery {
                 ui.add(crate::theme::Number::new(&mut f.max_zoom).range(1..=24));
                 ui.end_row();
                 ui.label(tr("HTTP headers"));
-                ui.add(egui::TextEdit::multiline(&mut f.headers).hint_text("referer = https://…").desired_rows(2).desired_width(crate::ui::width::INPUT_LG).font(egui::TextStyle::Monospace))
+                ui.add(crate::ui::TextEdit::multiline(&mut f.headers).hint_text("referer = https://…").desired_rows(2).desired_width(crate::ui::width::INPUT_LG).font(egui::TextStyle::Monospace))
                     .on_hover_text(tr("Some servers only answer with these (one key = value per line), as JOSM's custom HTTP headers"));
                 ui.end_row();
             });

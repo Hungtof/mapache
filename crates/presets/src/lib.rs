@@ -530,6 +530,10 @@ fn fits(preset: &[Geometry], geom: Geometry, p: Prim) -> bool {
 
 pub use mapache_core::text::fold;
 
+pub fn is_superroute(ds: &DataSet, p: Prim) -> bool {
+    matches!(p, Prim::Relation(_)) && ds.tag(p, "type") == Some("superroute")
+}
+
 impl PresetIndex {
     pub fn new(packs: Vec<Pack>) -> Self {
         let mut idx = PresetIndex { packs: packs.into_iter().map(|p| (p, true)).collect(), by_key: Default::default(), value_fields: Default::default(), generation: 0, lang: "en".into() };
@@ -713,6 +717,10 @@ impl PresetIndex {
     }
 
     fn best_match(&self, ds: &DataSet, p: Prim, same_geometry: bool) -> Option<(f32, PresetRef)> {
+        self.best_match_as(ds, p, same_geometry, false).or_else(|| is_superroute(ds, p).then(|| self.best_match_as(ds, p, same_geometry, true)).flatten())
+    }
+
+    fn best_match_as(&self, ds: &DataSet, p: Prim, same_geometry: bool, as_route: bool) -> Option<(f32, PresetRef)> {
         let geom = geometry_of(ds, p);
         let mut best: Option<(f32, PresetRef)> = None;
         let mut here: Option<Option<Here>> = None;
@@ -727,7 +735,7 @@ impl PresetIndex {
             for (k, v) in &preset.tags {
                 match ds.tag(p, k) {
                     Some(_) if v == "*" => score += 0.5,
-                    Some(val) if val == v => score += 1.0,
+                    Some(val) if val == v || (as_route && k == "type" && v == "route") => score += 1.0,
                     _ => {
                         ok = false;
                         break;
@@ -803,7 +811,15 @@ impl PresetIndex {
         hits.into_iter().map(|(_, r)| r).collect()
     }
 
-    pub fn apply_changes(&self, old: Option<PresetRef>, new: PresetRef) -> Vec<(String, Option<String>)> {
+    pub fn changes_for(&self, ds: &DataSet, p: Prim, new: PresetRef) -> Vec<(String, Option<String>)> {
+        let mut changes = self.apply_changes(self.match_prim(ds, p), new);
+        if is_superroute(ds, p) {
+            changes.retain(|(k, v)| !(k == "type" && v.as_deref() == Some("route")));
+        }
+        changes
+    }
+
+    fn apply_changes(&self, old: Option<PresetRef>, new: PresetRef) -> Vec<(String, Option<String>)> {
         let mut changes: Vec<(String, Option<String>)> = Vec::new();
         if let Some(old) = old {
             let o = self.get(old);
@@ -1161,6 +1177,33 @@ mod tests {
         ds.finish_load();
         let r = idx.match_prim(&ds, Prim::Node(n)).unwrap();
         assert_eq!(idx.get(r).id, "public_transport/platform/bus_point");
+    }
+
+    #[test]
+    fn a_superroute_is_the_route_it_says() {
+        let idx = PresetIndex::builtin();
+        let mut ds = DataSet::new();
+        let mut rel = |id: i64, tags: &[(&str, &str)]| {
+            let t = ds.make_tags(tags.iter().copied());
+            Prim::Relation(ds.load_relation(Meta { id, ..Default::default() }, t, Vec::new()))
+        };
+        let hiking = rel(1, &[("type", "superroute"), ("route", "hiking")]);
+        let bare = rel(2, &[("type", "superroute")]);
+        let route = rel(3, &[("type", "route"), ("route", "hiking")]);
+        let other = rel(4, &[("type", "collection"), ("route", "hiking")]);
+        ds.finish_load();
+        let id = |idx: &PresetIndex, p| idx.match_prim(&ds, p).map(|r| idx.get(r).id.clone());
+        assert_eq!(id(&idx, hiking).as_deref(), Some("type/route/hiking"));
+        assert_eq!(id(&idx, bare).as_deref(), Some("type/route"));
+        assert_eq!(id(&idx, other), None);
+        let bicycle = idx.find("type/route/bicycle").unwrap();
+        let set = |k: &str, v: &str| (k.to_string(), Some(v.to_string()));
+        assert_eq!(idx.changes_for(&ds, hiking, bicycle), vec![set("route", "bicycle")]);
+        assert_eq!(idx.changes_for(&ds, route, bicycle), vec![set("route", "bicycle"), set("type", "route")]);
+        assert!(idx.changes_for(&ds, hiking, idx.find("type/route_master").unwrap()).contains(&set("type", "route_master")));
+        let mut packs = builtin_packs();
+        packs.push(Pack::from_json(r#"{"id":"mine","name":"Mine","version":"1","presets":[{"id":"super","name":"Super","geometry":["relation"],"tags":{"type":"superroute"}}]}"#).unwrap());
+        assert_eq!(id(&PresetIndex::new(packs), hiking).as_deref(), Some("super"));
     }
 
     #[test]

@@ -1,7 +1,41 @@
-use crate::NodeIdx;
+use crate::{DataSet, Member, NodeIdx, Prim};
+
+pub const TRANSIT_ROUTES: &[&str] = &["bus", "minibus", "trolleybus", "tram", "train", "subway", "light_rail", "monorail", "ferry", "share_taxi", "coach", "funicular", "aerialway"];
 
 pub fn stop_or_platform(role: &str) -> bool {
     role.starts_with("stop") || role.starts_with("platform")
+}
+
+const PLACE_ROLES: [&str; 22] = [
+    "parking", "station", "substation", "sub_station", "plant", "guidepost", "route_marker", "marker", "milestone", "information", "trailhead", "attraction", "viewpoint", "poi", "peak", "shelter", "rest_area", "building", "facility",
+    "entrance", "exit", "checkpoint",
+];
+
+pub fn place(role: &str) -> bool {
+    stop_or_platform(role) || PLACE_ROLES.contains(&role)
+}
+
+pub fn place_members(ds: &DataSet, members: &[Member]) -> Vec<usize> {
+    (0..members.len()).filter(|&i| !matches!(members[i].prim, Prim::Node(_)) && place(ds.str(members[i].role))).collect()
+}
+
+pub const SIDE_ROLES: [&str; 4] = ["alternative", "excursion", "approach", "connection"];
+
+pub fn side(role: &str) -> bool {
+    SIDE_ROLES.contains(&role)
+}
+
+pub fn section(role: &str) -> bool {
+    role == "main" || side(role)
+}
+
+pub fn side_members(ds: &DataSet, members: &[Member]) -> Vec<usize> {
+    let along = |m: &Member| !matches!(m.prim, Prim::Node(_));
+    let main = members.iter().any(|m| along(m) && !side(ds.str(m.role)) && !place(ds.str(m.role)));
+    if !main {
+        return Vec::new();
+    }
+    (0..members.len()).filter(|&i| along(&members[i]) && side(ds.str(members[i].role))).collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

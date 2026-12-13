@@ -6,7 +6,7 @@ use mapache_core::{DataSet, Prim};
 use mapache_editor::Editor;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, trf, trn};
 
 fn every() -> Duration {
     Duration::from_secs(std::env::var("MAPACHE_AUTOSAVE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60))
@@ -293,14 +293,22 @@ pub fn discard(f: &Found) {
     let _ = std::fs::remove_file(f.osm.with_extension("json"));
 }
 
-pub fn ago(saved: u64) -> String {
-    let now = crate::cache::now();
-    let s = now.saturating_sub(saved);
+pub fn ago(at: u64) -> String {
+    since(crate::cache::now().saturating_sub(at))
+}
+
+fn since(s: u64) -> String {
+    let days = (s / 86400) as usize;
     match s {
         0..=59 => tr("just now").to_string(),
         60..=3599 => trf("{n} min ago", &[("n", &(s / 60))]),
         3600..=86399 => trf("{n} h ago", &[("n", &(s / 3600))]),
-        _ => crate::i18n::trn("{n} day ago", "{n} days ago", (s / 86400) as usize),
+        _ => match days {
+            0..=13 => trn("{n} day ago", "{n} days ago", days),
+            14..=59 => trn("{n} week ago", "{n} weeks ago", days / 7),
+            60..=364 => trn("{n} month ago", "{n} months ago", (days / 30).min(11)),
+            _ => trn("{n} year ago", "{n} years ago", (days * 4 / 1461).max(1)),
+        },
     }
 }
 
@@ -314,6 +322,31 @@ mod tests {
       <way id="-2"><nd ref="1"/><nd ref="-1"/><tag k="highway" v="path"/></way>
       <relation id="-3"><member type="way" ref="-2" role="outer"/><tag k="type" v="route"/></relation>
     </osm>"#;
+
+    #[test]
+    fn how_long_ago() {
+        let day = 86400;
+        let said = [
+            (0, "just now"),
+            (59, "just now"),
+            (60, "1 min ago"),
+            (3600, "1 h ago"),
+            (day - 1, "23 h ago"),
+            (day, "1 day ago"),
+            (13 * day, "13 days ago"),
+            (14 * day, "2 weeks ago"),
+            (50 * day, "7 weeks ago"),
+            (60 * day, "2 months ago"),
+            (364 * day, "11 months ago"),
+            (365 * day, "1 year ago"),
+            (729 * day, "1 year ago"),
+            (731 * day, "2 years ago"),
+            (4018 * day, "11 years ago"),
+        ];
+        for (s, text) in said {
+            assert_eq!(since(s), text, "{s}");
+        }
+    }
 
     fn editor() -> Editor {
         let (ds, _) = mapache_io::osm_xml::read(DATA.as_bytes()).unwrap();

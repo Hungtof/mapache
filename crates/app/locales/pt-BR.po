@@ -2095,6 +2095,10 @@ msgstr "Copiar uma propriedade de seus pontos para as vias próximas (valor mais
 msgid "Copy a way at a distance to its side (a negative one for the other side)"
 msgstr "Copiar uma via a uma distância para o lado dela (um valor negativo para o outro lado)"
 
+#: crates/app/src/props.rs
+msgid "Copy coordinates"
+msgstr ""
+
 #: crates/app/src/main.rs
 msgid "Copy it into the data layer as new ways or points (simplified), to tag and upload; only from sources whose license allows it in OSM"
 msgstr "Copiá-lo para a camada de dados como novas vias ou pontos (simplificados), para etiquetar e enviar; somente de fontes cuja licença permita no OSM"
@@ -2483,6 +2487,10 @@ msgstr "Não se encaixa (todas as classes)"
 #: crates/app/src/analysis_ui.rs
 msgid "Doesn't fit: {class}"
 msgstr "Não se encaixa: {class}"
+
+#: crates/app/src/continuity.rs
+msgid "Doesn't join the route, whose nearest point is {m} m away"
+msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Doesn't look like a valid one"
@@ -4335,6 +4343,10 @@ msgstr "Juntar {0} áreas"
 msgid "Join {0} crossings"
 msgstr "Juntar {0} cruzamentos"
 
+#: crates/app/src/continuity.rs
+msgid "Joins the route at one end only. The other end is {m} m from it"
+msgstr ""
+
 #. TRANSLATORS: a month's short name (a season's tab: "Jun–Sep").
 #: crates/app/src/hours_ui.rs
 msgctxt "month"
@@ -5809,6 +5821,14 @@ msgstr "Ainda não há vias"
 msgid "Nobody"
 msgstr "Ninguém"
 
+#: crates/validator/src/node_network.rs
+msgid "Node network route that doesn't end at a node"
+msgstr ""
+
+#: crates/validator/src/node_network.rs
+msgid "Node network route through more than two nodes"
+msgstr ""
+
 #: crates/app/src/wiki_ui.rs
 msgid "Nodes"
 msgstr "Nós"
@@ -6521,8 +6541,8 @@ msgid "Orange"
 msgstr "Laranja"
 
 #: crates/tools/src/relations.rs
-msgid "Order the selected relation's members with points first, then the ways chained end to end (a multipolygon's outer rings before its inner ones), then relations"
-msgstr "Ordenar os membros da relação selecionada com os pontos primeiro, depois as vias encadeadas ponta a ponta (os anéis externos de um multipolígono antes dos internos) e então as relações"
+msgid "Order the selected relation's members with points first, then the ways chained end to end (a multipolygon's outer rings before its inner ones), then a route's alternatives, excursions, approaches and connections as they were, then relations"
+msgstr ""
 
 #: crates/tools/src/geometry/shape.rs
 msgid "Orthogonalize"
@@ -9268,6 +9288,10 @@ msgstr "Deixar os cantos em 90°, ideal para edificações"
 msgid "Square to the street"
 msgstr "Alinhar em ângulo reto com a rua"
 
+#: crates/app/src/props.rs
+msgid "Stage {stage}"
+msgstr ""
+
 #: crates/app/src/menus.rs
 msgid "Start Window"
 msgstr "Janela inicial"
@@ -9474,6 +9498,14 @@ msgstr "Resumo (JSON)"
 #: crates/app/src/hours_ui.rs
 msgid "Sun"
 msgstr "dom"
+
+#: crates/app/src/props.rs
+msgid "Superroute"
+msgstr ""
+
+#: crates/app/src/props.rs
+msgid "Superroute ({type})"
+msgstr ""
 
 #: crates/app/src/profile_ui.rs
 msgid "Surface"
@@ -11815,7 +11847,7 @@ msgstr "valor vazio na condição {w}"
 msgid "end not said"
 msgstr "fim não informado"
 
-#: crates/mod-transit/src/others.rs
+#: crates/core/src/route_roles.rs
 msgid "entrance"
 msgstr "entrada"
 
@@ -12011,6 +12043,10 @@ msgstr "intermediário"
 #: crates/validator/src/lib.rs
 msgid "it doesn't touch any other road"
 msgstr "não toca nenhuma outra via"
+
+#: crates/validator/src/node_network.rs
+msgid "it goes by {list}"
+msgstr ""
 
 #: crates/core/src/edit.rs
 msgid "it has tags of its own"
@@ -12345,6 +12381,14 @@ msgstr "nenhuma mudança visível (por exemplo, um nó da via movido)"
 #: crates/tools/src/util.rs
 msgid "no way {s}"
 msgstr "sem via {s}"
+
+#: crates/validator/src/node_network.rs
+msgid "no {network}_ref or {network}_name on any of its nodes"
+msgstr ""
+
+#: crates/validator/src/node_network.rs
+msgid "no {network}_ref or {network}_name where it ends"
+msgstr ""
 
 #: crates/app/src/main.rs
 msgid "nodes"
@@ -12702,7 +12746,7 @@ msgstr "entre no OpenStreetMap primeiro"
 msgid "state must be no, only or allowed, not {state}"
 msgstr "state deve ser no, only ou allowed, não {state}"
 
-#: crates/mod-transit/src/others.rs
+#: crates/core/src/route_roles.rs
 msgid "station"
 msgstr "estação"
 
@@ -12771,6 +12815,10 @@ msgstr "o servidor de desenvolvimento do OSM"
 #: crates/editor/src/actions.rs
 msgid "the OSM wiki isn't downloaded for offline use (tag.wiki_offline)"
 msgstr "a wiki do OSM não foi baixada para uso offline (tag.wiki_offline)"
+
+#: crates/validator/src/lib.rs
+msgid "the alternative that starts with {two} has an end {meters} m from the rest of the route, which it joined before"
+msgstr ""
 
 #: crates/editor/src/actions.rs
 msgid "the building would have nothing left"
@@ -13641,6 +13689,10 @@ msgstr[1] "{name} — {n} alterações, {ago}{source}"
 msgid "{name} — {n} changes, {ago}{source}"
 msgstr "{name} — {n} alterações, {ago}{source}"
 
+#: crates/app/src/props.rs
+msgid "{name}, stage {stage}"
+msgstr ""
+
 #: crates/app/src/main.rs
 msgid "{name}: {n} feature · click a line or polygon to download the OSM data along or inside it"
 msgid_plural "{name}: {n} features · click a line or polygon to download the OSM data along or inside it"
@@ -13664,6 +13716,12 @@ msgid "{n} action"
 msgid_plural "{n} actions"
 msgstr[0] "{n} ação"
 msgstr[1] "{n} ações"
+
+#: crates/app/src/props.rs
+msgid "{n} alternative joins the route at one end only"
+msgid_plural "{n} alternatives join the route at one end only"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/tools/src/geometry/shape.rs
 msgid "{n} at the largest radius that fits"
@@ -13946,6 +14004,12 @@ msgid "{n} month"
 msgid_plural "{n} months"
 msgstr[0] "{n} mês"
 msgstr[1] "{n} meses"
+
+#: crates/app/src/autosave.rs
+msgid "{n} month ago"
+msgid_plural "{n} months ago"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/app/src/brands_ui.rs
 msgid "{n} more (type to narrow them down)"
@@ -14323,6 +14387,12 @@ msgid_plural "{n} ways, {len}"
 msgstr[0] "{n} via, {len}"
 msgstr[1] "{n} vias, {len}"
 
+#: crates/app/src/autosave.rs
+msgid "{n} week ago"
+msgid_plural "{n} weeks ago"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/app/src/analysis_ui.rs
 msgid "{n} with problems"
 msgid_plural "{n} with problems"
@@ -14340,6 +14410,12 @@ msgid "{n} year"
 msgid_plural "{n} years"
 msgstr[0] "{n} ano"
 msgstr[1] "{n} anos"
+
+#: crates/app/src/autosave.rs
+msgid "{n} year ago"
+msgid_plural "{n} years ago"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/app/src/props.rs
 msgid "{n}: doesn't look like a valid one"
@@ -14509,6 +14585,10 @@ msgstr ""
 
 #: crates/app/src/settings_ui.rs
 msgid "{s} s"
+msgstr ""
+
+#: crates/validator/src/lib.rs
+msgid "{two} is {meters} m from the rest of the route, which it joined before"
 msgstr ""
 
 #: crates/validator/src/lib.rs
@@ -14720,6 +14800,12 @@ msgstr ""
 #: crates/app/src/props.rs
 msgid "⚠ {n} route in it with breaks of its own (orange ring)"
 msgid_plural "⚠ {n} routes in it with breaks of their own (orange rings)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/props.rs
+msgid "⚠ {n} variant doesn't join the route (red cut)"
+msgid_plural "⚠ {n} variants don't join the route (red cuts)"
 msgstr[0] ""
 msgstr[1] ""
 

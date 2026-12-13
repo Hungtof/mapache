@@ -1,7 +1,7 @@
 use mapache_core::{DataSet, LatLon, Member, NodeIdx, Prim, RelIdx, WayIdx};
 use rustc_hash::FxHashSet;
 
-pub const ROUTE_TYPES: &[&str] = &["bus", "minibus", "trolleybus", "tram", "train", "subway", "light_rail", "monorail", "ferry", "share_taxi", "coach", "funicular", "aerialway"];
+pub use mapache_core::route_roles::TRANSIT_ROUTES as ROUTE_TYPES;
 
 pub const ROAD_MODES: &[&str] = &["bus", "minibus", "trolleybus", "coach", "share_taxi"];
 

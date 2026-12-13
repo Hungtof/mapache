@@ -3,6 +3,7 @@ pub mod edit;
 mod geometry;
 pub mod members;
 mod relations;
+mod route_points;
 pub mod topology;
 mod transform;
 mod util;

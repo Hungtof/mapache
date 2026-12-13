@@ -295,7 +295,11 @@ button to isolate that relation on the map.
 
 ### Inspecting and sorting members
 
-Selecting a relation lists its members in the right panel:
+Selecting a relation lists its members in the right panel. Points and
+relations show their number (`ref`) before their name, so you can see
+whether markers are in order or one is missing. A route without a name
+shows where it goes (`from` and `to`). Hold the pointer over a name to
+see its ID and tags.
 
 - **Navigate and inspect**: click a member to highlight it in the list,
   click its position on the continuity bar at the left to zoom to it, or
@@ -317,6 +321,17 @@ Selecting a relation lists its members in the right panel:
   In a superroute, each downloaded route is a row of the bar, joined to
   its neighbors by where it starts and ends; one with breaks of its own
   gets an orange ring, and clicking it offers to open that route.
+  Members with the role `alternative`, `excursion`, `approach` or
+  `connection` are drawn on the right, apart from the main line: they
+  can leave the route anywhere, so they only show a gap (measured to the
+  nearest point of the route) when nothing joins them to it. An
+  alternative joined at one end only gets a note, not a warning. With
+  the pointer on one of these members, white dots on the map show where
+  it joins the rest of the route.
+  Places by the route have nothing to join, so the bar leaves them out:
+  stops and platforms, and members with a role such as `parking`,
+  `station`, `guidepost`, `information` or `trailhead`. Points are left
+  out too.
   Ways that close into a ring together, one after another in the list,
   are joined by a loop on the right of the bar (a closed way alone has a
   circle).
@@ -324,7 +339,15 @@ Selecting a relation lists its members in the right panel:
   the whole relation, or right-click a member for **Sort from here**
   (keeps earlier members fixed and orders the rest — useful when a route
   crosses itself). In a superroute, its downloaded routes are ordered
-  the same way, each after the one it starts from. The **Reverse** icon
+  the same way, each after the one it starts from. Alternatives,
+  excursions, approaches and connections go after the main line, in the
+  order they had. The points of a hiking, fitness or similar route are
+  ordered too: the `start` first, the `stop`, `end` or `finish` last, and
+  between them the points of each role by number (`ref`) when they all
+  have one, else by how far along the route they are. They stay as they
+  are if the route has gaps, or if that order contradicts the numbers
+  some of them have. Public transport stops keep their order. The
+  **Reverse** icon
   beside it flips the member order while keeping route stops at the
   front and preserving roles. When members aren't downloaded, a yellow
   download icon with their number fetches them; for a superroute or a
@@ -382,7 +405,8 @@ Selecting a relation lists its members in the right panel:
   step, ten times as much with `Shift`, `Esc` while dragging to leave
   it where it was; or double-click to type, the point moving on `Enter`
   and `Esc` taking the typing back, or paste a pair into either; the
-  button after them swaps them when they came the other way round). Click **Focus on this object** above
+  buttons after them swap them, when they came the other way round, and
+  copy them as a pair). Click **Focus on this object** above
   it — or use **View → Focus on the Selection** — to hide everything
   else on the map while you work. While focus mode is active, the top of
   the right panel shows how many objects are in focus, with **Select

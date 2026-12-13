@@ -233,9 +233,9 @@ impl ReviewPanel {
         let mut remove = None;
         for (i, (k, v)) in self.extra_tags.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                ui.add_sized([key_w, crate::theme::ROW], egui::TextEdit::singleline(k).font(mono.clone()).hint_text(tr("key")));
+                ui.add_sized([key_w, crate::theme::ROW], crate::ui::TextEdit::singleline(k).font(mono.clone()).hint_text(tr("key")));
                 let hint = if k.trim() == "description" { tr("link to where it's documented") } else { tr("value") };
-                let r = ui.add_sized([val_w, crate::theme::ROW], egui::TextEdit::singleline(v).font(mono.clone()).hint_text(hint));
+                let r = ui.add_sized([val_w, crate::theme::ROW], crate::ui::TextEdit::singleline(v).font(mono.clone()).hint_text(hint));
                 if self.focus_tag == Some(i) {
                     r.request_focus();
                     self.focus_tag = None;
@@ -382,7 +382,7 @@ impl ReviewPanel {
 
                     crate::theme::section_title(ui, tr("Comment"), None, |_| {});
                     let r = ui.add(
-                        egui::TextEdit::multiline(&mut self.comment)
+                        crate::ui::TextEdit::multiline(&mut self.comment)
                             .desired_rows(3)
                             .desired_width(f32::INFINITY)
                             .hint_text(tr("Describe what you changed and why")),
@@ -426,7 +426,7 @@ impl ReviewPanel {
                         });
                     }
                     crate::theme::section_title(ui, tr("Source"), None, |_| {});
-                    ui.add(egui::TextEdit::singleline(&mut self.source).desired_width(f32::INFINITY).hint_text(tr("survey; Esri World Imagery; …")));
+                    ui.add(crate::ui::TextEdit::singleline(&mut self.source).desired_width(f32::INFINITY).hint_text(tr("survey; Esri World Imagery; …")));
                     if !acc.recent_sources.is_empty()
                         && let (Some(i), _) = crate::ui::recent_menu(ui, acc.recent_sources, false, true)
                     {
@@ -740,7 +740,7 @@ fn conflicts_ui(ui: &mut egui::Ui, editor: &Editor, out: &mut Vec<Out>) {
         for (i, c) in editor.conflicts.iter().enumerate() {
             ui.separator();
             ui.horizontal(|ui| {
-                let label = editor.presets.match_prim(&l.ds, c.prim).map(|r| editor.presets.get(r).name.clone()).unwrap_or_else(|| c.id.to_string());
+                let label = crate::props::kind_of(editor, &l.ds, c.prim).unwrap_or_else(|| c.id.to_string());
                 if ui.link(format!("{label} · {}", c.id)).on_hover_text(tr("Select and frame")).clicked() {
                     out.push(Out::Call(ActionCall::new("selection.set", json!({ "ids": [c.id.to_string()] }))));
                     out.push(Out::App("view.zoom_selection"));

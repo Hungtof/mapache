@@ -942,7 +942,7 @@ fn gaps(ui: &mut egui::Ui, t: &mut AnalysisTab, editor: &Editor, view: BBox, aft
             });
             ui.horizontal(|ui| {
                 ui.label(tr("Answered by"));
-                changed |= ui.add(egui::TextEdit::singleline(&mut g.query).desired_width(crate::ui::width::INPUT_SM)).on_hover_text(tr("The OSM objects that answer a feature, in search syntax (building, highway, amenity=bench…)")).changed();
+                changed |= ui.add(crate::ui::TextEdit::singleline(&mut g.query).desired_width(crate::ui::width::INPUT_SM)).on_hover_text(tr("The OSM objects that answer a feature, in search syntax (building, highway, amenity=bench…)")).changed();
             });
         }
     }
