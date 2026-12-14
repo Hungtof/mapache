@@ -2293,6 +2293,11 @@ impl MapView {
         self.drawing.take().is_some() || building
     }
 
+    pub fn layers_changed(&mut self) {
+        self.cancel_drawing();
+        self.hover = None;
+    }
+
     fn way_points(&self, ds: &DataSet, w: WayIdx) -> Vec<Pos2> {
         ds.way(w).nodes.iter().filter(|&&n| ds.node(n).meta.is_live()).map(|&n| self.screen(ds, n)).collect()
     }

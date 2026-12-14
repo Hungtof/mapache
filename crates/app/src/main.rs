@@ -5855,7 +5855,7 @@ impl App {
                 }
                 Event::Show(..) => {}
                 Event::LayersChanged => {
-                    self.map.cancel_drawing();
+                    self.map.layers_changed();
                     self.update_title();
                 }
                 Event::DataChanged => {
