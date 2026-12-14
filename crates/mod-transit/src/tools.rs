@@ -213,9 +213,8 @@ impl Tool for NewRoute {
             return Err(format!("Unknown vehicle: {vehicle}"));
         }
         let (rf, network, operator, colour) = (get("ref"), get("network"), get("operator"), get("colour"));
-        let name = crate::edit::route_name(&vehicle, Some(&rf), None, None);
         let from = start.and_then(|(p, _)| ds.tag(p, "name").map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)).unwrap_or_default();
-        let mut tags: Vec<(&str, &str)> = vec![("type", "route"), ("route", &vehicle), ("public_transport:version", "2"), ("name", &name)];
+        let mut tags: Vec<(&str, &str)> = vec![("type", "route"), ("route", &vehicle), ("public_transport:version", "2")];
         for (k, v) in [("ref", &rf), ("network", &network), ("operator", &operator), ("colour", &colour), ("from", &from)] {
             if !v.is_empty() {
                 tags.push((k, v));

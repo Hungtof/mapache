@@ -31,6 +31,12 @@ line.
   allowed to use; click a street beside the route to steer it onto that
   way. Press `Backspace` to undo the last click, and `Enter` or `Esc` to
   finish.
+- **Names**: the first and last stops fill in `from` and `to`. Mapache
+  doesn't write a `name`: it is for routes that really have one, not for
+  `Bus 7: Uno → Dos`, which `ref`, `from` and `to` already say. A name of
+  that kind that is already there is kept, and follows the end stops and
+  **Reverse** so that it isn't left wrong. Routes without a name are
+  shown by their number and where they go (`7 · Uno → Dos`).
 - **Route panel**: summarizes continuity (connected ways, ordered stops,
   valid roles, one-way compliance), lists **Stops** and **Ways**, and
   draws directional arrows, numbered stops, and red gap markers on the

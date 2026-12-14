@@ -116,6 +116,8 @@ pub struct Settings {
     #[serde(default)]
     pub recent_presets: Vec<String>,
     #[serde(default)]
+    pub hidden_notes: std::collections::BTreeMap<String, std::collections::BTreeSet<i64>>,
+    #[serde(default)]
     pub language: String,
     #[serde(default)]
     pub download_whole_relations: bool,

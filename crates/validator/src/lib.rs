@@ -114,6 +114,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("multipolygon_inner_outside", "Inner ring outside the area"),
     ("multipolygon_untagged", "Multipolygon without area tags"),
     ("route_broken", "Route broken by your edits"),
+    ("turn_broken", "Broken turn restriction"),
     ("roundtrip_open", "Round trip that doesn't close"),
     ("route_access_no", "Route along a way closed to it"),
     ("node_network_end", "Node network route that doesn't end at a node"),
@@ -126,6 +127,7 @@ pub fn module_catalog() -> Vec<(&'static str, &'static str)> {
 
 mod node_network;
 pub mod packs;
+pub mod restrictions;
 pub mod wikidata;
 pub use wikidata::{set_wikidata, ItemFacts, WikidataLookup};
 
@@ -322,6 +324,7 @@ fn run(ds: &DataSet, objects: Vec<Prim>, scope: Scope, all_packs: bool, before: 
                 Prim::Node(n) => node_checks(ds, n, &mut out),
                 Prim::Relation(r) => {
                     relation_checks(ds, r, &mut out);
+                    restrictions::check(ds, r, before, &mut out);
                     if let Some(o) = before {
                         route_broken(ds, r, o, &mut out);
                     }
@@ -401,10 +404,10 @@ fn upgrade_with(deps: &Deprecations, tags: &BTreeMap<&str, &str>) -> Option<Upgr
     for key in tags.keys() {
         for &i in deps.by_key.get(*key).map(Vec::as_slice).unwrap_or(&[]) {
             let d = &deps.all[i];
-            let mut wildcard = None;
+            let mut taken: Vec<String> = Vec::new();
             let matched = d.old.iter().all(|(k, v)| match upgraded.get(k) {
                 Some(val) if v == "*" => {
-                    wildcard.get_or_insert(val.clone());
+                    taken.push(val.clone());
                     true
                 }
                 Some(val) => val == v,
@@ -414,16 +417,18 @@ fn upgrade_with(deps: &Deprecations, tags: &BTreeMap<&str, &str>) -> Option<Upgr
                 continue;
             }
             any = true;
+            let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
             for k in d.old.keys() {
                 upgraded.remove(k);
             }
             for (k, v) in &d.replace {
                 let have = upgraded.get(k).filter(|h| h.as_str() != "no");
+                let filled = mapache_presets::Deprecation::filled(v, &taken);
                 let value = match (v.as_str(), have) {
                     ("*", Some(_)) => continue,
                     ("*", None) => "yes".to_string(),
-                    (_, Some(h)) if !v.contains("$1") && h != v => continue,
-                    _ => v.replace("$1", wildcard.as_deref().unwrap_or("")),
+                    (_, Some(h)) if filled == *v && h != v => continue,
+                    _ => filled,
                 };
                 upgraded.insert(k.clone(), value);
             }
@@ -843,9 +848,18 @@ fn route_access(ds: &DataSet, r: mapache_core::RelIdx, issues: &mut Vec<Issue>) 
     }
 }
 
+fn as_it_was<'a>(ds: &'a DataSet, before: &'a mapache_core::history::Originals<'a>) -> mapache_core::continuity::Look<'a> {
+    use mapache_core::flags::{DELETED, INCOMPLETE};
+    let gone = move |q: Prim| ds.meta(q).is_new() || before.flags.get(&q).copied().unwrap_or(ds.meta(q).flags) & (DELETED | INCOMPLETE) != 0;
+    mapache_core::continuity::Look {
+        way: Box::new(move |w| (!gone(Prim::Way(w))).then(|| before.way_nodes.get(&w).copied().unwrap_or(&ds.way(w).nodes))),
+        relation: Box::new(move |q| (!gone(Prim::Relation(q))).then(|| before.members.get(&q).copied().unwrap_or(&ds.relation(q).members))),
+    }
+}
+
 fn route_broken(ds: &DataSet, r: mapache_core::RelIdx, before: &mapache_core::history::Originals, issues: &mut Vec<Issue>) {
-    use mapache_core::continuity::{about, continuity, continuity_as, Break, Link, Look};
-    use mapache_core::{flags, Member};
+    use mapache_core::continuity::{about, continuity, continuity_as, Break, Link};
+    use mapache_core::Member;
     let p = Prim::Relation(r);
     if !matches!(ds.tag(p, "type"), Some("route" | "superroute")) || ds.meta(p).is_new() {
         return;
@@ -875,11 +889,7 @@ fn route_broken(ds: &DataSet, r: mapache_core::RelIdx, before: &mapache_core::hi
     }
     let members = &ds.relation(r).members;
     let was_members = before.members.get(&r).copied().unwrap_or(members);
-    let gone = |q: Prim| ds.meta(q).is_new() || before.flags.get(&q).copied().unwrap_or(ds.meta(q).flags) & (flags::DELETED | flags::INCOMPLETE) != 0;
-    let was = Look {
-        way: Box::new(|w| (!gone(Prim::Way(w))).then(|| before.way_nodes.get(&w).copied().unwrap_or(&ds.way(w).nodes))),
-        relation: Box::new(|q| (!gone(Prim::Relation(q))).then(|| before.members.get(&q).copied().unwrap_or(&ds.relation(q).members))),
-    };
+    let was = as_it_was(ds, before);
     type Kind = Option<std::mem::Discriminant<Break>>;
     struct Mark {
         at: Prim,
@@ -1634,6 +1644,7 @@ mod tests {
         assert_eq!(up(&[("amenity", "shop"), ("shop", "bakery")]), ["amenity=-"]);
         assert_eq!(up(&[("amenity", "shop")]), ["amenity=-", "shop=yes"]);
         assert_eq!(up(&[("aerodrome", "military"), ("military", "base")]), ["aerodrome=-"]);
+        assert_eq!(up(&[("amenity", "parking"), ("parking", "underground"), ("parking:orientation", "diagonal")]), ["orientation=diagonal", "parking:orientation=-"]);
     }
 
     #[test]

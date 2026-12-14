@@ -48,15 +48,23 @@ pub fn data(server: &Server, token: &str, id: u64) -> Result<String, String> {
     answer(r, 200 << 20, &[SIGN_IN, FORBIDDEN, (404, "no such trace on this server"), (410, "this trace was deleted")])
 }
 
-pub fn in_area(server: &Server, bbox: BBox, pages: usize) -> Result<Vec<String>, String> {
+pub fn in_area(server: &Server, token: Option<&str>, bbox: BBox, pages: usize) -> Result<Vec<String>, String> {
     let [s, w, n, e] = bbox.swne();
     if (n - s) * (e - w) > MAX_AREA {
         return Err(format!("the area is too big for GPS traces (at most {MAX_AREA} square degrees): zoom in"));
     }
+    let refused = match token {
+        Some(_) => (401, "the server refused, so sign in again (Settings → Services)"),
+        None => (401, "the server gives GPS traces only to signed-in mappers, so sign in first (Settings → Services)"),
+    };
     let mut out = Vec::new();
     for page in 0..pages.max(1) {
         let url = format!("{}/trackpoints?bbox={w},{s},{e},{n}&page={page}", server.api());
-        let body = answer(crate::http::status_agent().get(&url).call(), 50 << 20, &[(400, "the server refused this area for GPS traces")])?;
+        let mut ask = crate::http::status_agent().get(&url);
+        if let Some(t) = token {
+            ask = ask.header("Authorization", &format!("Bearer {t}"));
+        }
+        let body = answer(ask.call(), 50 << 20, &[refused, (400, "the server refused this area for GPS traces")])?;
         let full = body.matches("<trkpt").count() >= PAGE;
         out.push(points_apart(&body));
         if !full {
@@ -199,7 +207,24 @@ mod tests {
 
     #[test]
     fn a_big_area_is_refused_before_asking() {
-        let e = in_area(&Server::dev(), BBox::from_degrees(0.0, 0.0, 1.0, 1.0), 1).unwrap_err();
+        let e = in_area(&Server::dev(), None, BBox::from_degrees(0.0, 0.0, 1.0, 1.0), 1).unwrap_err();
         assert!(e.contains("too big"), "{e}");
+    }
+
+    #[test]
+    fn an_area_is_asked_for_as_the_account() {
+        let area = BBox::from_degrees(0.0, 0.0, 0.1, 0.1);
+        let ask = |status: u16, token: Option<&str>| {
+            let (server, h) = crate::upload::tests::fake_api(vec![(status, "<gpx></gpx>".into())]);
+            let r = in_area(&server, token, area, 1);
+            (r, h.join().unwrap().remove(0))
+        };
+        let (r, seen) = ask(200, Some("t0k"));
+        assert!(r.is_ok() && seen.starts_with("GET /api/0.6/trackpoints?bbox=0,0,0.1,0.1&page=0"), "{r:?} {seen}");
+        assert!(seen.to_ascii_lowercase().ends_with("authorization: bearer t0k"), "{seen}");
+        let (r, seen) = ask(200, None);
+        assert!(r.is_ok() && !seen.to_ascii_lowercase().contains("authorization"), "not signed in: still asked, {seen}");
+        assert!(ask(401, None).0.unwrap_err().contains("sign in first"));
+        assert!(ask(401, Some("old")).0.unwrap_err().contains("sign in again"));
     }
 }

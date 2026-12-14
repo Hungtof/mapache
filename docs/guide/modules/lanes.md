@@ -43,6 +43,17 @@ its direction arrows on the map):
   or allow lane changes **To the left** or **To the right**. Click
   **Whole road** (or click the lane again) to return to road-level
   fields.
+- **Bike lanes among the lanes**: `lanes` doesn't count bike lanes, but
+  the tags that go lane by lane do (`lanes=3` with
+  `turn:lanes=left|through|through|right` and
+  `bicycle:lanes=no|no|designated|no`). The diagram and the map show
+  them all, the bike lane in green where it is, and the count stays 3.
+  When more lanes are tagged one by one than `lanes` says and nothing
+  says why, a warning offers the other number; until you choose, editing
+  a lane keeps both as they were.
+- **Other tags by lane** (`destination:lanes`, `maxspeed:lanes`,
+  `vehicle:lanes`…) keep up with the count: a new lane has no value in
+  them, and a removed lane takes its own away.
 - **Lane markings**: whether the lanes are painted, **Yes** or **No**
   (No writes `lane_markings=no`; Yes removes it, as painted is the usual
   case, so a road that doesn't say `lane_markings=no` shows Yes). Without markings the lane count stays, as how many vehicles fit
@@ -115,8 +126,11 @@ through.
 
 The Lanes module checks for:
 
-- Mismatched lane counts in `turn:lanes`, `bus:lanes`, or access lane
-  tags.
+- Tags by lane (`turn:lanes`, `bus:lanes`, `change:lanes`,
+  `destination:lanes`, `maxspeed:lanes`, `vehicle:lanes`…) for another
+  number of lanes than the count says, or that disagree with each other.
+  More than `lanes` is fine when the extra ones are lanes no car uses
+  (bike or motorcycle lanes).
 - Forward and backward lane counts that don't add up to `lanes`.
 - Unknown turn arrow values.
 - Directional lane keys used on a one-way road, or bare `turn:lanes` on

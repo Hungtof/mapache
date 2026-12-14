@@ -48,7 +48,8 @@ permitidos en restricciones `no_*` individuales.
   señales en el cruce —anillo rojo para prohibido (`no_*`), azul para
   único permitido (`only_*`) y naranja para restricciones según vehículo
   u horario.
-- **Comprobaciones del validador**: detecta relaciones rotas (miembros
-  `from`, `via` o `to` ausentes o desconectados), valores de restricción
+- **Comprobaciones del validador**: detecta valores de restricción
   desconocidos, restricciones contradictorias y restricciones redundantes
-  (que prohíben un giro ya impedido por el sentido único).
+  (que prohíben un giro ya impedido por el sentido único). Las
+  restricciones rotas (miembros `from`, `via` o `to` ausentes o
+  desconectados) se detectan con o sin este módulo.

@@ -29,9 +29,19 @@ pub struct Before {
     pub tags: Vec<(String, Vec<(String, String)>)>,
     pub coords: Vec<(i64, [i32; 2])>,
     pub nodes: Vec<(i64, Vec<i64>)>,
+    #[serde(default)]
+    pub steps: Vec<Steps>,
 }
 
-fn before(l: &mapache_editor::Layer) -> Before {
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Steps {
+    pub name: String,
+    pub by: Option<String>,
+    pub mechanical: bool,
+    pub objects: Vec<String>,
+}
+
+pub fn before(l: &mapache_editor::Layer) -> Before {
     let ds = &l.ds;
     let base = l.history.base_of(ds);
     let id = |p: Prim| ds.osm_id(p).id;
@@ -39,30 +49,36 @@ fn before(l: &mapache_editor::Layer) -> Before {
         tags: base.tags.iter().map(|(&p, t)| (ds.osm_id(p).to_string(), t.iter().map(|(k, v)| (ds.str(*k).to_string(), ds.str(*v).to_string())).collect())).collect(),
         coords: base.coords.iter().map(|(&n, c)| (id(Prim::Node(n)), [c.lat, c.lon])).collect(),
         nodes: base.nodes.iter().map(|(&w, nodes)| (id(Prim::Way(w)), nodes.iter().map(|&n| id(Prim::Node(n))).collect())).collect(),
+        steps: base.steps.into_iter().map(|s| Steps { name: s.name, by: s.by, mechanical: s.mechanical, objects: s.touched.iter().map(|&p| ds.osm_id(p).to_string()).collect() }).collect(),
     }
 }
 
-pub fn restore_before(l: &mut mapache_editor::Layer, meta: &Meta) {
+pub fn restore_before(l: &mut mapache_editor::Layer, before: &Before) {
     let mut base = mapache_core::Base::default();
     let node = |ds: &DataSet, id: i64| match ds.find(mapache_core::OsmId { kind: mapache_core::OsmType::Node, id }) {
         Some(Prim::Node(n)) => Some(n),
         _ => None,
     };
-    for (id, pairs) in &meta.before.tags {
+    for (id, pairs) in &before.tags {
         let Some(p) = id.parse().ok().and_then(|id| l.ds.find(id)) else { continue };
         let tags = l.ds.make_tags(pairs);
         base.tags.insert(p, tags);
     }
-    for (id, [lat, lon]) in &meta.before.coords {
+    for (id, [lat, lon]) in &before.coords {
         if let Some(n) = node(&l.ds, *id) {
             base.coords.insert(n, mapache_core::LatLon { lat: *lat, lon: *lon });
         }
     }
-    for (id, nodes) in &meta.before.nodes {
+    for (id, nodes) in &before.nodes {
         let Some(Prim::Way(w)) = l.ds.find(mapache_core::OsmId { kind: mapache_core::OsmType::Way, id: *id }) else { continue };
         if let Some(nodes) = nodes.iter().map(|&n| node(&l.ds, n)).collect::<Option<Vec<_>>>() {
             base.nodes.insert(w, nodes);
         }
+    }
+    for s in &before.steps {
+        let mut touched: Vec<Prim> = s.objects.iter().filter_map(|id| l.ds.find(id.parse().ok()?)).collect();
+        touched.sort_unstable();
+        base.steps.push(mapache_core::PastSteps { name: s.name.clone(), by: s.by.clone(), mechanical: s.mechanical, touched });
     }
     l.history.set_base(base);
 }
@@ -428,10 +444,54 @@ mod tests {
         let Prim::Node(ni) = n else { panic!() };
         assert!(back.history.original_tags(n).is_none() && back.history.original_coord(ni).is_none());
         let meta: Meta = serde_json::from_str(&serde_json::to_string(&meta).unwrap()).unwrap();
-        restore_before(&mut back, &meta);
+        restore_before(&mut back, &meta.before);
         let tags = back.history.original_tags(n).unwrap();
         assert_eq!(tags.iter().map(|(k, v)| (back.ds.str(*k), back.ds.str(*v))).collect::<Vec<_>>(), [("name", "A & B")]);
         assert_eq!(back.history.original_coord(ni), Some(was));
+    }
+
+    #[test]
+    fn a_recovered_layer_knows_who_changed_it() {
+        use mapache_editor::ActionCall;
+        use serde_json::json;
+        let d = std::env::temp_dir().join(format!("mapache-autosave-who-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (ds, _) = mapache_io::osm_xml::read(
+            r#"<osm version="0.6"><node id="1" version="1" lat="40.1" lon="-3.7"><tag k="shop" v="yes"/></node><node id="2" version="1" lat="40.2" lon="-3.7"><tag k="shop" v="yes"/></node><node id="3" version="1" lat="40.3" lon="-3.7"><tag k="shop" v="yes"/></node></osm>"#.as_bytes(),
+        )
+        .unwrap();
+        let mut ed = Editor::new();
+        ed.add_layer(mapache_editor::Layer::new("work", ds, None));
+        let draw = |lat: f64| ActionCall::new("draw.node", json!({ "lat": lat, "lon": -3.7, "tags": { "amenity": "bench" } }));
+        ed.run(&draw(40.4)).unwrap();
+        let tag = ActionCall::new("edit.set_tags", json!({ "ids": ["n1"], "tags": { "shop": "bakery" } }));
+        ed.run_id("edit.batch", json!({ "name": "Shops", "calls": [tag, draw(40.5)], "mechanical": true })).unwrap();
+        ed.run_as(&draw(40.6), &mapache_editor::Grants::NONE, "bot").unwrap();
+        ed.run_id("selection.set", json!({ "ids": ["n2"] })).unwrap();
+        ed.run_as(&ActionCall::new("tool.delete", json!({})), &mapache_editor::Grants::NONE, "bot").unwrap();
+        let l = ed.layer().unwrap();
+        let says = |l: &mapache_editor::Layer| {
+            let ids = |v: Vec<Prim>| {
+                let mut v: Vec<String> = v.into_iter().map(|p| l.ds.osm_id(p).to_string()).collect();
+                v.sort();
+                v
+            };
+            (ids(l.history.touched_by_user()), ids(l.history.touched_by_agent("bot")), ids(l.history.touched_automatically()), l.history.mechanical_names().join(","), l.history.agents().join(","))
+        };
+        let want = says(l);
+        assert_eq!((want.0.len(), want.1.len(), want.2.len()), (3, 2, 4));
+        assert_eq!((want.3.as_str(), want.4.as_str()), ("Shops", "bot"));
+        let uid = l.uid;
+        let mut a = Autosave::in_dir(Some(d.clone()), false);
+        assert_eq!(a.flush(&ed), None);
+        let (osm, json) = files_in(&d, uid);
+        let meta: Meta = serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
+        let (ds, _) = mapache_io::osm_xml::read_file(&osm).unwrap();
+        let mut back = mapache_editor::Layer::new("work", ds, None);
+        restore_before(&mut back, &meta.before);
+        assert_eq!(says(&back), want);
+        assert_eq!(before(&back).steps.len(), 3);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -458,7 +518,7 @@ mod tests {
         let mut back = mapache_editor::Layer::new("work", ds, None);
         let Some(Prim::Way(w)) = back.ds.find("w5".parse().unwrap()) else { panic!() };
         assert!(back.history.original_nodes(w).is_none());
-        restore_before(&mut back, &meta);
+        restore_before(&mut back, &meta.before);
         let ids: Vec<i64> = back.history.original_nodes(w).unwrap().iter().map(|&n| back.ds.osm_id(Prim::Node(n)).id).collect();
         assert_eq!(ids, [1, 2]);
     }

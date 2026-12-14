@@ -31,6 +31,13 @@ trazado y la validación vean la línea completa.
   recorrido y Mapache traza la ruta por las calles o vías aptas para ese
   vehículo; haz clic en una calle junto a la ruta para desviarla por
   ahí. `Retroceso` deshace el último clic, y `Intro` o `Esc` terminan.
+- **Nombres**: la primera y la última parada rellenan `from` y `to`.
+  Mapache no escribe `name`: es para las rutas que de verdad tienen
+  nombre, no para `Bus 7: Uno → Dos`, que ya lo dicen `ref`, `from` y
+  `to`. Si la ruta ya tiene un nombre de ese tipo, se conserva y cambia
+  con las paradas de los extremos y con **Invertir**, para que no quede
+  mal. Las rutas sin nombre se muestran con su número y su recorrido
+  (`7 · Uno → Dos`).
 - **Panel de ruta**: resume la continuidad (vías conectadas, paradas en
   orden, roles válidos y respeto de sentidos únicos), lista **Paradas**
   y **Vías**, y muestra en el mapa flechas de sentido, paradas numeradas

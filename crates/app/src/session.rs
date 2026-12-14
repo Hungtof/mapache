@@ -76,6 +76,8 @@ pub struct DataEntry {
     pub path: Option<PathBuf>,
     pub visible: bool,
     pub unsaved: bool,
+    #[serde(default)]
+    pub before: crate::autosave::Before,
 }
 
 #[derive(Serialize, Deserialize)]

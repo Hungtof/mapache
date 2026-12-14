@@ -20,9 +20,24 @@ de OSM no puede leer (`asdad`, `Mo-Fr 9-17`) aparece como aviso
 se resalta con el aviso debajo. El detalle indica dónde deja de poder
 leerse. `collection_times` y `service_times`, que usan la misma
 sintaxis, se revisan igual (ahí son válidas las horas sueltas, como en
-`Mo-Fr 09:00,17:00`); el editor es solo para el horario de apertura. Los valores que dicen más que una semana (vacaciones escolares,
-amanecer, comentarios) son válidos: el editor los muestra como texto y la
-comprobación los acepta.
+`Mo-Fr 09:00,17:00`); el editor es solo para el horario de apertura.
+
+Con los horarios que pasan de medianoche hay que tener cuidado: después
+de un `;`, la regla del día siguiente sustituye ese día entero, incluidas
+las horas que quedaban de la noche anterior. `Fr 18:00-02:00; Sa
+10:00-14:00` cierra el viernes a medianoche; con una coma, `Fr
+18:00-02:00, Sa 10:00-14:00`, cierra a las 2. El editor pone la coma
+donde hace falta y escribe primero los días cerrados (`Su off; Fr,Sa
+22:00-02:00`). Los valores que pierden así una noche reciben el aviso
+**Horario cortado a medianoche**, que dice qué noches son y tiene un
+botón para escribir el horario que se quería indicar. La noche anterior a
+un festivo, o a un día de una temporada con reglas propias, sigue
+terminando a medianoche: la sintaxis no tiene una forma breve de
+evitarlo.
+
+Los valores que dicen más que una semana (el primer domingo del mes,
+años, reglas alternativas) son válidos: el editor los muestra como texto
+y la comprobación los acepta.
 
 ## Editar una semana
 

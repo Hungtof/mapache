@@ -53,6 +53,7 @@ enum NoteGroup {
     Mine,
     Open,
     Resolved,
+    Hidden,
 }
 
 pub struct Overlays<'a> {
@@ -930,20 +931,23 @@ impl Outliner {
             return;
         }
         let mine = |n: &mapache_io::notes::Note| me.is_some_and(|u| n.comments.first().is_some_and(|c| c.action == "opened" && c.user == u));
-        let mut groups: [(NoteGroup, &str, String, Vec<usize>); 3] = [
+        let mut groups: [(NoteGroup, &str, String, Vec<usize>); 4] = [
             (NoteGroup::Mine, "user-round", tr("My notes").to_string(), Vec::new()),
             // TRANSLATORS: notes not resolved yet (a group in the layer list).
             (NoteGroup::Open, "message-square", crate::i18n::trc("notes", "Open").to_string(), Vec::new()),
             // TRANSLATORS: notes resolved (a group in the layer list).
             (NoteGroup::Resolved, "message-square-check", crate::i18n::trc("notes", "Resolved").to_string(), Vec::new()),
+            // TRANSLATORS: notes the user hid from the map (a group in the layer list).
+            (NoteGroup::Hidden, "eye-off", crate::i18n::trc("notes", "Hidden").to_string(), Vec::new()),
         ];
         for (i, n) in notes.notes.iter().enumerate() {
-            let g = if mine(n) { 0 } else if n.open { 1 } else { 2 };
+            let g = if notes.is_hidden(n.id) { 3 } else if mine(n) { 0 } else if n.open { 1 } else { 2 };
             groups[g].3.push(i);
         }
         let plain = |ui: &mut egui::Ui, t: RichText| ui.add(egui::Label::new(t).selectable(false));
         let open_color = Color32::from_rgb(0xe0, 0x45, 0x45);
         let resolved_color = Color32::from_rgb(0x4c, 0xb8, 0x5e);
+        let mut show = None;
         for (group, icon, title, rows) in groups {
             if rows.is_empty() {
                 continue;
@@ -956,7 +960,7 @@ impl Outliner {
             plain(&mut child, RichText::new(icons::icon(if open { "chevron-down" } else { "chevron-right" })).weak().size(crate::theme::size::ROW_ICON));
             let icon = RichText::new(icons::icon(icon));
             plain(&mut child, match group {
-                NoteGroup::Mine => icon.weak(),
+                NoteGroup::Mine | NoteGroup::Hidden => icon.weak(),
                 NoteGroup::Open => icon.color(open_color),
                 NoteGroup::Resolved => icon.color(resolved_color),
             });
@@ -982,7 +986,7 @@ impl Outliner {
                     crate::theme::on_accent(&mut child);
                 }
                 child.add_space(crate::theme::space::L + crate::theme::size::ROW_ICON + 6.0);
-                if group == NoteGroup::Mine {
+                if matches!(group, NoteGroup::Mine | NoteGroup::Hidden) {
                     let (status, color) = if n.open { ("message-square", open_color) } else { ("message-square-check", resolved_color) };
                     plain(&mut child, RichText::new(icons::icon(status)).color(color));
                 } else {
@@ -993,8 +997,13 @@ impl Outliner {
                 let font = egui::TextStyle::Body.resolve(child.style());
                 job.append(&text, 0.0, egui::TextFormat::simple(font.clone(), child.visuals().text_color()));
                 job.append(&format!("#{}", n.id), 6.0, egui::TextFormat::simple(font, child.visuals().weak_text_color()));
-                child.add(egui::Label::new(job).truncate().selectable(false));
-                if resp.hovered() {
+                child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if group == NoteGroup::Hidden && crate::theme::icon_button(ui, "eye").on_hover_text(tr("Show again")).clicked() {
+                        show = Some(n.id);
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.add(egui::Label::new(job).truncate().selectable(false)));
+                });
+                if ui.rect_contains_pointer(rect) {
                     self.note_hover = Some(n.id);
                 }
                 let resp = resp.on_hover_text(format!("{text}\n{}", tr("Click: open it and zoom the map to it")));
@@ -1005,6 +1014,9 @@ impl Outliner {
                     self.zoom_to = Some(mapache_core::BBox::from_degrees(n.at.lat() - d, n.at.lon() - d, n.at.lat() + d, n.at.lon() + d));
                 }
             });
+        }
+        if let Some(id) = show {
+            notes.set_hidden(id, false);
         }
     }
 

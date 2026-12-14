@@ -403,7 +403,9 @@ Once connected to an open Mapache window:
     apart.
   - In **Review & Upload**, Mapache reminds you that an agent made part
     of the edits and offers to note it in the changeset comment (you
-    decide whether to include it).
+    decide whether to include it). From 10 objects on, it also offers to
+    mark the changeset as an automated edit
+    ([Checking and uploading](checking-and-uploading.md)).
 
 For the full catalog of MCP tools, resources (`mapache://preset/{id}`,
 `mapache://tag/{tag}`, `mapache://packs`, `mapache://validator/checks`,

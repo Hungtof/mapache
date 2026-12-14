@@ -205,7 +205,7 @@ ambos editores. Consulta la referencia completa en
   datos** vuelve a ejecutar las consultas de la capa. Si Overpass va
   lento, elige otra instancia en **Ajustes → Servicios** (**Probar las
   instancias** muestra cuál responde más rápido). Si la instancia
-  elegida está saturada, Mapache recurre a otras instancias públicas
+  elegida está saturada o falla, Mapache recurre a otras instancias públicas
   salvo que desactives **Si está saturada, prueba otras instancias
   públicas**.
 - **Descargar objetos** (menú **Archivo** o **Capas → Añadir**): pega ID

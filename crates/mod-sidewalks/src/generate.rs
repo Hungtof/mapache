@@ -30,6 +30,10 @@ impl Tool for Generate {
         Ok(())
     }
 
+    fn mechanical(&self) -> bool {
+        true
+    }
+
     fn run(&self, ds: &mut DataSet, sel: &[Prim], params: &Value) -> Result<Output, String> {
         let mut streets: Vec<WayIdx> = match params.get("ways").and_then(Value::as_array) {
             Some(ids) => ids

@@ -15,7 +15,7 @@ preajustes favoritos (marcados con estrella) y los usados recientemente;
 al escribir se filtran mostrando primero los favoritos. La estrella
 junto a cualquier preajuste lo añade o lo quita de favoritos. Los
 preajustes que solo aplican a otra geometría aparecen en gris para que
-sepas por qué no puedes elegirlos (por ejemplo, *Edificio* solo sirve
+sepas por qué no puedes elegirlos (por ejemplo, *Edificación* solo sirve
 para áreas, no para puntos).
 
 Al seleccionar un nodo que forma parte de una línea o un área, Mapache
@@ -36,6 +36,12 @@ aparece en una cima, no en una ruta de senderismo.
 
 ![Búsqueda con Ctrl+K / ⌘K: el preajuste de panadería entre los resultados y, a la derecha, los campos de la tienda seleccionada](images/presets-search.jpg)
 
+Los preajustes **Cruce peatonal marcado**, **Cruce peatonal sin marcar**
+y **Cruce con semáforos** escriben `crossing:markings` y
+`crossing:signals`. Los valores de `crossing=*` para esto están obsoletos
+desde diciembre de 2026: los cruces que los tienen se siguen
+reconociendo, y al elegir un tipo se sustituyen.
+
 Los campos del formulario agilizan los casos de etiquetado más comunes:
 
 - **Listas de sí/no** (formas de pago, combustibles…) que se añaden como
@@ -44,6 +50,22 @@ Los campos del formulario agilizan los casos de etiquetado más comunes:
 - **Campos de Wikidata** que buscan en vivo y muestran cada elemento por
   su nombre legible.
 - **Campos de fecha** con un botón **Hoy**.
+- **Direcciones** con las partes y el orden que se usan en el país del
+  objeto: prefectura, distrito urbano y manzana en Japón; calle, número y
+  unidad en España; los dos números de la casa en Chequia y Eslovaquia.
+  Las partes que el objeto ya tiene (como `addr:suburb` en Berlín) siempre
+  tienen su casilla. Al pasar el puntero por una casilla se ven su nombre
+  y su clave. Si la dirección puede ir por la calle o por un lugar sin
+  nombres de calle, la flecha junto a la casilla elige cuál se escribe
+  (`addr:street` o `addr:place`). Esas casillas muestran los nombres que
+  hay alrededor, del más cercano al más lejano: calles y plazas a menos de
+  200 m, lugares (caseríos, barrios, islas) a menos de 1 km y los que usan
+  las direcciones cercanas. Si eliges un lugar de la lista, se escribe en
+  `addr:place`. **Ciudad** y **Código postal** muestran los de las
+  direcciones a menos de 1 km y los de la zona donde está el objeto.
+  Primero van los de la misma calle (**Misma calle**); aun así, comprueba
+  el código postal, porque puede cambiar a lo largo de una calle. Solo se
+  busca en los datos descargados.
 - **ID de servicios externos** (una foto de Panoramax, una cuenta de
   Instagram) con un enlace **Abrir** y aviso si el valor no parece
   válido. Las claves con varios valores (`panoramax=a;b`) muestran un

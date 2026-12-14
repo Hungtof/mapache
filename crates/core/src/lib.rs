@@ -19,6 +19,7 @@ pub mod merge;
 pub mod multipolygon;
 pub mod plane;
 pub mod query;
+pub mod restriction;
 pub mod route_roles;
 mod route_sides;
 pub mod space;
@@ -33,6 +34,6 @@ pub use dataset::{is_ring, AllocMark, Trial, flags, DataSet, Member, Meta, Node,
 pub use changes::{Changes, UploadResult};
 pub use edit::{Command, Edit};
 pub use geo::{BBox, EastNorth, LatLon};
-pub use history::{Base, History};
+pub use history::{Base, History, PastSteps};
 pub use merge::MergeStats;
 pub use interner::Sym;

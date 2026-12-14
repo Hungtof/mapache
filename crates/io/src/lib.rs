@@ -42,6 +42,7 @@ pub mod progress;
 pub mod proj;
 pub mod session;
 pub mod upload;
+pub mod upload_limit;
 pub mod url;
 pub mod vector;
 

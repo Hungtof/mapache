@@ -1,3 +1,3 @@
-id-tagging-schema 7.3.0 (https://github.com/openstreetmap/id-tagging-schema), dist/presets.min.json, dist/fields.min.json, dist/translations/en.min.json and es.min.json, dist/deprecated.min.json. ISC license: see LICENSE.md.
+id-tagging-schema 7.4.0 (https://github.com/openstreetmap/id-tagging-schema), dist/presets.min.json, dist/fields.min.json, dist/translations/en.min.json and es.min.json, dist/deprecated.min.json. ISC license: see LICENSE.md.
 
 Mapache reads iD's presets from its pack, packs/id-tagging-schema/pack.json, and the area keys from data/area-keys.json; both are made from these files. After updating them: MAPACHE_UPDATE_ID=1 cargo test -p mapache-packs id_pack, and MAPACHE_UPDATE_ID=1 cargo test -p mapache-presets area_keys.

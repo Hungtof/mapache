@@ -34,11 +34,23 @@ pub fn is_crossing_way(ds: &DataSet, w: WayIdx) -> bool {
     ["footway", "cycleway", "path"].iter().any(|k| ds.tag(p, k) == Some("crossing"))
 }
 
+pub fn old_crossing_kind(v: &str) -> Option<&'static str> {
+    Some(match v {
+        "marked" | "uncontrolled" | "zebra" | "tiger" => "marked",
+        "unmarked" | "informal" => "unmarked",
+        "traffic_signals" | "pelican" | "puffin" | "toucan" | "pegasus" => "traffic_signals",
+        _ => return None,
+    })
+}
+
 pub fn crossing_kind(ds: &DataSet, p: Prim) -> Option<&str> {
-    if let Some(v) = ds.tag(p, "crossing") {
-        return Some(v);
+    let old = ds.tag(p, "crossing");
+    let signals = ds.tag(p, "crossing:signals");
+    if old == Some("no") {
+        return old;
     }
-    if ds.tag(p, "crossing:signals") == Some("yes") {
+    let old_signals = old.and_then(old_crossing_kind) == Some("traffic_signals");
+    if signals.map_or(old_signals, |s| s != "no") {
         return Some("traffic_signals");
     }
     match ds.tag(p, "crossing:markings") {
@@ -46,7 +58,7 @@ pub fn crossing_kind(ds: &DataSet, p: Prim) -> Option<&str> {
         Some(_) => return Some("marked"),
         None => {}
     }
-    (ds.tag(p, "crossing:signals") == Some("no")).then_some("uncontrolled")
+    old.filter(|_| !old_signals).or(signals.map(|_| "uncontrolled"))
 }
 
 pub fn crossings_at(ds: &DataSet, n: crate::NodeIdx, except: Option<WayIdx>) -> Vec<WayIdx> {
@@ -121,7 +133,15 @@ mod tests {
         let cases: &[Case] = &[
             (&[("footway", "crossing")], None),
             (&[("footway", "crossing"), ("crossing", "zebra")], Some("zebra")),
-            (&[("footway", "crossing"), ("crossing", "marked"), ("crossing:signals", "yes")], Some("marked")),
+            (&[("footway", "crossing"), ("crossing", "marked"), ("crossing:signals", "yes")], Some("traffic_signals")),
+            (&[("footway", "crossing"), ("crossing", "uncontrolled"), ("crossing:markings", "zebra")], Some("marked")),
+            (&[("footway", "crossing"), ("crossing", "uncontrolled")], Some("uncontrolled")),
+            (&[("footway", "crossing"), ("crossing", "toucan"), ("crossing:markings", "dots")], Some("traffic_signals")),
+            (&[("footway", "crossing"), ("crossing", "traffic_signals"), ("crossing:markings", "no")], Some("traffic_signals")),
+            (&[("footway", "crossing"), ("crossing", "traffic_signals"), ("crossing:signals", "no")], Some("uncontrolled")),
+            (&[("footway", "crossing"), ("crossing", "island"), ("crossing:markings", "no")], Some("unmarked")),
+            (&[("footway", "crossing"), ("crossing", "informal")], Some("informal")),
+            (&[("footway", "crossing"), ("crossing", "no"), ("crossing:markings", "no")], Some("no")),
             (&[("footway", "crossing"), ("crossing:signals", "yes"), ("crossing:markings", "zebra")], Some("traffic_signals")),
             (&[("footway", "crossing"), ("crossing:signals", "no"), ("crossing:markings", "zebra")], Some("marked")),
             (&[("footway", "crossing"), ("crossing:markings", "no")], Some("unmarked")),

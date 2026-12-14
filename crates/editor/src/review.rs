@@ -111,6 +111,11 @@ pub fn listed_count(ds: &DataSet, changes: &Changes) -> usize {
     listed(ds, changes).len()
 }
 
+pub fn listed_among(ds: &DataSet, changes: &Changes, touched: &[Prim]) -> usize {
+    let of = |v: &[Prim]| v.iter().copied().filter(|p| touched.binary_search(p).is_ok()).collect();
+    listed_count(ds, &Changes { created: of(&changes.created), modified: of(&changes.modified), deleted: of(&changes.deleted) })
+}
+
 pub fn review(ds: &DataSet, presets: &PresetIndex, changes: &Changes) -> Review {
     let mut nodes: rustc_hash::FxHashMap<Prim, (usize, usize)> = Default::default();
     for (list, added) in [(&changes.created, true), (&changes.modified, false)] {
@@ -223,6 +228,8 @@ mod tests {
         assert_eq!(r.listed(), (0, 1, 0), "what is listed: the polygon");
         assert_eq!((r.items[0].nodes_added, r.items[0].nodes_moved), (2, 1));
         assert_eq!(listed_count(&ds, &ds.changes()), 1);
+        assert_eq!(listed_among(&ds, &ds.changes(), &[]), 0);
+        assert_eq!(listed_among(&ds, &ds.changes(), &[Prim::Node(n[2]), Prim::Node(a), Prim::Node(b)]), 1);
     }
 
     #[test]

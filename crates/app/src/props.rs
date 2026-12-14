@@ -25,6 +25,7 @@ struct Shown {
     tags: std::rc::Rc<BTreeMap<String, Option<String>>>,
     measured: Option<String>,
     here: Option<mapache_presets::Here<'static>>,
+    countries: Vec<String>,
     geometries: Vec<mapache_presets::Geometry>,
 }
 
@@ -44,6 +45,8 @@ pub struct Props {
     kept_gap: Option<(Prim, u64, mapache_editor::module::Mark)>,
     text: String,
     fields: FxHashMap<String, String>,
+    as_place: rustc_hash::FxHashSet<String>,
+    address_near: Option<(Option<String>, std::rc::Rc<Vec<mapache_presets::address::Near>>)>,
     pub(crate) search: Option<String>,
     search_for: u64,
     focus_search: bool,
@@ -317,6 +320,10 @@ impl Props {
     }
 
     fn suggestion_popup(&mut self, ui: &egui::Ui, id: &str, items: &[Suggestion]) -> Option<String> {
+        self.suggestion_picked(ui, id, items).map(|k| items[k].text.clone())
+    }
+
+    fn suggestion_picked(&mut self, ui: &egui::Ui, id: &str, items: &[Suggestion]) -> Option<usize> {
         let (sid, rect, field) = self.suggest.clone()?;
         if sid != id || items.is_empty() {
             return None;
@@ -334,7 +341,7 @@ impl Props {
         }
         let sel = self.suggest_sel.filter(|&k| k < n);
         if enter {
-            picked = sel.map(|k| items[k].text.clone());
+            picked = sel;
         }
         let pad = crate::theme::space::S;
         let font = egui::TextStyle::Monospace.resolve(ui.style());
@@ -370,7 +377,7 @@ impl Props {
                         None => resp,
                     };
                     if resp.clicked() {
-                        picked = Some(s.text.clone());
+                        picked = Some(k);
                     }
                 }
             });
@@ -647,7 +654,11 @@ impl Props {
     #[allow(clippy::too_many_arguments)]
     fn field_row(&mut self, ui: &mut egui::Ui, editor: &Editor, ds: &DataSet, f: &mapache_presets::Field, tags: &BTreeMap<String, Option<String>>, label_w: f32, out: &mut Vec<ActionCall>) {
         ui.horizontal_top(|ui| {
-            let tip = if f.keys.is_empty() { f.key.clone() } else { f.keys.join(", ") };
+            let tip = match f.address_prefix() {
+                Some(p) => format!("{p}:*"),
+                None if f.keys.is_empty() => f.key.clone(),
+                None => f.keys.join(", "),
+            };
             ui.allocate_ui_with_layout(egui::vec2(label_w, crate::theme::ROW), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.set_min_size(egui::vec2(label_w, crate::theme::ROW));
                 let label = ui.add(egui::Label::new(&f.label).truncate().selectable(false).sense(egui::Sense::click())).on_hover_text(format!("{}\n{tip}\n{}", f.label, tr("Click: what the OSM wiki says")));
@@ -669,6 +680,167 @@ impl Props {
         });
     }
 
+    fn forget_typed(&mut self, same_selection: bool) {
+        self.fields.clear();
+        self.rows.clear();
+        self.address_near = None;
+        if !same_selection {
+            self.as_place.clear();
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn address_input(&mut self, ui: &mut egui::Ui, ds: &DataSet, sel: &[Prim], f: &mapache_presets::Field, tags: &BTreeMap<String, Option<String>>, countries: &[String], out: &mut Vec<ActionCall>) {
+        const MIN_W: f32 = 56.0;
+        const STREET_W: f32 = 80.0;
+        let Some(prefix) = f.address_prefix() else { return };
+        let key = |part: &str| format!("{prefix}:{part}");
+        let gap = crate::theme::space::XS;
+        let arrow = crate::theme::size::ROW_ICON + gap;
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+            let w = ui.available_width();
+            for row in f.address_rows(countries, tags.keys().map(String::as_str)) {
+                let mut lines: Vec<Vec<(mapache_presets::address::Cell, f32)>> = vec![Vec::new()];
+                let mut used = 0.0;
+                for c in row {
+                    let least = crate::ui::col_width(ui, &[address_part_name(&c.part, countries)], false) + 2.0 * crate::theme::space::M;
+                    let least = least.max(if matches!(c.part.as_str(), "street" | "place") { STREET_W } else { MIN_W }) + if c.either { arrow } else { 0.0 };
+                    if used > 0.0 && used + gap + least > w {
+                        lines.push(Vec::new());
+                        used = 0.0;
+                    }
+                    used += least + if used > 0.0 { gap } else { 0.0 };
+                    lines.last_mut().unwrap().push((c, least));
+                }
+                for line in lines {
+                    let spare = (w - gap * (line.len() as f32 - 1.0) - line.iter().map(|(_, least)| least).sum::<f32>()).max(0.0);
+                    let all: f32 = line.iter().map(|(c, _)| c.width).sum();
+                    ui.horizontal(|ui| {
+                        for (c, least) in &line {
+                            let part = if c.either && !tags.contains_key(&key(&c.part)) && self.as_place.contains(prefix) { "place" } else { c.part.as_str() };
+                            let k = key(part);
+                            let now = tags.get(&k).cloned();
+                            let mixed = matches!(now, Some(None));
+                            let shown = now.flatten().unwrap_or_default();
+                            let name = address_part_name(part, countries);
+                            let size = egui::vec2((least + spare * c.width / all).min(w), crate::theme::ROW);
+                            ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if c.either && !mixed {
+                                    self.street_or_place(ui, part, &shown, prefix, countries, out);
+                                }
+                                let (r, left) = tag_box(&mut self.fields, ui, &k, &shown, if mixed { MIXED } else { name }, 1);
+                                let offers: &[&'static str] = match (part, c.either) {
+                                    ("street", true) => &["street", "place"],
+                                    ("place", true) => &["place", "street"],
+                                    ("street", _) => &["street"],
+                                    ("place", _) => &["place"],
+                                    ("city", _) => &["city"],
+                                    ("postcode", _) => &["postcode"],
+                                    _ => &[],
+                                };
+                                if !offers.is_empty() {
+                                    let street = ["street", "place"].iter().find_map(|p| tags.get(&key(p))?.as_deref());
+                                    if let Some((to, v)) = self.address_offered(ui, ds, sel, &r, &k, offers, street) {
+                                        let to = key(to);
+                                        for k in [&k, &to] {
+                                            self.fields.remove(k);
+                                        }
+                                        if c.either {
+                                            self.as_place.remove(prefix);
+                                        }
+                                        let mut m = Map::new();
+                                        if to != k && tags.contains_key(&k) {
+                                            m.insert(k, Value::Null);
+                                        }
+                                        m.insert(to, json!(v));
+                                        out.extend(set_tags(m));
+                                        return;
+                                    }
+                                    if ui.input(|i| i.pointer.any_down()) && Self::over_suggestions(ui.ctx(), &format!("a:{k}")) {
+                                        return;
+                                    }
+                                }
+                                r.on_hover_text(format!("{name}\n{k}"));
+                                if let Some(v) = left {
+                                    let v = v.trim();
+                                    out.extend(set_tags(Map::from_iter([(k, if v.is_empty() { Value::Null } else { json!(v) })])));
+                                }
+                            });
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn address_offered(&mut self, ui: &egui::Ui, ds: &DataSet, sel: &[Prim], r: &egui::Response, key: &str, parts: &[&'static str], street: Option<&str>) -> Option<(&'static str, String)> {
+        const MAX: usize = 10;
+        const OTHERS: usize = 3;
+        let sid = format!("a:{key}");
+        if r.gained_focus() || (r.has_focus() && r.changed()) {
+            self.suggest = Some((sid.clone(), r.rect, r.id));
+            self.suggest_sel = None;
+        }
+        self.suggest.as_mut().filter(|sg| sg.2 == r.id)?.1 = r.rect;
+        if self.address_near.as_ref().is_none_or(|(s, _)| s.as_deref() != street) {
+            self.address_near = Some((street.map(str::to_string), mapache_presets::address::near(ds, sel, street).into()));
+        }
+        let near = self.address_near.as_ref()?.1.clone();
+        let typed = self.fields.get(key).cloned().unwrap_or_default();
+        let q = crate::i18n::Search::new(&typed);
+        let (own, others) = parts.split_first()?;
+        let of = |parts: &[&str]| near.iter().filter(|n| parts.contains(&n.part) && n.value != typed.trim() && q.finds(&n.value)).collect::<Vec<_>>();
+        let others = of(others);
+        let mut offered = of(&[own]);
+        offered.truncate(MAX - others.len().min(OTHERS));
+        offered.extend(others);
+        offered.truncate(MAX);
+        let items: Vec<Suggestion> = offered
+            .iter()
+            .map(|n| {
+                let kind = (parts.len() > 1).then(|| address_part_name(n.part, &[]).to_string());
+                let same = n.same_street.then(|| tr("Same street").to_string());
+                let far = (n.metres >= 1.0).then(|| format!("{:.0} m", n.metres));
+                let count = [kind, same, far].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                Suggestion { text: n.value.clone(), count: (!count.is_empty()).then_some(count), about: None }
+            })
+            .collect();
+        let k = self.suggestion_picked(ui, &sid, &items)?;
+        Some((offered[k].part, offered[k].value.clone()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn street_or_place(&mut self, ui: &mut egui::Ui, part: &str, shown: &str, prefix: &str, countries: &[String], out: &mut Vec<ActionCall>) {
+        let arrow = RichText::new(icons::icon("chevron-down")).size(crate::theme::size::ROW_ICON).weak();
+        let menu = egui::containers::menu::MenuButton::from_button(egui::Button::new(arrow).frame(false));
+        let (button, _) = menu.ui(ui, |ui| {
+            for other in ["street", "place"] {
+                let to = format!("{prefix}:{other}");
+                if ui.selectable_label(other == part, address_part_name(other, countries)).on_hover_text(&to).clicked() {
+                    ui.close();
+                    if other == part {
+                        continue;
+                    }
+                    if !shown.is_empty() {
+                        let from = format!("{prefix}:{part}");
+                        for k in [&from, &to] {
+                            self.fields.remove(k);
+                        }
+                        self.as_place.remove(prefix);
+                        out.extend(set_tags(Map::from_iter([(from, Value::Null), (to, json!(shown))])));
+                    } else if other == "place" {
+                        self.as_place.insert(prefix.to_string());
+                    } else {
+                        self.as_place.remove(prefix);
+                    }
+                }
+            }
+        });
+        button.on_hover_text(tr("Street or place"));
+    }
+
     fn field_input(&mut self, ui: &mut egui::Ui, editor: &Editor, ds: &DataSet, f: &mapache_presets::Field, tags: &BTreeMap<String, Option<String>>, out: &mut Vec<ActionCall>) {
         let set = |out: &mut Vec<ActionCall>, key: &str, v: Option<&str>| {
             let mut m = Map::new();
@@ -682,25 +854,8 @@ impl Props {
         let hint = if mixed { MIXED.to_string() } else { f.placeholder.clone() };
         match f.kind {
             FieldKind::Address => {
-                ui.vertical(|ui| {
-                    for k in &f.keys {
-                        let label = match k.as_str() {
-                            "addr:street" => tr("Street"),
-                            "addr:housenumber" => tr("Number"),
-                            "addr:unit" => tr("Unit"),
-                            "addr:place" => tr("Place"),
-                            "addr:postcode" => tr("Postcode"),
-                            "addr:city" => tr("City"),
-                            other => other,
-                        };
-                        let now = current(k);
-                        let shown = now.clone().flatten().unwrap_or_default();
-                        let hint = if matches!(now, Some(None)) { MIXED } else { label };
-                        if let Some(v) = tag_field(&mut self.fields, ui, k, &shown, hint, 1) {
-                            set(out, k, Some(&v));
-                        }
-                    }
-                });
+                let countries = self.shown.as_ref().map(|s| s.countries.clone()).unwrap_or_default();
+                self.address_input(ui, ds, editor.selection(), f, tags, &countries, out);
             }
             FieldKind::Structure => {
                 let on = |k: &str| current(k).flatten().is_some_and(|v| v != "no");
@@ -1339,12 +1494,13 @@ impl Props {
         if self.shown.as_ref().is_none_or(|s| s.key != key) {
             let tags = common_tags(ds, sel);
             self.text = tags_text(&tags);
-            self.fields.clear();
-            self.rows.clear();
+            self.forget_typed(self.shown.as_ref().is_some_and(|s| s.key.1 == key.1));
             let mut geometries: Vec<mapache_presets::Geometry> = sel.iter().take(300).map(|&p| geometry_of(ds, p)).collect();
             geometries.sort_by_key(|g| *g as u8);
             geometries.dedup();
-            self.shown = Some(Shown { key, tags: tags.into(), measured: measure_line(ds, sel), here: sel.iter().take(300).find_map(|&p| mapache_presets::Here::of_prim(ds, p)), geometries });
+            let here = sel.iter().take(300).find_map(|&p| mapache_presets::Here::of_prim(ds, p));
+            let countries = here.as_ref().map(|h| mapache_core::borders::Borders::builtin().countries_at(h.at.lon(), h.at.lat())).unwrap_or_default();
+            self.shown = Some(Shown { key, tags: tags.into(), measured: measure_line(ds, sel), here, countries, geometries });
         }
         let measured = self.shown.as_ref().and_then(|s| s.measured.clone());
 
@@ -3507,11 +3663,54 @@ fn key_issues(ui: &mut egui::Ui, issues: &[mapache_validator::Issue], keys: &[&s
     }
 }
 
+fn address_part_name<'a>(part: &'a str, countries: &[String]) -> &'a str {
+    let local = ["JP", "VN"].into_iter().find(|c| countries.iter().any(|x| x == c));
+    match (part, local) {
+        ("province", Some("JP")) => tr("Prefecture"),
+        ("county", Some("JP")) => tr("District"),
+        ("suburb", Some("JP")) | ("subdistrict", Some("VN")) => tr("Ward"),
+        ("quarter", Some("JP")) => "Ōaza",
+        ("neighbourhood", Some("JP")) => "Chōme",
+        ("housenumber", Some("JP")) => tr("Building number"),
+        ("street", _) => tr("Street"),
+        ("housenumber", _) => tr("Number"),
+        ("housename", _) => tr("House name"),
+        ("conscriptionnumber", _) => tr("Conscription number"),
+        ("streetnumber", _) => tr("Number on the street"),
+        ("provisionalnumber", _) => tr("Provisional number"),
+        ("block_number", _) => tr("Block number"),
+        ("unit", _) => tr("Unit"),
+        ("floor", _) => tr("Floor"),
+        ("door", _) => tr("Door"),
+        ("flats", _) => tr("Flats"),
+        ("place", _) => tr("Place"),
+        ("hamlet", _) => tr("Hamlet"),
+        ("neighbourhood", _) => tr("Neighborhood"),
+        ("quarter", _) => tr("Quarter"),
+        ("suburb", _) => tr("Suburb"),
+        ("town", _) => tr("Town"),
+        ("city", _) => tr("City"),
+        ("postcode", _) => tr("Postcode"),
+        ("subdistrict", _) => tr("Subdistrict"),
+        ("district", _) => tr("District"),
+        ("county", _) => tr("County"),
+        ("province", _) => tr("Province"),
+        ("state", _) => tr("State"),
+        ("country", _) => tr("Country"),
+        _ => part,
+    }
+}
+
 fn tag_field(fields: &mut FxHashMap<String, String>, ui: &mut egui::Ui, key: &str, shown: &str, hint: impl Into<egui::WidgetText>, rows: usize) -> Option<String> {
+    tag_box(fields, ui, key, shown, hint, rows).1
+}
+
+fn tag_box(fields: &mut FxHashMap<String, String>, ui: &mut egui::Ui, key: &str, shown: &str, hint: impl Into<egui::WidgetText>, rows: usize) -> (egui::Response, Option<String>) {
     let buf = fields.entry(key.to_string()).or_insert_with(|| shown.to_string());
     let edit = if rows > 1 { crate::ui::TextEdit::multiline(buf).desired_rows(rows) } else { crate::ui::TextEdit::singleline(buf) };
     let r = ui.add(edit.hint_text(hint).desired_width(f32::INFINITY));
-    left_changed(ui, &r, buf, shown).then(|| buf.clone())
+    let left = left_changed(ui, &r, buf, shown).then(|| buf.clone());
+    (r, left)
 }
 
 fn left_changed(ui: &egui::Ui, r: &egui::Response, buf: &mut String, shown: &str) -> bool {
@@ -3532,32 +3731,14 @@ enum Edited {
 
 fn title(ds: &DataSet, p: Prim) -> Option<String> {
     let tag = |k: &str| ds.tag(p, k).map(str::trim).filter(|v| !v.is_empty());
-    let (number, name) = (tag("ref"), tag("name"));
-    let relation = matches!(p, Prim::Relation(_));
-    let goes = || Some(format!("{} → {}", tag("from")?, tag("to")?));
-    let called = match name {
-        Some(n) => Some(n.to_string()),
-        None if relation => goes(),
-        None => None,
-    };
-    let title = match (number, called) {
-        (Some(r), Some(n)) if !matches!(p, Prim::Way(_)) && !says(&n, r) => Some(format!("{r} · {n}")),
-        (_, Some(n)) => Some(n),
-        (r, None) => r.map(str::to_string),
-    };
-    match tag("stage").filter(|s| relation && !name.is_some_and(|n| says(n, s))) {
+    let title = ds.title(p);
+    match tag("stage").filter(|s| matches!(p, Prim::Relation(_)) && !tag("name").is_some_and(|n| mapache_core::text::says(n, s))) {
         Some(stage) => Some(match title {
             Some(t) => trf("{name}, stage {stage}", &[("name", &t), ("stage", &stage)]),
             None => trf("Stage {stage}", &[("stage", &stage)]),
         }),
         None => title,
     }
-}
-
-fn says(name: &str, number: &str) -> bool {
-    let (name, number) = (name.to_lowercase(), number.to_lowercase());
-    let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
-    name.match_indices(&number).any(|(i, _)| edge(name[..i].chars().next_back()) && edge(name[i + number.len()..].chars().next()))
 }
 
 fn member_card(ui: &mut egui::Ui, ds: &DataSet, p: Prim, label: &str) {
@@ -3636,10 +3817,155 @@ mod tests {
         assert_eq!(lat_lon([120.0, 100.0]), None);
     }
 
+    struct AddressForm {
+        ctx: egui::Context,
+        props: Props,
+        field: mapache_presets::Field,
+        tags: BTreeMap<String, Option<String>>,
+        ds: std::rc::Rc<DataSet>,
+        sel: Vec<Prim>,
+        out: Vec<ActionCall>,
+    }
+
+    impl AddressForm {
+        fn new(ds: std::rc::Rc<DataSet>, sel: &[Prim], tags: &[(&str, Option<&str>)]) -> AddressForm {
+            crate::i18n::set("en");
+            let field = mapache_packs::manage::bundled_presets("en").iter().find_map(|p| p.fields.get("address").cloned()).unwrap();
+            let tags = tags.iter().map(|(k, v)| (k.to_string(), v.map(str::to_string))).collect();
+            AddressForm { ctx: Default::default(), props: Props::default(), field, tags, ds, sel: sel.to_vec(), out: Vec::new() }
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) -> bool {
+            let input = egui::RawInput { events, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 400.0))), ..Default::default() };
+            let AddressForm { ctx, props, field, tags, ds, sel, out } = self;
+            ctx.run_ui(input, |ui| {
+                ui.set_width(220.0);
+                props.address_input(ui, ds, sel, field, tags, &["ES".to_string()], out);
+            })
+            .textures_delta
+            .clear();
+            egui::Popup::is_any_open(ctx)
+        }
+
+        fn click(&mut self, at: egui::Pos2) -> bool {
+            let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            for e in [egui::Event::PointerMoved(at), press(true), press(false)] {
+                self.frame(vec![e]);
+            }
+            self.frame(vec![])
+        }
+
+        fn key(&mut self, key: egui::Key) {
+            self.frame(vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }]);
+        }
+
+        fn focus(&mut self, key: &str) {
+            let sid = format!("a:{key}");
+            let found = (0..12).flat_map(|y| (0..6).map(move |x| egui::pos2(30.0 + 35.0 * x as f32, 20.0 + 12.0 * y as f32))).any(|at| {
+                self.click(at);
+                self.props.suggest.as_ref().is_some_and(|(s, ..)| *s == sid)
+            });
+            assert!(found, "{key}");
+        }
+
+        fn asked(&mut self) -> Vec<Value> {
+            std::mem::take(&mut self.out).into_iter().map(|a| a.params["tags"].clone()).collect()
+        }
+    }
+
+    #[test]
+    fn an_address_s_street_or_place_is_the_one_picked() {
+        let pick = |tags: &[(&str, Option<&str>)], picked: bool, down: f32| {
+            let mut f = AddressForm::new(Default::default(), &[], tags);
+            if picked {
+                f.props.as_place.insert("addr".into());
+            }
+            let arrow = (0..44).map(|i| egui::pos2(10.0 + 5.0 * i as f32, 20.0)).find(|at| f.click(*at)).expect("the arrow's menu");
+            f.click(arrow + egui::vec2(8.0, down));
+            (f.asked(), f.props.as_place.contains("addr"))
+        };
+        assert_eq!(pick(&[], false, 50.0), (vec![], true));
+        let street = [("addr:street", Some("Lavapiés"))];
+        assert_eq!(pick(&street, false, 50.0).0, [json!({ "addr:street": null, "addr:place": "Lavapiés" })]);
+        assert_eq!(pick(&[("addr:place", Some("Lavapiés"))], true, 25.0), (vec![json!({ "addr:place": null, "addr:street": "Lavapiés" })], false));
+        assert_eq!(pick(&street, false, 25.0), (vec![], false));
+    }
+
+    #[test]
+    fn an_address_s_parts_are_offered_from_around() {
+        let mut b = mapache_core::testkit::Builder::new();
+        let (p, q) = (b.point(0.0005, -0.01), b.point(0.0005, 0.01));
+        b.way(&[p, q], &[("highway", "residential"), ("name", "Calle Mayor")]);
+        b.node(0.001, 0.0, &[("place", "hamlet"), ("name", "El Caserío")]);
+        b.node(0.003, 0.0, &[("addr:postcode", "28001"), ("addr:city", "Madrid")]);
+        b.node(0.004, 0.0, &[("addr:postcode", "28002"), ("addr:street", "Calle Mayor")]);
+        let house = Prim::Node(b.node(0.0, 0.0, &[("building", "yes")]));
+        let ds = std::rc::Rc::new(b.done());
+        let form = |tags: &[(&str, Option<&str>)]| {
+            let mut f = AddressForm::new(ds.clone(), &[house], tags);
+            f.click(egui::pos2(30.0, 20.0));
+            f
+        };
+        let (down, enter) = (egui::Key::ArrowDown, egui::Key::Enter);
+        let mut f = form(&[]);
+        assert!(f.asked().is_empty());
+        f.key(down);
+        f.key(enter);
+        assert_eq!(f.asked(), [json!({ "addr:street": "Calle Mayor" })]);
+        let mut f = form(&[]);
+        f.key(down);
+        f.key(down);
+        f.key(enter);
+        assert_eq!(f.asked(), [json!({ "addr:place": "El Caserío" })]);
+        let mut f = form(&[]);
+        f.frame(vec![egui::Event::Text("caseri".into())]);
+        f.key(down);
+        f.key(enter);
+        assert_eq!(f.asked(), [json!({ "addr:place": "El Caserío" })]);
+        let mut f = form(&[]);
+        f.frame(vec![egui::Event::Text("Calle".into())]);
+        f.key(enter);
+        assert_eq!(f.asked(), [json!({ "addr:street": "Calle" })]);
+        let mut f = form(&[]);
+        f.frame(vec![egui::Event::Text("cas".into())]);
+        f.click(egui::pos2(60.0, 50.0));
+        assert_eq!(f.asked(), [json!({ "addr:place": "El Caserío" })]);
+        let mut f = AddressForm::new(ds.clone(), &[house], &[("addr:street", Some("Calle Mayor"))]);
+        f.focus("addr:postcode");
+        f.key(down);
+        f.key(enter);
+        assert_eq!(f.asked(), [json!({ "addr:postcode": "28002" })]);
+        f.focus("addr:city");
+        f.key(down);
+        f.key(enter);
+        assert_eq!(f.asked(), [json!({ "addr:city": "Madrid" })]);
+        let mut f = AddressForm::new(ds.clone(), &[house], &[]);
+        f.props.as_place.insert("addr".into());
+        f.focus("addr:postcode");
+        f.key(down);
+        f.key(enter);
+        assert_eq!(f.asked(), [json!({ "addr:postcode": "28001" })]);
+        f.tags.insert("addr:postcode".into(), Some("28001".into()));
+        f.props.forget_typed(true);
+        f.focus("addr:place");
+        f.frame(vec![egui::Event::Text("Las Eras".into())]);
+        f.key(enter);
+        assert_eq!(f.asked(), [json!({ "addr:place": "Las Eras" })]);
+        f.props.forget_typed(false);
+        f.focus("addr:street");
+        f.props.as_place.insert("addr".into());
+        f.tags.insert("addr:street".into(), Some("Calle Mayor".into()));
+        f.focus("addr:street");
+        let mut f = form(&[("addr:street", None)]);
+        f.key(down);
+        f.key(down);
+        f.key(enter);
+        assert_eq!(f.asked(), [json!({ "addr:street": null, "addr:place": "El Caserío" })]);
+    }
+
     #[test]
     fn objects_titled_by_what_tells_them_apart() {
         use mapache_core::testkit::Builder;
-        let _turn = crate::i18n::LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         crate::i18n::set("en");
         let mut b = Builder::new();
         let (p, q) = (b.point(0.0, 0.0), b.point(0.0, 0.001));

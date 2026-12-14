@@ -8,7 +8,7 @@ use crate::presets::Deprecation;
 
 pub const ID: &str = mp::BUILT_IN;
 
-const REVISION: u32 = 2;
+const REVISION: u32 = 3;
 
 const PRESET_KEYS: &[&str] = &["tags", "addTags", "removeTags", "geometry", "fields", "moreFields", "matchScore", "searchable", "icon", "related", "locationSet"];
 const FIELD_KEYS: &[&str] = &["key", "keys", "type", "options", "universal", "prerequisiteTag", "locationSet", "urlFormat", "pattern", "geometry"];

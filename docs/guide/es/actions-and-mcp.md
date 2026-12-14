@@ -193,7 +193,7 @@ acciones especializadas que aportan los módulos activados.
 | Tus trazas GPS | `gpx.mine` | [`account`] | red |
 | Abrir una de tus trazas GPS | `gpx.open` | `id` [`name`] [`account`] | red |
 | Trazas GPS de una zona | `gpx.area` | `bbox` [`pages`] [`name`] | red |
-| Tus conjuntos de cambios | `changeset.list` | [`limit`] [`account`] | red |
+| Tus conjuntos de cambios | `changeset.list` | [`limit`] [`oldest`] [`account`] | red |
 | Un conjunto de cambios y su discusión | `changeset.get` | `id` | red |
 | Cerrar un conjunto de cambios | `changeset.close` | `id` [`account`] | red, subida |
 | Notas de una zona | `note.list` | `bbox` | red |

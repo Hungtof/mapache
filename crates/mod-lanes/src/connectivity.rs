@@ -245,7 +245,7 @@ pub fn rank(ds: &DataSet, w: WayIdx) -> (u8, usize, usize) {
     };
     let l = tags::read(ds, w);
     let extras = l.forward.iter().chain(&l.backward).filter(|x| x.is_bus()).count() + l.cycle.iter().filter(|c| matches!(c.as_deref(), Some("lane" | "track"))).count();
-    (kind, if l.tagged { l.total() } else { 0 }, extras)
+    (kind, if l.tagged { l.counted() } else { 0 }, extras)
 }
 
 pub fn through(ds: &DataSet, n: NodeIdx) -> Vec<WayIdx> {
@@ -450,7 +450,7 @@ pub fn check(ds: &DataSet, p: Prim, out: &mut Vec<Issue>) {
         Ok(_) => return out.push(issue("ln_conn_value", "Lane connectivity that can't be read", "connectivity is empty".into()).on_key("connectivity")),
         Err(e) => return out.push(issue("ln_conn_value", "Lane connectivity that can't be read", e).on_key("connectivity")),
     };
-    let via: Vec<NodeIdx> = mapache_tools::topology::split::via_nodes(ds, r).into_iter().collect();
+    let via: Vec<NodeIdx> = mapache_core::restriction::via_nodes(ds, r).into_iter().collect();
     let (Some((n_in, bw_in)), Some((n_out, bw_out))) = (lanes_at(ds, from, &via, true), lanes_at(ds, to, &via, false)) else { return };
     let bad: Vec<String> = links
         .iter()

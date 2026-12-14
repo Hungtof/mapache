@@ -20,6 +20,13 @@ appears in the right sidebar:
   panel displays that entry, its Wikidata item, and the exact tags it
   would add (`+`) or update (`~`). Click **Apply these tags** to apply
   all of them at once.
+- **Not this brand**: for a place that only shares the name (an
+  independent *Burger King*). It writes the brand's Wikidata item in
+  `not:brand:wikidata` (and removes it from `brand:wikidata` if it was
+  there), so neither the panel nor the validator suggests it again, in
+  Mapache or in other editors. Operators, networks, and flags have their
+  own (`not:operator:wikidata`…). The entry stays in the search list:
+  picking it removes it from the `not:` tag.
 - **Searching local brands**: even on an unnamed object (or when
   switching brands), use the search list below to browse NSI entries
   matching that feature type in your area and pick one. Nothing is

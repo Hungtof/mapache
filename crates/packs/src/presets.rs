@@ -369,6 +369,145 @@ pub fn problems(pack: &Pack, open: bool) -> Vec<String> {
         if d.old.is_empty() {
             errs.push("an outdated-tags entry with no old tags".to_string());
         }
+        if let Some(v) = d.unfilled() {
+            let old: Vec<String> = d.old.iter().map(|(k, v)| format!("{k}={v}")).collect();
+            errs.push(format!("outdated tags {}: no * for {v}", old.join(" ")));
+        }
     }
     errs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mapache_core::testkit::Builder;
+    use mapache_core::{DataSet, Prim};
+
+    const MAPACHE_ID: &str = include_str!("../../../packs/mapache-id/pack.json");
+
+    fn crossings(tags: &[(&str, &str)]) -> (DataSet, [(Prim, &'static str); 4]) {
+        let mut m = Builder::new();
+        let with = |base: &[(&'static str, &'static str)]| -> Vec<(String, String)> {
+            base.iter().map(|&(k, v)| (k.to_string(), v.to_string())).chain(tags.iter().map(|&(k, v)| (k.to_string(), v.to_string()))).collect()
+        };
+        fn refs(t: &[(String, String)]) -> Vec<(&str, &str)> {
+            t.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
+        }
+        let a = m.point(0.0, 0.0);
+        let n = m.node(0.0, 0.001, &refs(&with(&[("highway", "crossing")])));
+        let b = m.point(0.0, 0.002);
+        m.way(&[a, n, b], &[("highway", "residential")]);
+        let mut way = |base: &[(&'static str, &'static str)]| {
+            let (c, d) = (m.point(0.001, 0.0), m.point(0.001, 0.001));
+            Prim::Way(m.way(&[c, d], &refs(&with(base))))
+        };
+        let foot = way(&[("highway", "footway"), ("footway", "crossing")]);
+        let cycle = way(&[("highway", "cycleway"), ("cycleway", "crossing")]);
+        let path = way(&[("highway", "path"), ("path", "crossing")]);
+        (m.done(), [(Prim::Node(n), "highway/crossing"), (foot, "highway/footway/crossing"), (cycle, "highway/cycleway/crossing"), (path, "highway/path/crossing")])
+    }
+
+    #[test]
+    fn crossings_are_known_by_either_tagging() {
+        let idx = mp::PresetIndex::new(crate::manage::bundled_presets("en"));
+        for (tags, kind) in [
+            (&[][..], ""),
+            (&[("crossing:signals", "no")], ""),
+            (&[("crossing:signals", "yes")], "/signals"),
+            (&[("crossing:signals", "yes"), ("crossing:markings", "zebra")], "/signals"),
+            (&[("crossing:signals", "yes"), ("crossing:markings", "no")], "/signals"),
+            (&[("crossing:signals", "no"), ("crossing:markings", "no")], "/no_markings"),
+            (&[("crossing:signals", "no"), ("crossing:markings", "zebra")], "/markings"),
+            (&[("crossing:markings", "yes")], "/markings"),
+            (&[("crossing", "uncontrolled")], "/uncontrolled"),
+            (&[("crossing", "marked")], "/marked"),
+            (&[("crossing", "unmarked")], "/unmarked"),
+            (&[("crossing", "traffic_signals")], "/traffic_signals"),
+            (&[("crossing", "traffic_signals"), ("crossing:markings", "zebra")], "/traffic_signals"),
+            (&[("crossing", "traffic_signals"), ("crossing:markings", "no")], "/traffic_signals"),
+            (&[("crossing", "marked"), ("crossing:signals", "yes")], "/signals"),
+            (&[("crossing", "marked"), ("crossing:markings", "no")], "/no_markings"),
+            (&[("crossing", "unmarked"), ("crossing:markings", "zebra")], "/markings"),
+        ] {
+            let (ds, all) = crossings(tags);
+            for (p, base) in all {
+                assert_eq!(idx.get(idx.match_prim(&ds, p).unwrap()).id, format!("{base}{kind}"), "{tags:?}");
+            }
+        }
+        let (ds, all) = crossings(&[("crossing", "informal"), ("crossing:markings", "no")]);
+        assert_eq!(idx.get(idx.match_prim(&ds, all[1].0).unwrap()).id, "highway/footway/crossing/informal");
+    }
+
+    #[test]
+    fn crossings_are_written_with_the_new_keys() {
+        let idx = mp::PresetIndex::new(crate::manage::bundled_presets("en"));
+        let keys = ["crossing", "crossing:markings", "crossing:signals"];
+        let given = |tags: &[(&str, &str)], kind: &str| -> Vec<[Option<String>; 3]> {
+            let (mut ds, all) = crossings(tags);
+            all.iter()
+                .map(|&(p, base)| {
+                    let tags = ds.tags_with(p, idx.changes_for(&ds, p, idx.find(&format!("{base}{kind}")).unwrap()).iter());
+                    ds.apply_all(vec![mapache_core::Edit::Tags { prim: p, tags }]);
+                    keys.map(|k| ds.tag(p, k).map(str::to_string))
+                })
+                .collect()
+        };
+        for (tags, kind, want) in [
+            (&[][..], "/uncontrolled", [None, Some("yes"), Some("no")]),
+            (&[], "/unmarked", [None, Some("no"), Some("no")]),
+            (&[], "/traffic_signals", [None, None, Some("yes")]),
+            (&[("crossing", "unmarked")], "/uncontrolled", [None, Some("yes"), Some("no")]),
+            (&[("crossing", "marked")], "/traffic_signals", [None, None, Some("yes")]),
+            (&[("crossing", "tiger")], "/unmarked", [None, Some("no"), Some("no")]),
+            (&[("crossing", "marked"), ("crossing:signals", "yes")], "/unmarked", [None, Some("no"), Some("no")]),
+            (&[("crossing", "uncontrolled"), ("crossing:markings", "zebra")], "/uncontrolled", [None, Some("zebra"), Some("no")]),
+            (&[("crossing:markings", "zebra"), ("crossing:signals", "yes")], "/uncontrolled", [None, Some("zebra"), Some("no")]),
+            (&[("crossing:markings", "zebra"), ("crossing:signals", "no")], "/traffic_signals", [None, Some("zebra"), Some("yes")]),
+            (&[("crossing:markings", "no"), ("crossing:signals", "no")], "/uncontrolled", [None, Some("yes"), Some("no")]),
+        ] {
+            for got in given(tags, kind) {
+                assert_eq!(got.each_ref().map(|v| v.as_deref()), want, "{tags:?} made {kind}");
+            }
+        }
+        for (g, name) in [(mp::Geometry::Vertex, "Marked Crossing"), (mp::Geometry::Line, "Marked Cycle Crossing")] {
+            let found: Vec<_> = idx.search(name, Some(g), None).into_iter().filter(|&r| idx.get(r).name == name).collect();
+            assert_eq!(found.len(), 1, "{name}");
+            assert_eq!(idx.pack_of(found[0]).short_name(), "iD");
+        }
+    }
+
+    #[test]
+    fn crossings_have_ids_fields() {
+        let ours: Pack = serde_json::from_str(MAPACHE_ID).unwrap();
+        let ids: Pack = serde_json::from_str(include_str!("../../../packs/id-tagging-schema/pack.json")).unwrap();
+        let id = |id: &str| ids.presets.iter().find(|p| p.id == id);
+        let markings = ["", "-BG", "-DE-AT-CH", "-PL"].map(|c| format!("crossing/markings{c}"));
+        for p in ours.presets.iter().filter(|p| !p.fields.is_empty()) {
+            let of = match p.id.rsplit_once('/').unwrap() {
+                (b, "signals") => format!("{b}/traffic_signals"),
+                (b, "no_markings") => format!("{b}/unmarked"),
+                (b, "markings") => format!("{b}/uncontrolled"),
+                _ => p.id.clone(),
+            };
+            let theirs = id(&of).unwrap_or_else(|| panic!("iD has no {of}"));
+            let mut want: Vec<String> = Vec::new();
+            for f in &theirs.fields {
+                if f != "crossing" {
+                    want.push(f.clone());
+                    continue;
+                }
+                want.push("crossing/signals".into());
+                if of.ends_with("/unmarked") {
+                    want.extend(markings.iter().cloned());
+                }
+            }
+            assert_eq!(p.fields, want, "{}", p.id);
+            assert!(p.more_fields.is_empty() || p.more_fields == theirs.more_fields, "{}", p.id);
+            assert!(p.name.is_empty() || p.name == theirs.name, "{}", p.id);
+        }
+        for p in ids.presets.iter().filter(|p| p.fields.iter().any(|f| f == "crossing")) {
+            let left = p.id.ends_with("/informal") || p.id == "railway/crossing";
+            assert_eq!(ours.presets.iter().any(|o| o.id == p.id && !o.fields.is_empty()), !left, "{}", p.id);
+        }
+    }
 }

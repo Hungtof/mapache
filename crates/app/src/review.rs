@@ -2,11 +2,12 @@ use eframe::egui::{self, Color32, RichText, Vec2};
 use mapache_core::{Changes, Prim};
 use mapache_editor::review::{ChangeItem, ChangeKind, Review};
 use mapache_editor::{ActionCall, Editor};
+use mapache_io::upload_limit::Allowance;
 use mapache_validator::Severity;
 use serde_json::json;
 
 use crate::icons;
-use crate::i18n::{tr, trf, trn};
+use crate::i18n::{tr, trf, trn, trnf};
 
 pub const MANY_AT_ONCE: usize = 10;
 
@@ -17,6 +18,44 @@ pub fn automated_edit_hint(ui: &mut egui::Ui) {
         crate::ui::notice_raw(ui, crate::ui::Status::Warning, tr("Changing many objects at once is an automated edit, so OpenStreetMap expects it documented and agreed first."));
         crate::ui::web_link(ui, tr("Automated Edits code of conduct"), CODE_OF_CONDUCT).on_hover_text(CODE_OF_CONDUCT);
     });
+}
+
+fn over_limit(a: &Allowance, n: usize, now: i64) -> Option<(String, Option<String>)> {
+    let left = a.left(now);
+    if n <= left {
+        return None;
+    }
+    let what = if left >= mapache_io::upload::PART {
+        trf("This account can send about {left} more changes this hour, and there are {n}. The upload would stop partway and leave the map half edited until you send the rest.", &[("left", &left), ("n", &n)])
+    } else {
+        trnf("This account can send about {left} more changes this hour, and there is {n}. The server would refuse the upload.", "This account can send about {left} more changes this hour, and there are {n}. The server would refuse the upload.", n, &[("left", &left)])
+    };
+    let when = match a.wait(n, now) {
+        Some(secs) => {
+            let hours = (secs.max(1) as usize).div_ceil(3600);
+            Some(if hours < 48 { trn("They will fit in about {n} hour.", "They will fit in about {n} hours.", hours) } else { trn("They will fit in about {n} day.", "They will fit in about {n} days.", hours.div_ceil(24)) })
+        }
+        None if a.is_new() => Some(tr("The limit is low for new accounts. It starts growing with your first upload.").to_string()),
+        None => None,
+    };
+    Some((what, when))
+}
+
+fn automatic_steps(h: &mapache_core::History) -> String {
+    const SHOWN: usize = 3;
+    let mut what: Vec<String> = h.agents().into_iter().map(str::to_string).collect();
+    for name in h.mechanical_names() {
+        let name = crate::i18n::tr_msg(name);
+        if !what.contains(&name) {
+            what.push(name);
+        }
+    }
+    let more = what.len() > SHOWN;
+    what.truncate(SHOWN);
+    if more {
+        what.push("…".into());
+    }
+    what.join(", ")
 }
 
 fn says_mechanical(extra: &[(String, String)]) -> bool {
@@ -89,6 +128,7 @@ pub struct ReviewPanel {
     key: Option<(u64, u64)>,
     review: Review,
     pub changes: Changes,
+    automatic: usize,
     pub last_changesets: Vec<(u64, String)>,
     pub upload_into: Option<u64>,
     pub upload_as: Option<String>,
@@ -137,6 +177,7 @@ pub struct AccountView<'a> {
     pub can_match: Option<String>,
     pub imagery_used: &'a [String],
     pub open_changesets: Vec<(u64, String, usize)>,
+    pub allowance: Option<Allowance>,
     pub recent_comments: &'a [String],
     pub recent_sources: &'a [String],
     pub recent_tags: &'a [String],
@@ -159,6 +200,7 @@ impl ReviewPanel {
             let had = self.key.take().is_some();
             self.review = Review::default();
             self.changes = Changes::default();
+            self.automatic = 0;
             return had;
         };
         let key = (l.uid, l.ds.generation());
@@ -168,6 +210,7 @@ impl ReviewPanel {
         self.key = Some(key);
         self.changes = l.ds.changes();
         self.review = mapache_editor::review::review(&l.ds, &editor.presets, &self.changes);
+        self.automatic = mapache_editor::review::listed_among(&l.ds, &self.changes, &l.history.touched_automatically());
         if !self.comment_edited {
             self.comment = self.review.comment.clone();
         }
@@ -415,10 +458,9 @@ impl ReviewPanel {
                             }
                         });
                     }
-                    let at_once = l.history.touched_mechanically().len();
-                    if at_once >= MANY_AT_ONCE && !says_mechanical(&self.extra_tags) {
+                    if self.automatic >= MANY_AT_ONCE && !says_mechanical(&self.extra_tags) {
                         ui.horizontal_wrapped(|ui| {
-                            crate::ui::notice_raw(ui, crate::ui::Status::Warning, &crate::i18n::trn("{n} object was changed at once (Find and replace, a macro). The code of conduct asks to mark the changeset as mechanical and link where it's documented.", "{n} objects were changed at once (Find and replace, a macro). The code of conduct asks to mark the changeset as mechanical and link where it's documented.", at_once));
+                            crate::ui::notice_raw(ui, crate::ui::Status::Warning, &crate::i18n::trnf("{n} object was changed automatically ({what}). Unless you checked each one, the code of conduct asks to mark the changeset as mechanical and link where it's documented.", "{n} objects were changed automatically ({what}). Unless you checked each one, the code of conduct asks to mark the changeset as mechanical and link where it's documented.", self.automatic, &[("what", &automatic_steps(&l.history))]));
                             crate::ui::web_link(ui, tr("Code of conduct"), CODE_OF_CONDUCT).on_hover_text(CODE_OF_CONDUCT);
                             if ui.small_button(tr("Mark as mechanical")).on_hover_text(tr("Adds mechanical=yes and a description tag for the link")).clicked() {
                                 self.focus_tag = mark_mechanical(&mut self.extra_tags);
@@ -497,6 +539,12 @@ impl ReviewPanel {
                     ui.checkbox(&mut self.review_requested, tr("I'd like someone to review my edits"))
                         .on_hover_text(tr("Adds review_requested=yes to the changeset, so other mappers looking for edits to check will find it"));
                     let n = c + m + d;
+                    if let Some((what, when)) = acc.allowance.as_ref().and_then(|a| over_limit(a, n, mapache_core::timestamp::now())) {
+                        crate::ui::notice_raw(ui, crate::ui::Status::Warning, &what);
+                        if let Some(when) = when {
+                            ui.label(crate::theme::hint(when));
+                        }
+                    }
                     if n > mapache_io::upload::PART {
                         let parts = n.div_ceil(mapache_io::upload::PART);
                         let changesets = n.div_ceil(mapache_io::upload::MAX_CHANGESET);
@@ -630,14 +678,24 @@ pub fn change_rows(ui: &mut egui::Ui, l: &mapache_editor::Layer, web: &str, item
                         ui.label(RichText::new(icons::with("bot", &trf("{agent} · {n}", &[("agent", name), ("n", n)]))).color(ui.visuals().strong_text_color()));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let (all, last) = l.history.agent_steps(name);
-                            let (label, hint) = if last == all {
-                                (tr("Undo its changes").to_string(), trn("Undo its {n} step", "Undo its {n} steps", all))
-                            } else if last > 0 {
-                                (trn("Undo its last {n} step", "Undo its last {n} steps", last), crate::i18n::trf("Its earlier steps come before some of yours, so undo those ({undo}) to reach them", &[("undo", &crate::keymap::shown("edit.undo", "Cmd+Z"))]))
+                            if all == 0 {
+                                return;
+                            }
+                            let yours_after = || crate::i18n::trf("Your own edits come after the agent's, so undo yours first ({undo})", &[("undo", &crate::keymap::shown("edit.undo", "Cmd+Z"))]);
+                            let (label, hint) = if last == 0 {
+                                (tr("Undo its changes").to_string(), None)
+                            } else if last < all {
+                                (trn("Undo its last {n} step", "Undo its last {n} steps", last), Some(crate::i18n::trf("Its earlier steps come before some of yours, so undo those ({undo}) to reach them", &[("undo", &crate::keymap::shown("edit.undo", "Cmd+Z"))])))
+                            } else if l.history.agent_has_past_steps(name) {
+                                (trn("Undo its last {n} step", "Undo its last {n} steps", last), None)
                             } else {
-                                (tr("Undo its changes").to_string(), crate::i18n::trf("Your own edits come after the agent's, so undo yours first ({undo})", &[("undo", &crate::keymap::shown("edit.undo", "Cmd+Z"))]))
+                                (tr("Undo its changes").to_string(), Some(trn("Undo its {n} step", "Undo its {n} steps", all)))
                             };
-                            if ui.add_enabled(last > 0, egui::Button::new(RichText::new(label).size(crate::theme::size::SMALL))).on_hover_text(hint).on_disabled_hover_text(crate::i18n::trf("Your own edits come after the agent's, so undo yours first ({undo})", &[("undo", &crate::keymap::shown("edit.undo", "Cmd+Z"))])).clicked() {
+                            let mut b = ui.add_enabled(last > 0, egui::Button::new(RichText::new(label).size(crate::theme::size::SMALL))).on_disabled_hover_text(yours_after());
+                            if let Some(h) = hint {
+                                b = b.on_hover_text(h);
+                            }
+                            if b.clicked() {
                                 out.push(Out::UndoAgent(last));
                             }
                         });
@@ -818,6 +876,44 @@ mod tests {
 
     fn tags(t: &[(&str, &str)]) -> Vec<(String, String)> {
         t.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn an_upload_over_the_hours_limit_is_warned_of() {
+        use mapache_io::changesets::Changeset;
+        let now = mapache_core::timestamp::parse("2026-12-13T12:00:00Z").unwrap();
+        let sent = |at: &str, changes: u64| Changeset { id: 1, open: false, user: "ana".into(), uid: 1, created_at: at.into(), closed_at: None, changes, comments: 0, tags: Vec::new(), bbox: None };
+        let of = |v: &[Changeset]| Allowance::new(v, v.last().and_then(Changeset::created));
+        let new = of(&[]);
+        assert_eq!(over_limit(&new, 1_000, now), None);
+        let (what, when) = over_limit(&new, 3_000, now).unwrap();
+        assert!(what.contains("about 1000 more") && what.contains("3000") && what.contains("partway"), "{what}");
+        assert!(when.unwrap().contains("first upload"));
+        let begun = of(&[sent("2026-12-13 11:30", 900)]);
+        let (what, when) = over_limit(&begun, 200, now).unwrap();
+        assert!(what.contains("about 100 more") && what.contains("refuse"), "{what}");
+        assert_eq!(when.as_deref(), Some("They will fit in about 1 hour."));
+        assert_eq!(over_limit(&begun, 20_000, now).unwrap().1.as_deref(), Some("They will fit in about 4 days."));
+        let old = of(&[sent("2020-01-01 10:00", 5)]);
+        assert_eq!(over_limit(&old, 100_000, now), None);
+        assert_eq!(over_limit(&old, 100_001, now).unwrap().1, None);
+    }
+
+    #[test]
+    fn the_notice_names_what_changed_objects_automatically() {
+        let mut e = Editor::new();
+        e.run_id("file.new", json!({})).unwrap();
+        let draw = |lon: f64| ActionCall::new("draw.node", json!({ "lat": 0.0, "lon": lon, "tags": { "name": "C/ Mayor" } }));
+        e.run(&draw(0.0)).unwrap();
+        let what = |e: &Editor| automatic_steps(&e.layer().unwrap().history);
+        assert_eq!(what(&e), "", "drawn by hand");
+        e.run_id("edit.batch", json!({ "name": "Benches", "calls": [draw(0.001)], "mechanical": true })).unwrap();
+        e.run_as(&draw(0.002), &mapache_editor::Grants::NONE, "bot").unwrap();
+        assert_eq!(what(&e), "bot, Benches");
+        for (name, lon) in [("Benches", 0.003), ("Trees", 0.004), ("Lamps", 0.005)] {
+            e.run_id("edit.batch", json!({ "name": name, "calls": [draw(lon)], "mechanical": true })).unwrap();
+        }
+        assert_eq!(what(&e), "bot, Benches, Trees, …");
     }
 
     #[test]

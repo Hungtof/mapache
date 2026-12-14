@@ -85,7 +85,7 @@
         sh:path key:crossing ;
         mapache:replace [
             mapache:value "zebra" ;
-            mapache:tags "crossing=uncontrolled", "crossing:markings=zebra"
+            mapache:tags "crossing:markings=zebra"
         ]
     ] .
 

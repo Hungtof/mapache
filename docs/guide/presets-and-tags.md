@@ -33,6 +33,12 @@ to geometry — *Elevation* appears on a peak, not on a hiking route.
 
 ![Searching with Ctrl+K / ⌘K: the bakery preset among the results, the selected shop's fields on the right](images/presets-search.jpg)
 
+The **Marked Crossing**, **Unmarked Crossing** and **Crossing With
+Traffic Signals** presets write `crossing:markings` and
+`crossing:signals`. The values of `crossing=*` for this have been
+deprecated since December 2026: crossings that have them are still
+recognized, and choosing a type replaces them.
+
 Form fields make common tagging patterns quick and consistent:
 
 - **Yes/no lists** (payment methods, fuel types, etc.) appear as chips
@@ -41,6 +47,21 @@ Form fields make common tagging patterns quick and consistent:
 - **Wikidata fields** search Wikidata live and display items by their
   human-readable label.
 - **Date fields** include a **Today** button.
+- **Addresses** have the parts, in the order, used in the object's
+  country: prefecture, ward and block in Japan, street, number and unit in
+  Spain, both house numbers in Czechia and Slovakia. A part the object
+  already has (such as `addr:suburb` in Berlin) always has its own box.
+  Hover over a box to see its name and key. Where an address goes by its
+  street or by a place without street names, the arrow next to the box
+  chooses which one is written (`addr:street` or `addr:place`). Those
+  boxes list the names around the object, nearest first: streets and
+  squares within 200 m, places (hamlets, neighborhoods, islands) within
+  1 km, and the ones nearby addresses use. Picking a place from the list
+  writes `addr:place`. **City** and **Postcode** list the ones of
+  addresses within 1 km and of the area the object is in. Those on the
+  same street come first (**Same street**): check the postcode all the
+  same, since it can change along a street. Only downloaded data is
+  searched.
 - **External service IDs** (such as a Panoramax photo or an Instagram
   account) include an **Open** link and flag values that look invalid.
   Multi-value keys (`panoramax=a;b`) get one link per value (**Open 1**,

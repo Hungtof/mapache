@@ -4,7 +4,7 @@ use mapache_editor::module::{BrandChoice, BrandForm, BrandKind};
 use mapache_editor::ActionCall;
 use serde_json::json;
 
-use crate::i18n::{tr, trn};
+use crate::i18n::{tr, trf, trn};
 use crate::icons;
 use crate::theme::{self, space};
 
@@ -34,6 +34,15 @@ fn pick_one(k: &str) -> &'static str {
         "network" => tr("Pick a network"),
         "flag" => tr("Pick a flag"),
         _ => tr("Pick a brand"),
+    }
+}
+
+fn not_this(k: &str) -> &'static str {
+    match k {
+        "operator" => tr("Not this operator"),
+        "network" => tr("Not this network"),
+        "flag" => tr("Not this flag"),
+        _ => tr("Not this brand"),
     }
 }
 
@@ -95,9 +104,16 @@ fn kind_block(ui: &mut egui::Ui, k: &BrandKind, action: &str, titled: bool, cx: 
                 };
                 ui.add(egui::Label::new(RichText::new(text).monospace().size(theme::size::SMALL)).wrap());
             }
-            if ui.button(icons::with("check", tr("Apply these tags"))).clicked() {
-                out.push(set(&m.id));
-            }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(icons::with("check", tr("Apply these tags"))).clicked() {
+                    out.push(set(&m.id));
+                }
+                if let Some(q) = &m.wikidata
+                    && ui.button(not_this(&k.kind)).on_hover_text(trf("Adds {tag}, so it isn't suggested here again", &[("tag", &format!("not:{}:wikidata={q}", k.kind))])).clicked()
+                {
+                    out.push(ActionCall::new(action, json!({ "id": m.id, "not": true })));
+                }
+            });
         }
     }
     let others: Vec<&BrandChoice> = k.options.iter().filter(|o| k.matched.as_ref().is_none_or(|m| m.id != o.id)).collect();

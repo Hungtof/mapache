@@ -135,8 +135,8 @@ impl<'a> Planner<'a> {
             } else {
                 FxHashSet::default()
             };
-            let from_via_to = mapache_tools::topology::split::is_from_via_to(self.ds, r);
-            let via = if from_via_to { mapache_tools::topology::split::via_nodes(self.ds, r) } else { FxHashSet::default() };
+            let from_via_to = mapache_core::restriction::is_from_via_to(self.ds, r);
+            let via = if from_via_to { mapache_core::restriction::via_nodes(self.ds, r) } else { FxHashSet::default() };
             let at_via = pieces.iter().find(|p| p.1.first().is_some_and(|n| via.contains(n)) || p.1.last().is_some_and(|n| via.contains(n))).map_or(w, |p| p.0);
             let roles: Vec<mapache_core::Sym> = self.members_mut(r).iter().map(|(m, _)| m.role).collect();
             let roles: Vec<bool> = roles.into_iter().map(|role| from_via_to && matches!(self.ds.str(role), "from" | "to")).collect();

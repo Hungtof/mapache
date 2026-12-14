@@ -1,0 +1,3 @@
+address_formats.json: how addresses are written in each country, from the iD editor (https://github.com/openstreetmap/iD), data/address_formats.json at commit 3e942a8b4d08 (2026-12-09), one format per line. ISC license: see LICENSE.md.
+
+What Mapache says otherwise (Czechia and Slovakia) is in src/address.rs, read before it.

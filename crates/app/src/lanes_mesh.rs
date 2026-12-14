@@ -629,7 +629,10 @@ pub fn build(input: &Input) -> Built {
                     let kerb = if track { BIKE_KERB_M } else { 0.0 };
                     v.push((x0 + kerb, x1 - kerb, 1, if side == 1 { 1 } else { -1 }))
                 }
-                Strip::Lane(d, j) if d != "both_ways" && l.dir(d).get(j).is_some_and(|x| x.is_bus()) => v.push((x0, x1, 0, if d == "backward" { -1 } else { 1 })),
+                Strip::Lane(d, j) if d != "both_ways" && l.dir(d).get(j).is_some_and(|x| x.is_bus() || x.cycle) => {
+                    let kind = u8::from(l.dir(d)[j].cycle);
+                    v.push((x0, x1, kind, if d == "backward" { -1 } else { 1 }))
+                }
                 _ => {}
             }
         }
@@ -1502,6 +1505,7 @@ fn draw_road(meshes: &mut Meshes, icons: &mut Vec<Icon>, input: &Input, road: &R
                         edge(meshes.at(level, MARK), p, x - LINE_M / 2.0, x + LINE_M / 2.0, sh, white);
                     }
                 }
+                _ if lane(*s).is_some_and(|x| x.cycle) => strip(meshes.at(level, COLOUR), p, x0, x1, sh, rgba(on_asphalt(input.look.bike, 0.85), fade), [0.0; 2], false),
                 _ if lane(*s).is_some_and(|x| x.is_bus()) => strip(meshes.at(level, COLOUR), p, x0, x1, sh, rgba(on_asphalt(input.look.bus, 0.75), fade), [0.0; 2], false),
                 _ => {}
             }
@@ -1527,7 +1531,7 @@ fn draw_road(meshes: &mut Meshes, icons: &mut Vec<Icon>, input: &Input, road: &R
             let qs = p.without(&gaps);
             let shifts: Vec<(f64, bool)> = match kind {
                 Mark::Dashed | Mark::Yellow if l.markings == Some(false) => vec![],
-                Mark::Dashed => lanes_ui::change_lines(Some(a), Some(b), |d, i| l.dir(d).get(i).map(|x| x.change.as_str())).into_iter().map(|(x, d)| (x as f64 * lw * 1.3, d)).collect(),
+                Mark::Dashed => lanes_ui::change_lines(Some(a), Some(b), |d, i| l.dir(d).get(i).map(|x| x.change.as_str()), |d, i| l.dir(d).get(i).is_some_and(|x| x.cycle)).into_iter().map(|(x, d)| (x as f64 * lw * 1.3, d)).collect(),
                 Mark::Yellow => lanes_ui::divider_lines(l.divider.as_deref(), l.both_ways > 0).into_iter().map(|(x, d)| (x as f64 * lw * 1.3, d)).collect(),
                 Mark::White => vec![(0.0, false)],
                 Mark::None => vec![],
@@ -1736,10 +1740,14 @@ fn draw_road(meshes: &mut Meshes, icons: &mut Vec<Icon>, input: &Input, road: &R
     for (i, s) in strips.iter().enumerate() {
         let centre = (edges[i] + edges[i + 1]) / 2.0;
         let w = edges[i + 1] - edges[i];
-        if let Strip::Bike(side, _) = *s {
+        let ridden = match *s {
+            Strip::Bike(side, _) => Some(l.cycle_oneway[side].unwrap_or_else(|| lanes_ui::usual_cycle_dir(l.oneway, l.left_hand, side))),
+            Strip::Lane(d, _) if lane(*s).is_some_and(|x| x.cycle && x.turns.is_empty()) => Some(if d == "backward" { -1 } else { 1 }),
+            _ => None,
+        };
+        if let Some(dir) = ridden {
             let mid = (longest.s[0] + longest.s.last().unwrap()) / 2.0;
             let (at, d) = longest.at_dir(mid);
-            let dir = l.cycle_oneway[side].unwrap_or_else(|| lanes_ui::usual_cycle_dir(l.oneway, l.left_hand, side));
             let travel = if dir < 0 { mul(d, -1.0) } else { d };
             let c = add(at, mul(right_of(d), longest.warp(mid, centre) + sh));
             let size = w * 0.95;

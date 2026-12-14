@@ -252,7 +252,7 @@ node[highway=traffic_signals] { symbol-shape: hexagon; symbol-size: 9; symbol-fi
 node[highway=stop] { symbol-shape: octagon; symbol-size: 9; symbol-fill-color: #e5484d; symbol-stroke-color: #ffffff; symbol-stroke-width: 1; }
 node[highway=give_way] { symbol-shape: triangle; symbol-size: 10; symbol-fill-color: #ffffff; symbol-stroke-color: #e5484d; symbol-stroke-width: 2; }
 node[highway=crossing], node[footway=crossing], node[railway=crossing], node[railway=level_crossing] { symbol-shape: square; symbol-size: 7; symbol-fill-color: #ffffff; symbol-stroke-color: #0c0d10; symbol-stroke-width: 1; z-index: 10; }
-node[highway=crossing][crossing=unmarked], node[crossing=no] { symbol-fill-opacity: 0; symbol-stroke-color: #ffffff; symbol-stroke-width: 1.5; }
+node[highway=crossing][crossing=unmarked], node[highway=crossing][crossing:markings=no], node[crossing=no] { symbol-fill-opacity: 0; symbol-stroke-color: #ffffff; symbol-stroke-width: 1.5; }
 node[railway=level_crossing], node[railway=crossing] { symbol-fill-color: #c8ccd2; }
 node[traffic_calming] { symbol-shape: triangle; symbol-size: 8; symbol-fill-color: #ffa64d; symbol-stroke-color: #0c0d10; symbol-stroke-width: 1; }
 node[noexit=yes] { symbol-shape: circle; symbol-size: 5; symbol-fill-color: #ff4d4d; }

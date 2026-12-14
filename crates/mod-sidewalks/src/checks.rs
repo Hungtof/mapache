@@ -29,8 +29,8 @@ pub fn check(ds: &DataSet, p: Prim, out: &mut Vec<Issue>) {
         if !node_ok && !is_crossing_way {
             out.push(issue(Severity::Warning, "sw_crossing_key", "crossing=* on something that isn't a crossing", "use it alongside highway=crossing or footway=crossing".into(), vec![p], None).on_key("crossing"));
         }
-        if v == "zebra" {
-            out.push(issue(Severity::Warning, "sw_zebra", "Outdated crossing=zebra", "now crossing=marked (+ crossing:markings=zebra)".into(), vec![p], set_tags(json!({ "crossing": "marked", "crossing:markings": "zebra" }), "Use crossing=marked")));
+        if v == "zebra" && ds.tag(p, "crossing:markings").is_none() {
+            out.push(issue(Severity::Warning, "sw_zebra", "Outdated crossing=zebra", "its markings are now said with crossing:markings=zebra".into(), vec![p], set_tags(json!({ "crossing:markings": "zebra" }), "Add crossing:markings=zebra")));
         }
     }
     let Prim::Way(w) = p else { return };
@@ -42,8 +42,8 @@ pub fn check(ds: &DataSet, p: Prim, out: &mut Vec<Issue>) {
         out.push(issue(Severity::Info, "sw_surface", "Sidewalk or crossing without surface", "surface=* tells how accessible it is".into(), vec![p], None).on_key("surface"));
     }
     if is_crossing_way {
-        if mapache_core::highway::crossing_kind(ds, p).is_none() {
-            out.push(issue(Severity::Warning, "sw_crossing_kind", "Crossing of unknown kind", "say whether it is marked, unmarked or has traffic lights".into(), vec![p], None).on_key("crossing"));
+        if mapache_core::highway::crossing_kind(ds, p).is_none() && ds.tag(p, "crossing:continuous") != Some("yes") {
+            out.push(issue(Severity::Warning, "sw_crossing_kind", "Crossing of unknown kind", "say whether it is marked, unmarked or has traffic lights".into(), vec![p], None).on_key("crossing:markings"));
         }
         loose_ends(ds, w, out);
         let kerbs = ds.way(w).nodes.iter().filter(|&&n| ds.tag(Prim::Node(n), "barrier") == Some("kerb")).count();

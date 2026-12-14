@@ -55,7 +55,8 @@ fn explain(status: u16, body: &str) -> String {
         409 if body.contains("was closed at") => format!("the changeset was closed on the server (open too long, or full); upload again to use a new one. ({body})"),
         409 => format!("conflict: someone else changed these objects since you downloaded them; resolve the conflicts and upload again. ({body})"),
         412 => format!("the data refers to objects that are missing or still used elsewhere: {body}"),
-        429 => "the server is rate limiting; wait a moment and retry".into(),
+        413 if body.to_lowercase().contains("size limit exceeded") => "these edits cover a larger area than the server allows this account in one changeset, small for new accounts and growing in their first month; upload the edits of one place before moving to another".into(),
+        429 if !body.contains("downloaded") => "this account has reached the server's limit of changes per hour, low for new accounts and growing in their first week; upload again in an hour".into(),
         _ => format!("the server answered {status}: {body}"),
     }
 }
@@ -107,7 +108,7 @@ impl Client<'_> {
         match self.send("GET", &format!("/changeset/{changeset}/download"), None).and_then(|held| crate::osmchange::recover(&xml, &held, known)) {
             Ok(crate::osmchange::Recovered::Applied(r)) => Ok(r),
             Ok(crate::osmchange::Recovered::NotApplied) => Err(PartError::Failed(lost)),
-            _ => Err(PartError::Unsure(format!("{lost}. It isn't known whether changeset {changeset} took this part: uploading is stopped until it is checked, or new objects may be created twice"))),
+            _ => Err(PartError::Unsure(format!("it isn't known whether changeset {changeset} took this part, so uploading is stopped until it is checked, or new objects may be created twice ({lost})"))),
         }
     }
 }
@@ -272,7 +273,7 @@ pub(crate) mod tests {
                 let mut r = BufReader::new(s.try_clone().unwrap());
                 let mut line = String::new();
                 r.read_line(&mut line).unwrap();
-                let mut len = 0;
+                let (mut len, mut auth) = (0, String::new());
                 loop {
                     let mut h = String::new();
                     r.read_line(&mut h).unwrap();
@@ -282,10 +283,13 @@ pub(crate) mod tests {
                     if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
                         len = v.trim().parse().unwrap();
                     }
+                    if h.to_ascii_lowercase().starts_with("authorization:") {
+                        auth = format!("\n{}", h.trim());
+                    }
                 }
                 let mut b = vec![0; len];
                 r.read_exact(&mut b).unwrap();
-                seen.push(format!("{}\n{}", line.trim(), String::from_utf8_lossy(&b)));
+                seen.push(format!("{}\n{}{auth}", line.trim(), String::from_utf8_lossy(&b)));
                 if status == 0 {
                     continue;
                 }
@@ -488,5 +492,11 @@ pub(crate) mod tests {
         let closed = explain(409, "The changeset 42 was closed at 2026-11-23 10:00:00 UTC");
         assert!(!closed.starts_with("conflict") && closed.contains("changeset was closed"), "{closed}");
         assert!(explain(401, "").contains("sign in again"));
+        for area in ["Changeset bounding box size limit exceeded.", "Size limit exceeded"] {
+            assert!(explain(413, area).contains("larger area"), "{area}");
+        }
+        assert!(explain(413, "Payload exceeds limit of 50000000 bytes").contains("50000000"));
+        assert!(explain(429, "Upload has been blocked due to rate limiting. Please try again later.").contains("upload again in an hour"));
+        assert!(explain(429, "You have downloaded too much data. Please try again in 30 seconds.").contains("in 30 seconds"));
     }
 }

@@ -19,9 +19,21 @@ the **Issues** tab, and its field is outlined with the warning under it.
 The detail says where the reading stops. `collection_times` and
 `service_times`, written in the same syntax, are checked the same way
 (times on their own, as in `Mo-Fr 09:00,17:00`, are valid there); the
-editor is for opening hours only. Values richer than a week
-(school holidays, sunrise, comments) are valid: the editor shows them as
-text, and the check accepts them.
+editor is for opening hours only.
+
+Hours past midnight need care in this syntax: after a `;`, the next
+day's rule replaces that whole day, with the hours the night before left
+in it. `Fr 18:00-02:00; Sa 10:00-14:00` closes on Friday at midnight;
+with a comma, `Fr 18:00-02:00, Sa 10:00-14:00`, it closes at 2. The
+editor writes the comma where it is needed, and a closed day first
+(`Su off; Fr,Sa 22:00-02:00`). Values that lose a night this way get the
+warning **Opening hours past midnight cut**, which says the nights, with
+a button to write the hours as they were meant. The night before a
+public holiday or a day of a season with rules of its own still ends at
+midnight: the syntax has no short way to say otherwise.
+
+Values richer than a week (nth weekdays, years, fallback rules) are
+valid: the editor shows them as text, and the check accepts them.
 
 ## Editing a week
 

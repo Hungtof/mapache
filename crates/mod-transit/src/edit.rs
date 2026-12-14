@@ -435,30 +435,10 @@ fn end_names(ds: &DataSet, members: &[Member]) -> (Option<String>, Option<String
     (from, to)
 }
 
-pub fn route_name(vehicle: &str, r#ref: Option<&str>, from: Option<&str>, to: Option<&str>) -> String {
-    let word = match vehicle {
-        "bus" => "Bus",
-        "trolleybus" => "Trolleybus",
-        "minibus" => "Minibus",
-        "share_taxi" => "Share taxi",
-        "tram" => "Tram",
-        "train" => "Train",
-        "subway" => "Subway",
-        "light_rail" => "Light rail",
-        "monorail" => "Monorail",
-        "ferry" => "Ferry",
-        "coach" => "Coach",
-        "funicular" => "Funicular",
-        other => other,
-    };
-    let head = match r#ref.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(r) => format!("{word} {r}"),
-        None => word.to_string(),
-    };
-    match (from, to) {
-        (Some(f), Some(t)) => format!("{head}: {f} → {t}"),
-        _ => head,
-    }
+const ARROWS: [&str; 5] = [" → ", " -> ", " => ", " ⇒ ", " ↔ "];
+
+fn renamed(name: &str, from: &str, to: &str, new_from: &str, new_to: &str) -> Option<String> {
+    ARROWS.iter().find_map(|arrow| Some(format!("{}{new_from}{arrow}{new_to}", name.strip_suffix(&format!("{from}{arrow}{to}"))?)))
 }
 
 pub fn named(ds: &mut DataSet, r: RelIdx, old: &[Member], new: &[Member]) -> Option<mapache_core::Tags> {
@@ -466,17 +446,12 @@ pub fn named(ds: &mut DataSet, r: RelIdx, old: &[Member], new: &[Member]) -> Opt
     let (old_from, old_to) = end_names(ds, old);
     let (new_from, new_to) = end_names(ds, new);
     let tag = |k: &str| ds.tag(rp, k).map(str::to_string).filter(|v| !v.is_empty());
-    let (from, to, name, rf) = (tag("from"), tag("to"), tag("name"), tag("ref"));
+    let (from, to, name) = (tag("from"), tag("to"), tag("name"));
     let follow = |cur: &Option<String>, old: &Option<String>, new: &Option<String>| if cur.is_none() || cur == old { new.clone() } else { cur.clone() };
     let from2 = follow(&from, &old_from, &new_from);
     let to2 = follow(&to, &old_to, &new_to);
-    let vehicle = mode(ds, r);
-    let made = route_name(&vehicle, rf.as_deref(), from.as_deref(), to.as_deref());
-    let name2 = if name.is_none() && from2.is_some() && to2.is_some() || name.as_deref() == Some(made.as_str()) {
-        Some(route_name(&vehicle, rf.as_deref(), from2.as_deref(), to2.as_deref()))
-    } else {
-        name.clone()
-    };
+    let follows = || renamed(name.as_deref()?, from.as_deref()?, to.as_deref()?, from2.as_deref()?, to2.as_deref()?);
+    let name2 = follows().or_else(|| name.clone());
     if (&from2, &to2, &name2) == (&from, &to, &name) {
         return None;
     }
@@ -556,7 +531,7 @@ pub fn swap_name(name: &str, from: Option<&str>, to: Option<&str>) -> String {
     {
         return format!("{}{}{}{}{}", &name[..i], t, &name[i + f.len()..j], f, &name[j + t.len()..]);
     }
-    for arrow in [" → ", " -> ", " => ", " ⇒ ", " ↔ "] {
+    for arrow in ARROWS {
         let Some(at) = name.find(arrow) else { continue };
         let (left, right) = (&name[..at], &name[at + arrow.len()..]);
         let end = right.find([')', ']']).unwrap_or(right.len());

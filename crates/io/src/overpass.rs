@@ -1,4 +1,4 @@
-use std::io::BufReader;
+use std::io::{BufReader, Read};
 use std::sync::Arc;
 
 use mapache_core::{BBox, DataSet};
@@ -15,17 +15,26 @@ pub const PUBLIC: &[(&str, &str)] = &[
 
 const PAUSE_AFTER_429: std::time::Duration = std::time::Duration::from_secs(30);
 
-static TOLD_TO_WAIT: std::sync::Mutex<Vec<(String, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+const PAUSE_AFTER_REFUSAL: std::time::Duration = std::time::Duration::from_secs(3600);
 
-fn wait_left(endpoint: &str) -> std::time::Duration {
+static TOLD_TO_WAIT: std::sync::Mutex<Vec<(String, std::time::Instant, u16)>> = std::sync::Mutex::new(Vec::new());
+
+fn wait_left(endpoint: &str) -> Option<(std::time::Duration, u16)> {
     let told = TOLD_TO_WAIT.lock().unwrap_or_else(|e| e.into_inner());
-    told.iter().find(|(e, _)| e == endpoint).map_or(std::time::Duration::ZERO, |(_, t)| PAUSE_AFTER_429.saturating_sub(t.elapsed()))
+    let (_, until, status) = told.iter().find(|(e, ..)| e == endpoint)?;
+    let left = until.saturating_duration_since(std::time::Instant::now());
+    (!left.is_zero()).then_some((left, *status))
 }
 
-fn told_to_wait(endpoint: &str) {
+fn told_to_wait(endpoint: &str, status: u16) {
+    let pause = if status == 429 { PAUSE_AFTER_429 } else { PAUSE_AFTER_REFUSAL };
     let mut told = TOLD_TO_WAIT.lock().unwrap_or_else(|e| e.into_inner());
-    told.retain(|(e, _)| e != endpoint);
-    told.push((endpoint.to_string(), std::time::Instant::now()));
+    told.retain(|(e, ..)| e != endpoint);
+    told.push((endpoint.to_string(), std::time::Instant::now() + pause, status));
+}
+
+fn refuses(name: &str, status: u16) -> String {
+    format!("{name} refuses requests from Mapache (HTTP {status}); try another Overpass instance (Settings → Services)")
 }
 
 static CHOSEN: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
@@ -59,76 +68,165 @@ pub fn endpoint() -> String {
     if chosen.is_empty() { PUBLIC[0].1.to_string() } else { chosen.clone() }
 }
 
-type Answer = ureq::http::Response<ureq::Body>;
+struct Answer {
+    status: u16,
+    head: Vec<u8>,
+    rest: ureq::BodyReader<'static>,
+}
 
-fn post(endpoint: &str, query: &str, progress: &Arc<Progress>) -> Result<(Answer, String), String> {
+impl Answer {
+    const HEAD: u64 = 4096;
+
+    fn new(r: ureq::http::Response<ureq::Body>) -> Result<Answer, ureq::Error> {
+        let status = r.status().as_u16();
+        let mut a = Answer { status, head: Vec::new(), rest: r.into_body().into_reader() };
+        a.rest.by_ref().take(if status == 200 { Self::HEAD } else { 1 << 20 }).read_to_end(&mut a.head)?;
+        Ok(a)
+    }
+
+    fn start(&self) -> std::borrow::Cow<'_, str> {
+        String::from_utf8_lossy(&self.head)
+    }
+
+    fn into_reader(self) -> impl Read {
+        std::io::Cursor::new(self.head).chain(self.rest)
+    }
+}
+
+fn failure(start: &str) -> Option<String> {
+    if !start.contains("<osm") {
+        let said = errors(start);
+        return Some(if said.is_empty() { "not an Overpass answer".into() } else { said.join("; ") });
+    }
+    let (_, why) = start.split_once("<remark>")?.1.split_once("runtime error:")?;
+    let why = why.split('<').next().unwrap_or(why).trim();
+    ["open64", "Dispatcher_Client"].iter().any(|s| why.contains(s)).then(|| osm_xml::unescape(why))
+}
+
+fn post(endpoint: &str, query: &str, progress: &Arc<Progress>) -> Result<Answer, String> {
     let mut endpoints = vec![endpoint.to_string()];
     endpoints.extend(fallbacks(endpoint));
-    let mut last = String::new();
+    post_to(endpoints, query, progress)
+}
+
+fn post_to(endpoints: Vec<String>, query: &str, progress: &Arc<Progress>) -> Result<Answer, String> {
+    let mut failed: Vec<Failed> = Vec::new();
     let alone = NO_FALLBACK.load(std::sync::atomic::Ordering::Relaxed);
     for ep in endpoints {
         progress.check()?;
         let name = crate::http::host(&ep).to_string();
-        let wait = wait_left(&ep);
-        if !wait.is_zero() {
-            last = format!("{name} asked to wait; try again in {} s", wait.as_secs() + 1);
-            if alone {
-                return Err(last);
-            }
-            continue;
+        let (why, said) = match ask(&ep, &name, query, progress)? {
+            Ok(answer) => return Ok(answer),
+            Err(e) => e,
+        };
+        if alone && why != Why::Left {
+            return Err(said);
         }
-        progress.set_source(&name);
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (to, q) = (ep.clone(), query.to_string());
-        std::thread::spawn(move || {
-            let _ = tx.send(crate::http::slow_status_agent().post(&to).send_form([("data", q.as_str())]));
-        });
-        let answer = loop {
-            match rx.recv_timeout(std::time::Duration::from_millis(100)) {
-                Ok(a) => break Some(a),
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break None,
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    progress.check()?;
-                    if progress.take_skip() {
-                        last = format!("{name} was left for another instance");
-                        break None;
-                    }
+        failed.push(Failed { name, why, said });
+    }
+    Err(none_answered(&failed))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Why {
+    Busy,
+    TimedOut,
+    Unreachable,
+    Refuses,
+    Broken,
+    Left,
+}
+
+struct Failed {
+    name: String,
+    why: Why,
+    said: String,
+}
+
+fn none_answered(failed: &[Failed]) -> String {
+    let asked: Vec<&Failed> = failed.iter().filter(|f| f.why != Why::Left).collect();
+    match asked[..] {
+        [] => return failed.last().map(|f| f.said.clone()).unwrap_or_default(),
+        [one] => return one.said.clone(),
+        _ => {}
+    }
+    let any = |w: Why| asked.iter().any(|f| f.why == w);
+    if asked.iter().all(|f| f.why == Why::Unreachable) {
+        return "no Overpass instance could be reached, so check your internet connection".into();
+    }
+    let each: Vec<String> = asked
+        .iter()
+        .map(|Failed { name, why, .. }| match why {
+            Why::Busy => format!("{name} is busy"),
+            Why::TimedOut => format!("{name} timed out"),
+            Why::Unreachable => format!("{name} can't be reached"),
+            Why::Refuses => format!("{name} refuses Mapache"),
+            Why::Broken | Why::Left => format!("{name} isn't working"),
+        })
+        .collect();
+    let each = each.join(", ");
+    if any(Why::TimedOut) {
+        format!("no Overpass instance could answer, so try a smaller area or wait a minute ({each})")
+    } else if any(Why::Busy) {
+        format!("no Overpass instance could answer, so try again in a minute ({each})")
+    } else {
+        format!("no Overpass instance could answer, so try again later ({each})")
+    }
+}
+
+fn ask(ep: &str, name: &str, query: &str, progress: &Arc<Progress>) -> Result<Result<Answer, (Why, String)>, String> {
+    if let Some((wait, status)) = wait_left(ep) {
+        return Ok(Err(match status {
+            429 => (Why::Busy, format!("{name} asked to wait; try again in {} s", wait.as_secs() + 1)),
+            _ => (Why::Refuses, refuses(name, status)),
+        }));
+    }
+    progress.set_source(name);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (to, q) = (ep.to_string(), query.to_string());
+    std::thread::spawn(move || {
+        let _ = tx.send(crate::http::slow_status_agent().post(&to).send_form([("data", q.as_str())]).and_then(Answer::new));
+    });
+    let answer = loop {
+        match rx.recv_timeout(std::time::Duration::from_millis(100)) {
+            Ok(a) => break a,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Ok(Err((Why::Broken, "Overpass request failed: no answer".into()))),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                progress.check()?;
+                if progress.take_skip() {
+                    return Ok(Err((Why::Left, format!("{name} was left for another instance"))));
                 }
             }
-        };
-        let mut resp = match answer {
-            None if alone && !last.ends_with("was left for another instance") => return Err(last),
-            None => continue,
-            Some(Ok(r)) => r,
-            Some(Err(ureq::Error::Timeout(t))) if !matches!(t, ureq::Timeout::Resolve | ureq::Timeout::Connect) => return Err(format!("{name} didn't answer in time; try another Overpass instance (Settings → Account)")),
-            Some(Err(e)) if alone => return Err(format!("Overpass request failed: {e}")),
-            Some(Err(e)) => {
-                last = format!("Overpass request failed: {e}");
-                continue;
-            }
-        };
-        let body = |resp: &mut Answer| resp.body_mut().with_config().limit(1 << 20).read_to_string().unwrap_or_default();
-        last = match resp.status().as_u16() {
-            200 => return Ok((resp, name)),
-            400 => return Err(rejected(&body(&mut resp))),
-            429 => {
-                told_to_wait(&ep);
-                "Overpass is busy (too many requests); try again in a minute".into()
-            }
-            504 => "Overpass timed out; try a smaller area".into(),
-            code @ (502 | 503) => format!("Overpass is unavailable right now (HTTP {code}); try again later"),
-            code => crate::http::refused("Overpass", code, &body(&mut resp), &[]),
-        };
-        if alone {
-            return Err(last);
         }
-    }
-    Err(last)
+    };
+    let answer = match answer {
+        Ok(a) => a,
+        Err(ureq::Error::Timeout(t)) if !matches!(t, ureq::Timeout::Resolve | ureq::Timeout::Connect) => return Err(format!("{name} didn't answer in time; try another Overpass instance (Settings → Services)")),
+        Err(e) => return Ok(Err((Why::Unreachable, format!("Overpass request failed: {e}")))),
+    };
+    Ok(Err(match answer.status {
+        200 => match failure(&answer.start()) {
+            None => return Ok(Ok(answer)),
+            Some(why) => (Why::Broken, format!("{name} isn't working right now ({why}); try again later")),
+        },
+        400 => return Err(rejected(&answer.start())),
+        code @ (403 | 406) => {
+            told_to_wait(ep, code);
+            (Why::Refuses, refuses(name, code))
+        }
+        429 => {
+            told_to_wait(ep, 429);
+            (Why::Busy, "Overpass is busy (too many requests); try again in a minute".into())
+        }
+        504 => (Why::TimedOut, "Overpass timed out; try a smaller area".into()),
+        code @ (502 | 503) => (Why::Broken, format!("Overpass is unavailable right now (HTTP {code}); try again later")),
+        code => (Why::Broken, crate::http::refused("Overpass", code, &answer.start(), &[])),
+    }))
 }
 
 fn run(endpoint: &str, query: &str, progress: &Arc<Progress>) -> Result<(DataSet, ReadStats), String> {
-    let (resp, _) = post(endpoint, query, progress)?;
-    let counted = CountingReader::new(resp.into_body().into_reader(), progress.clone());
+    let answer = post(endpoint, query, progress)?;
+    let counted = CountingReader::new(answer.into_reader(), progress.clone());
     osm_xml::read_with(BufReader::with_capacity(1 << 16, counted), Some(progress)).and_then(failed_partway)
 }
 
@@ -157,8 +255,8 @@ pub fn count(endpoint: &str, ql: &str, progress: &Arc<Progress>) -> Result<Count
             }
         })
         .collect();
-    let (mut resp, _) = post(endpoint, &counting.join(";"), progress)?;
-    let body = resp.body_mut().with_config().limit(1 << 20).read_to_string().map_err(|e| format!("Overpass request failed: {e}"))?;
+    let mut body = String::new();
+    post(endpoint, &counting.join(";"), progress)?.into_reader().take(1 << 20).read_to_string(&mut body).map_err(|e| format!("Overpass request failed: {e}"))?;
     if let Some(r) = body.split("runtime error:").nth(1) {
         return Err(format!("Overpass stopped partway: {}; try a smaller area", r.split('<').next().unwrap_or("").trim()));
     }
@@ -194,15 +292,19 @@ pub fn probe(endpoint: &str) -> Probe {
     };
     let took = started.elapsed();
     let base = body.split("<meta ").nth(1).and_then(|m| attr(m, "osm_base")).and_then(|t| mapache_core::timestamp::parse(&t));
-    if !body.contains("<osm") {
-        return Err("not an Overpass answer".into());
+    if let Some(why) = failure(&body) {
+        return Err(why);
     }
     Ok((took, base))
 }
 
 fn rejected(page: &str) -> String {
-    let reasons: Vec<String> = page
-        .split("Error</strong>:")
+    let reasons = errors(page);
+    if reasons.is_empty() { "Overpass rejected the query (HTTP 400)".into() } else { format!("Overpass rejected the query: {}", reasons.join("; ")) }
+}
+
+fn errors(page: &str) -> Vec<String> {
+    page.split("Error</strong>:")
         .skip(1)
         .map(|part| {
             let line = part.split("</p>").next().unwrap_or(part);
@@ -220,8 +322,7 @@ fn rejected(page: &str) -> String {
         })
         .filter(|r| !r.is_empty())
         .take(3)
-        .collect();
-    if reasons.is_empty() { "Overpass rejected the query (HTTP 400)".into() } else { format!("Overpass rejected the query: {}", reasons.join("; ")) }
+        .collect()
 }
 
 fn failed_partway((ds, stats): (DataSet, ReadStats)) -> Result<(DataSet, ReadStats), String> {
@@ -463,6 +564,66 @@ mod tests {
         set_fallback(true);
         assert_eq!(r.map(|_| ()), Err("Overpass is unavailable right now (HTTP 503); try again later".to_string()));
         assert_eq!(h.join().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_failing_instance_is_followed_by_the_next() {
+        let _one = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let page = r##"<?xml version="1.0" encoding="UTF-8"?><html><body>
+<p>The data included in this document is from www.openstreetmap.org.</p>
+<p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7 </p>
+</body></html>"##;
+        let busy = r#"<osm version="0.6"><note>From www.openstreetmap.org.</note><remark> runtime error: open64: 0 Success /osm3s_osm_base Dispatcher_Client::request_read_and_idx::timeout. The server is probably too busy to handle your request. </remark></osm>"#;
+        let nodes: String = (1..=200).map(|i| format!(r#"<node id="{i}" lat="1" lon="2" version="1"/>"#)).collect();
+        let good = format!(r#"<osm version="0.6">{nodes}</osm>"#);
+        assert!(good.len() as u64 > Answer::HEAD);
+        let (servers, asked): (Vec<_>, Vec<_>) = [page.to_string(), busy.to_string(), "Down for maintenance".to_string(), good.clone()].into_iter().map(|b| crate::upload::tests::fake_api(vec![(200, b)])).unzip();
+        let endpoints: Vec<String> = servers.iter().map(|s| format!("{}/api/interpreter", s.web)).collect();
+        let mut got = String::new();
+        post_to(endpoints, "node(1);out meta;", &Progress::new(0)).unwrap().into_reader().read_to_string(&mut got).unwrap();
+        assert_eq!(got, good);
+        for h in asked {
+            assert_eq!(h.join().unwrap().len(), 1);
+        }
+        assert_eq!(failure(page).unwrap(), "runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7");
+        assert_eq!(failure("Down for maintenance").unwrap(), "not an Overpass answer");
+        assert_eq!(failure(r#"<osm version="0.6"><remark> runtime error: Query timed out in "query" at line 1 after 2 seconds. </remark></osm>"#), None);
+    }
+
+    #[test]
+    fn when_every_instance_fails_the_message_is_about_all() {
+        let ask_all = |answers: &[(u16, &str)]| {
+            let (servers, asked): (Vec<_>, Vec<_>) = answers.iter().map(|(s, b)| crate::upload::tests::fake_api(vec![(*s, b.to_string())])).unzip();
+            let endpoints = servers.iter().map(|s| format!("{}/api/interpreter", s.web)).collect();
+            let Err(e) = post_to(endpoints, "node(1);out meta;", &Progress::new(0)) else { panic!("a failure was taken") };
+            for h in asked {
+                h.join().unwrap();
+            }
+            servers.iter().zip(["a", "b", "c"]).fold(e, |e, (s, name)| e.replace(crate::http::host(&s.web), name))
+        };
+        let _one = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(ask_all(&[(504, ""), (429, ""), (200, "Down")]), "no Overpass instance could answer, so try a smaller area or wait a minute (a timed out, b is busy, c isn't working)");
+        assert_eq!(ask_all(&[(429, ""), (503, "")]), "no Overpass instance could answer, so try again in a minute (a is busy, b isn't working)");
+        assert_eq!(ask_all(&[(406, ""), (500, "")]), "no Overpass instance could answer, so try again later (a refuses Mapache, b isn't working)");
+        assert_eq!(ask_all(&[(504, "")]), "Overpass timed out; try a smaller area");
+        let gone = || format!("http://{}/api/interpreter", std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap());
+        let Err(e) = post_to(vec![gone(), gone()], "node(1);out meta;", &Progress::new(0)) else { panic!("no one answered") };
+        assert_eq!(e, "no Overpass instance could be reached, so check your internet connection");
+        let f = |name: &str, why| Failed { name: name.into(), why, said: format!("{name}'s own") };
+        assert_eq!(none_answered(&[f("a", Why::Left), f("b", Why::Busy)]), "b's own");
+        assert_eq!(none_answered(&[f("a", Why::Busy), f("b", Why::Left)]), "a's own");
+        assert_eq!(none_answered(&[f("a", Why::Left)]), "a's own");
+    }
+
+    #[test]
+    fn an_instance_that_refuses_mapache_is_left_alone() {
+        let (server, h) = crate::upload::tests::fake_api(vec![(406, "Not Acceptable".into())]);
+        let endpoint = format!("{}/api/interpreter", server.web);
+        for _ in 0..2 {
+            let Err(e) = post_to(vec![endpoint.clone()], "node(1);out meta;", &Progress::new(0)) else { panic!("a refusal was taken") };
+            assert!(e.contains("127.0.0.1") && e.contains("refuses requests from Mapache (HTTP 406)"), "{e}");
+        }
+        assert_eq!(h.join().unwrap().len(), 1, "not asked the second time");
     }
 
     #[test]

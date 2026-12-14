@@ -40,6 +40,17 @@ bicis; lo mismo para rutas a pie, a caballo o de autobús. Solo cuenta
 `no` (`bicycle=dismount` o `private` no), y no donde el acceso cambia
 según la hora o la época (`:conditional`).
 
+También se revisan las restricciones de giro que tocas, o cuyas calles
+tocas: que tengan `from`, `via` y `to`, y que las dos calles terminen en
+el `via`, sea un cruce o una calle. Si borras una de sus calles, la
+separas del cruce o haces que lo atraviese, la pestaña avisa con
+*Restricción de giro rota por tus ediciones* y dice qué falla. Corrígela,
+o bórrala si el giro ya no existe (las incompletas tienen un botón
+**Eliminar**). Las que ya estaban mal reciben *Restricción de giro no
+válida* o *Restricción de giro incompleta*. Son avisos; solo es un error
+una restricción mal hecha que hayas creado tú. No se revisan las que
+tienen miembros sin descargar.
+
 Una ruta de una red de nodos (`network:type=node_network`: cruces
 numerados, con una ruta de cada uno al siguiente) recibe el aviso *Ruta
 de red de nodos que no termina en un nodo* cuando uno de sus extremos no
@@ -109,18 +120,41 @@ hasta que eliges uno.
   lugar de subirlos. Si abres un archivo de otro editor que no indica a
   qué servidor pertenecen sus objetos, usa **Comprobarlo con** para
   verificar sus versiones en el servidor destino antes de subir.
-- **Ediciones automatizadas**: si modificaste 10 objetos o más en un
-  solo paso (por ejemplo, con **Buscar y reemplazar en etiquetas** o una
-  macro), la ventana de revisión te lo indica. Según el
+- **Ediciones automatizadas**: si 10 objetos o más se cambiaron de forma
+  automática (con **Buscar y reemplazar en etiquetas**, una macro, las
+  aceras generadas para muchas calles o un agente de IA), la ventana de
+  revisión te lo indica y dice qué los cambió. Un edificio o una calle
+  cuentan como un solo objeto, tengan los vértices que tengan. Si no
+  comprobaste cada objeto, sigue el
   [código de conducta de ediciones automatizadas](https://wiki.openstreetmap.org/wiki/ES:Automated_Edits_code_of_conduct)
-  de OSM, **Marcar como mecánico** añade `mechanical=yes` y una etiqueta
+  de OSM. **Marcar como mecánico** añade `mechanical=yes` y una etiqueta
   `description` para enlazar la página de la wiki que la documenta. No
-  se añade nada si no haces clic. Consulta también
+  se añade nada si no haces clic. Las sesiones recuperadas y las
+  guardadas (`.mapache`) recuerdan qué cambios fueron automáticos; los
+  archivos `.osm`, no. Consulta también
   [Automatización](automation.md).
 - **Subidas interrumpidas**: si se corta la conexión y Mapache no puede
   confirmar si la subida llegó al servidor, bloquea nuevas subidas hasta
   que pulses **Volver a comprobar el conjunto de cambios**, evitando así
   duplicar objetos.
+- **Límite de cambios por hora**: openstreetmap.org acepta un número
+  limitado de cambios por hora de cada cuenta: 1000 si es nueva, y va
+  subiendo hasta 100 000 durante la semana siguiente a la primera
+  subida. La ventana de revisión te avisa si tus cambios no caben en lo
+  que queda de esta hora y te dice cuándo cabrán. La cifra es
+  aproximada: una cuenta bloqueada o denunciada alguna vez tiene menos.
+  Si una subida llega al límite, se detiene y lo que no se subió queda pendiente. Deja la
+  capa abierta y vuelve a subir al cabo de una hora. Las subidas de más
+  de 1000 cambios van por partes, así que una parte puede estar ya en el
+  mapa: con una cuenta nueva, sube a menudo y pocos cambios cada vez.
+- **Área de un conjunto de cambios**: openstreetmap.org también limita
+  el área que puede cubrir un conjunto de cambios. En una cuenta nueva,
+  su ancho y su alto pueden sumar hasta 3 grados (unos 300 km), y el
+  límite sube durante el primer mes. Sube las ediciones de un lugar
+  antes de pasar a otro. Si se rechaza una subida por esto al añadir a
+  un conjunto de cambios abierto, sube a uno nuevo. Si no, revierte las
+  ediciones de uno de los lugares, o conserva la capa y súbela dentro de
+  unos días.
 
 ### Conflictos al subir
 
@@ -171,9 +205,10 @@ Packs** activando o desactivando cada uno:
     errores, como `lanes=0`) y enlaces para `url` y `contact:email`.
   - **Preajustes de iD**: tipos de objeto, formularios y etiquetas
     obsoletas.
-  - **Mapache para los preajustes de iD**: ampliaciones de claves
-    múltiples y numeradas sobre los preajustes de iD (ejecuta dentro los
-    de iD; si desactivas ambos, solo aparecerán los preajustes de otros
+  - **Mapache para los preajustes de iD**: ampliaciones sobre los
+    preajustes de iD, para claves múltiples y numeradas y para etiquetar
+    los cruces con `crossing:markings` y `crossing:signals` (ejecuta
+    dentro los de iD; si desactivas ambos, solo aparecerán los preajustes de otros
     packs).
   - **Enlaces de etiquetas (`tag2link`)**: enlaces clicables bajo los
     valores de etiqueta en la tabla de etiquetas.

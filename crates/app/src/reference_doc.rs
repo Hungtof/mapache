@@ -42,7 +42,6 @@ fn actions_markdown() -> String {
 
 #[test]
 fn the_actions_page_is_current() {
-    let _turn = crate::i18n::LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
     let update = std::env::var_os("MAPACHE_UPDATE_DOCS").is_some();
     for (lang, page) in [("en", "docs/guide/actions-and-mcp.md"), ("es", "docs/guide/es/actions-and-mcp.md")] {
         crate::i18n::set(lang);

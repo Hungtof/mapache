@@ -28,7 +28,11 @@ pub fn index() -> Option<Arc<Index>> {
     if let Some(i) = INDEX.read().ok().and_then(|i| i.clone()) {
         return Some(i);
     }
-    let dir = LAZY.lock().ok()?.take()?;
+    let mut lazy = LAZY.lock().ok()?;
+    if let Some(i) = INDEX.read().ok().and_then(|i| i.clone()) {
+        return Some(i);
+    }
+    let dir = lazy.take()?;
     match data::load(&dir) {
         Ok(i) => {
             let i = Arc::new(i);
@@ -236,6 +240,42 @@ mod tests {
         assert_eq!((ds.tag(unnamed, "name"), ds.tag(unnamed, "shop")), (Some("Mercadona"), Some("supermarket")));
         let f = inspect(&ds, &[unnamed]).unwrap().brand.unwrap();
         assert!(f.kinds[0].matched.is_some(), "its name still says Mercadona: offered again, to set");
+    }
+
+    #[test]
+    fn one_ruled_out_is_not_offered() {
+        with_index();
+        let mut ds = DataSet::new();
+        let shop = node(&mut ds, 40.42, -3.70, &[("shop", "supermarket"), ("name", "Mercadona"), ("not:brand:wikidata", "Q1; Q377705")]);
+        let other = node(&mut ds, 40.42, -3.70, &[("shop", "supermarket"), ("name", "Mercadona"), ("not:brand:wikidata", "Q3777051"), ("not:operator:wikidata", "Q377705")]);
+        let office = node(&mut ds, 40.42, -3.70, &[("office", "tax"), ("operator", "Agencia Tributaria"), ("not:operator:wikidata", "Q2826624")]);
+        let matched = |ds: &DataSet, p| inspect(ds, &[p]).is_some_and(|i| i.brand.unwrap().kinds[0].matched.is_some());
+        let issues = |ds: &DataSet, p| {
+            let mut v = Vec::new();
+            checks::check(ds, p, &mut v);
+            v.len()
+        };
+        assert_eq!([shop, other, office].map(|p| (matched(&ds, p), issues(&ds, p))), [(false, 0), (true, 1), (false, 0)]);
+        assert!(inspect(&ds, &[shop]).unwrap().brand.unwrap().kinds[0].options.iter().any(|o| o.id == "mercadona-d9bffc"));
+        let set = |ds: &mut DataSet, p, params| {
+            let out = tools::SetBrand.run(ds, &[p], &params).unwrap();
+            ds.apply_all(out.command.edits);
+        };
+        set(&mut ds, shop, json!({ "id": "mercadona-d9bffc", "only_missing": true }));
+        assert_eq!(ds.tag(shop, "brand:wikidata"), None);
+        set(&mut ds, shop, json!({ "id": "mercadona-d9bffc" }));
+        assert_eq!((ds.tag(shop, "brand:wikidata"), ds.tag(shop, "not:brand:wikidata")), (Some("Q377705"), Some("Q1")));
+        for _ in 0..2 {
+            set(&mut ds, shop, json!({ "id": "mercadona-d9bffc", "not": true }));
+            assert_eq!((ds.tag(shop, "brand:wikidata"), ds.tag(shop, "not:brand:wikidata")), (None, Some("Q1;Q377705")));
+            assert_eq!((ds.tag(shop, "brand"), ds.tag(shop, "name")), (Some("Mercadona"), Some("Mercadona")));
+            assert!(!matched(&ds, shop) && issues(&ds, shop) == 0);
+        }
+        let cafe = node(&mut ds, 40.42, -3.70, &[("shop", "supermarket"), ("name", "Lidl"), ("brand:wikidata", "Q2"), ("brand:wikipedia", "es:Otro")]);
+        set(&mut ds, cafe, json!({ "id": "lidl-5866c3", "not": true }));
+        assert_eq!([ds.tag(cafe, "brand:wikidata"), ds.tag(cafe, "brand:wikipedia"), ds.tag(cafe, "not:brand:wikidata")], [Some("Q2"), Some("es:Otro"), Some("Q151954")]);
+        set(&mut ds, cafe, json!({ "id": "lidl-5866c3" }));
+        assert_eq!((ds.tag(cafe, "brand:wikidata"), ds.tag(cafe, "not:brand:wikidata")), (Some("Q151954"), None));
     }
 
     #[test]

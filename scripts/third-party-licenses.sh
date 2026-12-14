@@ -42,6 +42,7 @@ shipped() {
     shipped "Map point icons: Maki, Temaki, Pinhead (CC0 1.0); Font Awesome Free and Röntgen (CC BY 4.0)" crates/app/assets/poi/LICENSES.md
     shipped "country-coder's borders (countries and regions by place), ISC" crates/core/data/country-coder-LICENSE.md
     shipped "iD tagging schema (presets, fields, translations, deprecated tags), ISC" crates/presets/data/id-tagging-schema/LICENSE.md
+    shipped "iD's address formats (how addresses are written in each country), ISC" crates/presets/data/id-editor/LICENSE.md
     shipped "tag2link (links for tags' values: the pack packs/tag2link/), ISC" crates/packs/data/tag2link/LICENSE
     shipped "OpenSidewalkMap's pathway ontology (pathways_oswm.owl), MIT" packs/oswm/LICENSE
     printf '\n'

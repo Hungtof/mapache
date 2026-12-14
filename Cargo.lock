@@ -2889,6 +2889,8 @@ dependencies = [
  "mapache-core",
  "mapache-editor",
  "mapache-mod-turns",
+ "mapache-packs",
+ "mapache-presets",
  "mapache-tools",
  "mapache-validator",
  "rustc-hash 2.1.3",

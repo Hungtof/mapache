@@ -188,7 +188,7 @@ enabled modules.
 | Your GPS traces | `gpx.mine` | [`account`] | network |
 | Open one of your GPS traces | `gpx.open` | `id` [`name`] [`account`] | network |
 | GPS traces in an area | `gpx.area` | `bbox` [`pages`] [`name`] | network |
-| Your changesets | `changeset.list` | [`limit`] [`account`] | network |
+| Your changesets | `changeset.list` | [`limit`] [`oldest`] [`account`] | network |
 | A changeset and its discussion | `changeset.get` | `id` | network |
 | Close a changeset | `changeset.close` | `id` [`account`] | network, upload |
 | Notes in an area | `note.list` | `bbox` | network |

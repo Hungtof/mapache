@@ -96,7 +96,7 @@ pub fn param_schema(action: &str, name: &str) -> Option<Value> {
         ("relation.toggle_member" | "edit.merge_into", "target") => id(),
         ("relation.shift_members", "by") => t("integer"),
         ("osm.download_object", "levels") => t("integer"),
-        (_, "accept_licence" | "add" | "outline" | "all" | "at_start" | "closed" | "discard" | "enable" | "enabled" | "force" | "invert" | "issues" | "keep_open" | "keys" | "mechanical" | "new_layer" | "on" | "overwrite" | "refresh" | "remove" | "review" | "visible" | "whole_relations") => t("boolean"),
+        (_, "accept_licence" | "add" | "outline" | "all" | "at_start" | "closed" | "discard" | "enable" | "enabled" | "force" | "invert" | "issues" | "keep_open" | "keys" | "mechanical" | "new_layer" | "oldest" | "on" | "overwrite" | "refresh" | "remove" | "review" | "visible" | "whole_relations") => t("boolean"),
         (_, "class" | "comment" | "compare" | "find" | "id" | "key" | "lang" | "mapcss" | "mapping" | "match" | "name" | "pack" | "part" | "path" | "preset" | "profile" | "property" | "query" | "replace" | "role" | "set" | "site" | "source" | "style" | "task_url" | "text" | "url" | "value") => t("string"),
         _ => return None,
     })
@@ -359,7 +359,7 @@ fn make_core_specs() -> Vec<ActionSpec> {
         spec("pack.duplicate", "Duplicate a pack", "Packs", "Copy a pack's files under a new id, to change freely (updates never reach the copy). When the pack was on, the copy takes its place: the copy on, the pack off", None, &[("id", "pack id", true), ("new_id", "the copy's id (default: <id>-copy)", false), ("name", "the copy's name (default: the pack's, with (copy))", false)], false),
         spec("pack.extend", "Extend a pack", "Packs", "Make an empty pack that extends this one, to add rules and classes or change the pack's (a rule with the id of one of the pack's replaces it, off drops it) while its updates still arrive. On when the pack is", None, &[("id", "pack id", true), ("new_id", "the new pack's id (default: <id>-mine)", false), ("name", "its name (default: the pack's, with (mine))", false)], false),
         spec("pack.enable", "Turn a pack on or off", "Packs", "Check the data against a pack or not (kept for next time)", None, &[("id", "pack id", true), ("on", "true or false", true)], false),
-        spec("preset.search", "Find presets", "Presets", "Presets whose name or terms match, best first: id, name, the tags that identify each, geometries", None, &[("query", "words to look for", true), ("geometry", "point, vertex, line, area or relation", false), ("limit", "at most this many (default 20)", false)], false),
+        spec("preset.search", "Find presets", "Presets", "Presets whose name or terms match, best first: id, name, the tags that identify each, those applying it writes when they are others (add_tags), geometries", None, &[("query", "words to look for", true), ("geometry", "point, vertex, line, area or relation", false), ("limit", "at most this many (default 20)", false)], false),
         spec("preset.get", "Preset", "Presets", "A preset: its tags, the tags applying it adds, geometries and fields (key, label, type, options)", None, &[("id", "preset id", true)], false),
         spec("preset.apply", "Apply preset", "Presets", "Change the feature type of objects by applying a preset", None, &[("preset", "preset id", true), ("ids", IDS, false)], true),
         spec("data.get", "Get objects", "Data", "Return objects with their tags and geometry", None, &[("ids", IDS, false)], false),
@@ -381,8 +381,8 @@ fn make_core_specs() -> Vec<ActionSpec> {
         spec("osm.upload_check", "Check an unsure upload", "File", "When an upload stopped not knowing whether a part reached its changeset, uploads are refused until it is checked: this reads the changeset again. Arrived: the active layer gets the ids (when it holds those objects); not there: uploads can go on; still unknown: look at it on the server, then discard", None, &[("discard", "true: forget it without checking (you looked at the changeset and know)", false), ACCOUNT], false),
         spec("gpx.mine", "Your GPS traces", "Data", "The signed-in mapper's GPS traces on the server (private ones too): id, name, description, tags, visibility, when uploaded, where they start. Needs an account signed in allowing Mapache to read GPS traces", None, &[ACCOUNT], false),
         spec("gpx.open", "Open one of your GPS traces", "Data", "Download one of the mapper's GPS traces (see gpx.mine) and open it as a reference layer", None, &[("id", "the trace's id", true), ("name", "the layer's name (default the trace's)", false), ACCOUNT], true),
-        spec("gpx.area", "GPS traces in an area", "Data", "The points of every public GPS trace in an area (at most 0.25 square degrees), together as one reference layer: the tracks of identifiable traces with their order, the rest as segments", None, &[("bbox", "[min_lat, min_lon, max_lat, max_lon]", true), ("pages", "at most this many pages of 5000 points (default 10)", false), ("name", "the layer's name", false)], true),
-        spec("changeset.list", "Your changesets", "Data", "The signed-in mapper's latest changesets on the upload server, open ones too", None, &[("limit", "how many (default 20, at most 100)", false), ACCOUNT], false),
+        spec("gpx.area", "GPS traces in an area", "Data", "The points of every public GPS trace in an area (at most 0.25 square degrees), together as one reference layer: the tracks of identifiable traces with their order, the rest as loose points. Asked as the account signed in on that server, if any (openstreetmap.org is about to require one)", None, &[("bbox", "[min_lat, min_lon, max_lat, max_lon]", true), ("pages", "at most this many pages of 5000 points (default 10)", false), ("name", "the layer's name", false)], true),
+        spec("changeset.list", "Your changesets", "Data", "The signed-in mapper's latest changesets on the upload server, open ones too", None, &[("limit", "how many (default 20, at most 100)", false), ("oldest", "your first ones instead, the oldest first", false), ACCOUNT], false),
         spec("changeset.get", "A changeset and its discussion", "Data", "One changeset: tags, counts, dates and its discussion", None, &[("id", "changeset id", true)], false),
         spec("changeset.close", "Close a changeset", "Data", "Close one of your open changesets", None, &[("id", "changeset id", true), ACCOUNT], false),
         spec("note.list", "Notes in an area", "Data", "The OSM notes of an area on the editing server, open and closed, with their comments", None, &[("bbox", "the area", true)], false),
@@ -724,7 +724,11 @@ impl Editor {
             self.check(id)?;
             let (cmd, select) = self.preview_tool(tool, p)?;
             let summary = cmd.name.clone();
+            let mechanical = self.tool(tool).is_some_and(|t| t.mechanical());
             let changed = self.commit(cmd, select);
+            if changed && mechanical && let Some(l) = self.layer_mut() {
+                l.history.mark_mechanical();
+            }
             return Ok(json!({ "changed": changed, "summary": summary }));
         }
         if let Some(work) = self.detached(id, p) {
@@ -1686,7 +1690,11 @@ impl Editor {
                 let limit = p.get("limit").and_then(Value::as_u64).unwrap_or(20) as usize;
                 let found: Vec<Value> = self.presets.search(q, geometry, None).into_iter().take(limit).map(|r| {
                     let pr = self.presets.get(r);
-                    json!({ "id": pr.id, "name": pr.name, "tags": pr.tags, "geometry": pr.geometry })
+                    let mut j = json!({ "id": pr.id, "name": pr.name, "tags": pr.tags, "geometry": pr.geometry });
+                    if !pr.add_tags.is_empty() && pr.add_tags != pr.tags {
+                        j["add_tags"] = json!(pr.add_tags);
+                    }
+                    j
                 }).collect();
                 Ok(json!(found))
             }
@@ -2484,7 +2492,8 @@ impl Editor {
                 Box::new(move || {
                     let account = account?;
                     let limit = p.get("limit").and_then(Value::as_u64).unwrap_or(20) as usize;
-                    let list = mapache_io::changesets::mine(&account.server(), account.uid, &account.user, limit)?;
+                    let oldest = p.get("oldest").and_then(Value::as_bool).unwrap_or(false);
+                    let list = mapache_io::changesets::mine(&account.server(), account.uid, &account.user, limit, oldest)?;
                     Ok(Value::Array(list.iter().map(mapache_io::changesets::Changeset::to_json).collect()))
                 })
             }
@@ -2560,6 +2569,10 @@ impl Editor {
 }
 
 impl Editor {
+    fn token_on(&self, server: &mapache_io::osm_auth::Server) -> Option<String> {
+        crate::default_account(&self.accounts, &server.web).filter(|a| a.signed_in()).map(|a| a.token.clone())
+    }
+
     fn gpx_fetch(&self, id: &str, p: &Value) -> Detached {
         let p = p.clone();
         if id == "gpx.open" {
@@ -2574,10 +2587,11 @@ impl Editor {
             })
         } else {
             let server = self.data_server();
+            let token = self.token_on(&server);
             Box::new(move || {
                 let bbox = mapache_tools::bbox_param(&p, "bbox")?.ok_or("missing \"bbox\": [min_lat, min_lon, max_lat, max_lon]")?;
                 let pages = p.get("pages").and_then(Value::as_u64).unwrap_or(10).clamp(1, 50) as usize;
-                let texts = mapache_io::traces::in_area(&server, bbox, pages)?;
+                let texts = mapache_io::traces::in_area(&server, token.as_deref(), bbox, pages)?;
                 let mut then = p.clone();
                 then["texts"] = json!(texts);
                 Ok(then)
@@ -3225,6 +3239,18 @@ mod tests {
     }
 
     #[test]
+    fn a_servers_token_goes_to_that_server_only() {
+        let mut e = Editor::new();
+        let account = |server: &str, user: &str, token: &str, default| crate::Account { server: server.into(), uid: 0, user: user.into(), token: token.into(), permissions: Vec::new(), default };
+        let (dev, other) = (mapache_io::osm_auth::Server::dev(), crate::server_by_web("https://osm.example"));
+        e.accounts = vec![account(&dev.web, "ana", "a", false), account(&dev.web, "bo", "b", true)];
+        assert_eq!(e.token_on(&dev).as_deref(), Some("b"), "the default one");
+        assert_eq!(e.token_on(&other), None);
+        e.accounts[1].token.clear();
+        assert_eq!(e.token_on(&dev), None, "the default signed out: nobody stands for it");
+    }
+
+    #[test]
     fn upload_needs_an_account_and_a_comment() {
         let mut e = ed();
         e.run_id("draw.node", json!({"lat": 0.0, "lon": 0.0, "tags": {"amenity": "bench"}})).unwrap();
@@ -3261,12 +3287,12 @@ mod tests {
     }
 
     #[test]
-    fn find_and_replace_and_macros_are_marked_mechanical() {
+    fn find_and_replace_macros_and_agents_are_automatic() {
         let mut e = ed();
         for lon in [0.0, 0.001] {
             e.run_id("draw.node", json!({"lat": 0.0, "lon": lon, "tags": {"name": "C/ Mayor"}})).unwrap();
         }
-        let marked = |e: &Editor| e.layer().unwrap().history.touched_mechanically().len();
+        let marked = |e: &Editor| e.layer().unwrap().history.touched_automatically().len();
         assert_eq!(marked(&e), 0);
         e.run_id("tag.replace", json!({"all": true, "key": "name", "find": "^C/\\s*", "replace": "Calle "})).unwrap();
         assert_eq!(marked(&e), 2, "Find and replace");
@@ -3279,6 +3305,9 @@ mod tests {
         e.run_id("edit.undo", Value::Null).unwrap();
         e.run_id("edit.batch", json!({"calls": tag, "mechanical": true})).unwrap();
         assert_eq!(marked(&e), 2, "a macro");
+        let call = ActionCall::new("draw.node", json!({"lat": 0.0, "lon": 0.002, "tags": {"amenity": "bench"}}));
+        e.run_as(&call, &crate::grants::Grants::NONE, "bot").unwrap();
+        assert_eq!(marked(&e), 3, "an agent");
     }
 
     #[test]

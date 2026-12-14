@@ -4,8 +4,12 @@ use serde_json::json;
 
 use crate::route::{self, Role};
 
+pub(crate) fn named(ds: &DataSet, p: Prim) -> Option<String> {
+    ds.tag(p, "name").map(str::to_string).or_else(|| ds.title(p))
+}
+
 fn name_of(ds: &DataSet, p: Prim) -> String {
-    ds.label(p)
+    named(ds, p).unwrap_or_else(|| ds.osm_id(p).to_string())
 }
 
 fn inspector(title: String, summary: String, rows: Vec<Row>, buttons: Vec<Button>, lists: Vec<List>, marks: Vec<Mark>) -> Inspector {
@@ -16,9 +20,7 @@ fn route_item(ds: &DataSet, r: RelIdx) -> Item {
     let p = Prim::Relation(r);
     let a = route::analyze(ds, r);
     let mut parts: Vec<String> = Vec::new();
-    if let (Some(f), Some(t)) = (ds.tag(p, "from"), ds.tag(p, "to")) {
-        parts.push(format!("{f} → {t}"));
-    }
+    parts.extend(ds.from_to(r).filter(|_| ds.tag(p, "name").is_some()));
     let (status, problem) = if a.incomplete {
         (Status::Info, Some("members not downloaded"))
     } else if !a.gaps.is_empty() {

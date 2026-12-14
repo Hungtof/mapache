@@ -71,9 +71,8 @@ impl Module for PublicTransport {
 fn inspect_route(ds: &DataSet, r: RelIdx) -> Inspector {
     let rp = Prim::Relation(r);
     let title = match (ds.tag(rp, "ref"), ds.tag(rp, "name")) {
-        (_, Some(name)) => name.to_string(),
-        (Some(rf), None) => format!("Route {rf}"),
-        _ => "Route".to_string(),
+        (Some(rf), None) if ds.from_to(r).is_none() => format!("Route {rf}"),
+        _ => others::named(ds, rp).unwrap_or_else(|| "Route".into()),
     };
     if route::is_ptv1(ds, r) {
         return Inspector { title, summary: String::new(), rows: vec![Row::new("info", "PTv1 route: not checked", Status::Info, vec![])], ..Default::default() };

@@ -10,7 +10,7 @@
       "en": "OpenSidewalkMap's pathway ontology with its data quality checks: sidewalks, crossings, kerbs and other footways",
       "es": "La ontología de caminos de OpenSidewalkMap con sus comprobaciones de calidad: aceras, cruces, bordillos y otros caminos peatonales"
     },
-    "version": "2026-11-11.4",
+    "version": "2026-11-11.5",
     "licence": "MIT",
     "attribution": "Kauê de Moraes Vestena (OpenSidewalkMap); mapping to OSM by Mapache contributors",
     "source": "https://github.com/kauevestena/oswm_codebase/blob/6f811852641f5dfab29d522535556999c683d8eb/other/onthology/pathways_oswm.owl",
@@ -1292,26 +1292,6 @@
         },
         "crossing": {
           "replace": {
-            "marked": {
-              "tags": [
-                "crossing=uncontrolled"
-              ],
-              "reason": {
-                "en": "should use the tag crossing=uncontrolled",
-                "es": "debería usar crossing=uncontrolled"
-              },
-              "same_as": "sw_zebra"
-            },
-            "zebra": {
-              "tags": [
-                "crossing=uncontrolled"
-              ],
-              "reason": {
-                "en": "should use the tag crossing=uncontrolled",
-                "es": "debería usar crossing=uncontrolled"
-              },
-              "same_as": "sw_zebra"
-            },
             "island": {
               "tags": [
                 "crossing:island=yes"

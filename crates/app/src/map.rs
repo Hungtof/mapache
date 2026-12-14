@@ -281,9 +281,9 @@ pub struct MapView {
     pub radial_at: Option<Pos2>,
     pub photos: Vec<(LatLon, Option<f32>, Color32, bool)>,
     pub photo_clicked: Option<usize>,
-    pub notes: Vec<(LatLon, bool)>,
-    pub note_lit: Option<usize>,
-    pub note_clicked: Option<usize>,
+    pub notes: Vec<(i64, LatLon, bool)>,
+    pub note_lit: Option<i64>,
+    pub note_clicked: Option<i64>,
     pub new_note_at: Option<LatLon>,
     pub placing_note: bool,
     pub note_placed: Option<LatLon>,
@@ -1940,7 +1940,7 @@ impl MapView {
 
     fn marker_at(&self, p: Pos2) -> Option<Result<usize, usize>> {
         let closest = |pts: &mut dyn Iterator<Item = Pos2>, max: f32| pts.enumerate().map(|(i, q)| (i, q.distance(p))).filter(|(_, d)| *d <= max).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i);
-        if let Some(i) = closest(&mut self.notes.iter().map(|(at, _)| self.to_screen(at.project()) - Vec2::new(0.0, 14.0)), 10.0) {
+        if let Some(i) = closest(&mut self.notes.iter().map(|(_, at, _)| self.to_screen(at.project()) - Vec2::new(0.0, 14.0)), 10.0) {
             return Some(Ok(i));
         }
         closest(&mut self.photos.iter().map(|(at, ..)| self.to_screen(at.project())), 8.0).map(Err)
@@ -1948,7 +1948,7 @@ impl MapView {
 
     fn marker_click(&mut self, p: Pos2) -> bool {
         match self.marker_at(p) {
-            Some(Ok(i)) => self.note_clicked = Some(i),
+            Some(Ok(i)) => self.note_clicked = self.notes.get(i).map(|n| n.0),
             Some(Err(i)) => self.photo_clicked = Some(i),
             None => return false,
         }
@@ -1994,10 +1994,10 @@ impl MapView {
                 }
             }
         }
-        let pins = self.notes.iter().map(|&(at, open)| (at, if open { Color32::from_rgb(0xe0, 0x45, 0x45) } else { Color32::from_rgb(0x4c, 0xb8, 0x5e) }));
-        for (i, (at, color)) in pins.chain(self.new_note_at.map(|a| (a, Color32::from_rgb(0x47, 0x72, 0xb3)))).enumerate() {
+        let pins = self.notes.iter().map(|&(id, at, open)| (Some(id), at, if open { Color32::from_rgb(0xe0, 0x45, 0x45) } else { Color32::from_rgb(0x4c, 0xb8, 0x5e) }));
+        for (i, (id, at, color)) in pins.chain(self.new_note_at.map(|a| (None, a, Color32::from_rgb(0x47, 0x72, 0xb3)))).enumerate() {
             let q = self.to_screen(at.project());
-            let hot = hovered == Some(Ok(i)) || self.note_lit == Some(i);
+            let hot = hovered == Some(Ok(i)) || (id.is_some() && self.note_lit == id);
             let (r, lift) = if hot { (9.0, 17.0) } else { (7.0, 14.0) };
             let head = q - Vec2::new(0.0, lift);
             shapes.push(Shape::convex_polygon(vec![q, head + Vec2::new(-r * 0.7, 3.0), head + Vec2::new(r * 0.7, 3.0)], color, Stroke::NONE));
@@ -2763,7 +2763,7 @@ impl MapView {
             let mut per_road: Vec<(mapache_core::WayIdx, usize)> = Vec::new();
             for &r in ds.relations_of(Prim::Node(n)) {
                 let rp = Prim::Relation(r);
-                if !ds.is_live(rp) || !mapache_tools::topology::split::is_restriction(ds, r) {
+                if !ds.is_live(rp) || !mapache_core::restriction::is_restriction(ds, r) {
                     continue;
                 }
                 let Some(fade) = self.filter_fade(ds, rp) else { continue };

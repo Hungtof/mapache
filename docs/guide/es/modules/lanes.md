@@ -48,6 +48,17 @@ El esquema muestra la calle mirando en el sentido en que está dibujada
   pueden usarlo, fijar su anchura o permitir cambios de carril **A la
   izquierda** o **A la derecha**. Haz clic en **Toda la vía** (o de
   nuevo en el carril) para volver a los campos de la calle completa.
+- **Carriles bici entre los demás**: `lanes` no cuenta los carriles
+  bici, pero las etiquetas que van carril por carril sí (`lanes=3` con
+  `turn:lanes=left|through|through|right` y
+  `bicycle:lanes=no|no|designated|no`). El esquema y el mapa los
+  muestran todos, el carril bici en verde y en su lugar, y el número
+  sigue siendo 3. Si hay más carriles etiquetados uno por uno de los que
+  dice `lanes` y nada lo explica, un aviso ofrece el otro número;
+  mientras no elijas, editar un carril deja los dos como estaban.
+- **Otras etiquetas por carril** (`destination:lanes`, `maxspeed:lanes`,
+  `vehicle:lanes`…): siguen al número de carriles. Un carril nuevo queda
+  sin valor en ellas y uno que quitas se lleva el suyo.
 - **Marcas de carril**: si los carriles están pintados, **Sí** o **No**
   (No escribe `lane_markings=no`; Sí lo quita, porque lo habitual es que
   estén pintados, así que una calle que no dice `lane_markings=no`
@@ -126,8 +137,11 @@ con cambio de carril y sin conexión. Esto escribe una relación
 
 El módulo de carriles comprueba:
 
-- Recuentos incoherentes en `turn:lanes`, `bus:lanes` o etiquetas de
-  acceso por carril.
+- Etiquetas por carril (`turn:lanes`, `bus:lanes`, `change:lanes`,
+  `destination:lanes`, `maxspeed:lanes`, `vehicle:lanes`…) con otro
+  número de carriles que el indicado, o que no coinciden entre sí. Puede
+  haber más que en `lanes` si los que sobran son carriles que no usan
+  los coches (carriles bici o de motos).
 - Sumas de carriles por sentido que no coinciden con `lanes`.
 - Valores desconocidos en flechas de giro.
 - Claves direccionales usadas en vías de sentido único, o `turn:lanes`

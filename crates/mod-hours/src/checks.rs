@@ -1,7 +1,9 @@
 use mapache_core::{DataSet, Prim};
-use mapache_validator::{issue, Issue, Severity};
+use mapache_validator::{issue, set_tags_fix, Issue, Severity};
 
-pub const CATALOG: &[(&str, &str)] = &[("hours_invalid", "Invalid opening hours or times")];
+use crate::syntax;
+
+pub const CATALOG: &[(&str, &str)] = &[("hours_invalid", "Invalid opening hours or times"), ("hours_night_cut", "Opening hours past midnight cut")];
 
 const TIMES: &[(&str, &str)] = &[("collection_times", "Invalid collection times"), ("service_times", "Invalid service times")];
 
@@ -75,11 +77,23 @@ pub fn check(ds: &DataSet, p: Prim, out: &mut Vec<Issue>) {
     for (k, v) in ds.tag_pairs(p).filter(|(_, v)| !v.trim().is_empty()) {
         let Some(message) = message(k) else { continue };
         let found = if crate::is_hours_key(k) { unreadable_at(v) } else { unreadable_times_at(v) };
-        let Some(at) = found else { continue };
+        let Some(at) = found else {
+            if crate::is_hours_key(k) {
+                night_cut(p, k, v, out);
+            }
+            continue;
+        };
         let rest: String = v.get(at..).unwrap_or(v).chars().take(24).collect();
         let detail = if at == 0 || rest.is_empty() { format!("{k}={v}: not in the opening hours syntax") } else { format!("{k}={v}: can't be read from “{rest}”") };
         out.push(issue(Severity::Warning, "hours_invalid", message, detail, vec![p], None).on_key(k));
     }
+}
+
+fn night_cut(p: Prim, k: &str, v: &str, out: &mut Vec<Issue>) {
+    let Some(days) = syntax::cut_nights(v) else { return };
+    let meant = syntax::parse_all(v).map(|h| syntax::format_all(&h)).filter(|m| m.chars().count() <= crate::tools::MAX_LEN);
+    let fix = meant.and_then(|m| set_tags_fix(serde_json::json!({ k: m }), "Keep the hours past midnight"));
+    out.push(issue(Severity::Warning, "hours_night_cut", "Opening hours past midnight cut", format!("{k}={v}: after midnight, the next day's rule replaces the hours of {days}"), vec![p], fix).on_key(k));
 }
 
 #[cfg(test)]
@@ -138,6 +152,19 @@ mod tests {
         check(&ds, p, &mut out);
         let got: Vec<(&str, &str)> = out.iter().map(|i| (i.key.as_deref().unwrap(), i.detail.as_str())).collect();
         assert_eq!(got, [("opening_hours", "opening_hours=asdad: not in the opening hours syntax"), ("opening_hours:kitchen", "opening_hours:kitchen=Mo 9-12: can't be read from “9-12”")]);
+    }
+
+    #[test]
+    fn nights_cut_at_midnight() {
+        let mut ds = DataSet::new();
+        let p = crate::tests::node(&mut ds, &[("amenity", "bar"), ("opening_hours", "Mo-Th 18:00-01:00; Fr,Sa 18:00-03:00"), ("opening_hours:kitchen", "Mo-Th 18:00-01:00, Fr,Sa 18:00-03:00")]);
+        let mut out = Vec::new();
+        check(&ds, p, &mut out);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!((out[0].code, out[0].key.as_deref()), ("hours_night_cut", Some("opening_hours")));
+        assert!(out[0].detail.ends_with("replaces the hours of Th"), "{}", out[0].detail);
+        let fix = out[0].fix.as_ref().unwrap();
+        assert_eq!(fix.params, serde_json::json!({ "tags": { "opening_hours": "Mo-Th 18:00-01:00, Fr,Sa 18:00-03:00" } }));
     }
 
     #[test]

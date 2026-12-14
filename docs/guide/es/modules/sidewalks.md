@@ -43,6 +43,13 @@ marcas, sus bordillos y si tiene pavimento táctil. Un paso nuevo se
 dibuja como una vía `footway=crossing` atravesando la calzada, con nodos
 `barrier=kerb` en ambos bordillos.
 
+El tipo se etiqueta con `crossing:markings` y `crossing:signals`: **Sin
+marcar** es `no` en las dos, **Marcado** lleva marcas y no semáforo, y
+**Semáforo** es `crossing:signals=yes`, con las marcas indicadas aparte.
+Los pasos nuevos no llevan `crossing=*`, cuyos valores para esto están
+obsoletos desde diciembre de 2026. Si un paso ya la tiene, se conserva y
+solo cambia cuando contradice el tipo que elijas.
+
 ## Editar una acera trazada por separado
 
 Selecciona una acera trazada por separado para abrir el panel **Acera**,
@@ -66,6 +73,10 @@ Selecciona varias calles (`Mayús` + arrastrar un recuadro) y pulsa
 con `no`, pasos peatonales en las intersecciones y esquinas conectadas:
 una red peatonal completa en un solo paso deshacible. Los pasos
 generados empiezan sin tipo definido para que revises cada uno.
+
+Generar las aceras de muchas calles cuenta como edición automatizada si
+no compruebas cada una, así que el panel y **Revisar y subir** te lo
+recuerdan ([Comprobar y subir](../checking-and-uploading.md)).
 
 ## Consejos
 

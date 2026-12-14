@@ -152,7 +152,8 @@
       "avatar_url": "https://avatars.githubusercontent.com/u/22960424?v=4",
       "profile": "https://github.com/mistenman",
       "contributions": [
-        "ideas"
+        "ideas",
+        "bug"
       ]
     },
     {
@@ -205,6 +206,15 @@
       "name": "晓怕ShiauPa",
       "avatar_url": "https://avatars.githubusercontent.com/u/175497877?v=4",
       "profile": "https://github.com/ShiauPa46",
+      "contributions": [
+        "ideas"
+      ]
+    },
+    {
+      "login": "LaoshuBaby",
+      "name": "快乐的老鼠宝宝",
+      "avatar_url": "https://avatars.githubusercontent.com/u/42690037?v=4",
+      "profile": "https://github.com/LaoshuBaby",
       "contributions": [
         "ideas"
       ]

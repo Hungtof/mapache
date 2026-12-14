@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use mapache_core::{DataSet, Prim, WayIdx};
 
 pub const TURNS: &[&str] = &["reverse", "sharp_left", "left", "slight_left", "through", "slight_right", "right", "sharp_right", "merge_to_left", "merge_to_right", "slide_left", "slide_right"];
@@ -28,15 +30,114 @@ pub struct Lane {
     pub access: [String; MODES.len()],
     pub width: String,
     pub change: String,
+    pub other: BTreeMap<String, String>,
+    pub uncounted: bool,
+    pub no_cars: bool,
+    pub cycle: bool,
 }
+
+pub const BIKE_M: f32 = 1.5;
 
 impl Lane {
     pub fn metres(&self) -> Option<f32> {
+        self.said_metres().or(self.cycle.then_some(BIKE_M))
+    }
+
+    pub fn said_metres(&self) -> Option<f32> {
         mapache_core::measure::metres(&self.width).map(|m| m as f32).filter(|m| *m > 0.0)
+    }
+
+    fn value(&self, prefix: &str, bus_key: &str) -> &str {
+        match prefix {
+            "width" => &self.width,
+            "change" => &self.change,
+            p if p == bus_key => &self.bus,
+            p => match MODES.iter().position(|m| *m == p) {
+                Some(m) => &self.access[m],
+                None => self.other.get(p).map_or("", String::as_str),
+            },
+        }
+    }
+
+    fn set(&mut self, prefix: &str, bus_key: &str, v: &str) {
+        match prefix {
+            "turn" => self.turns = turns(v),
+            "width" => self.width = v.into(),
+            "change" => self.change = v.into(),
+            p if p == bus_key => self.bus = v.into(),
+            p => match MODES.iter().position(|m| *m == p) {
+                Some(m) => self.access[m] = v.into(),
+                None => {
+                    self.other.insert(p.into(), v.into());
+                }
+            },
+        }
+    }
+
+    fn judge(&mut self, bus_key: &str) {
+        let is = |prefix: &str, values: &[&str]| values.contains(&self.value(prefix, bus_key));
+        let open = ["bus", "psv", "motor_vehicle", "motorcar", "taxi", "hgv", "goods", "hov"].iter().any(|m| is(m, &["yes", "designated", "permissive", "destination", "delivery"]));
+        let barred = ["access", "vehicle", "motor_vehicle", "motorcar"].iter().any(|m| is(m, &["no"]));
+        let painted = is("cycleway", &["lane", "track", "opposite_lane", "opposite_track"]);
+        let bikes = painted || is("bicycle", &["designated", "official"]);
+        let motorcycles = is("motorcycle", &["designated"]);
+        let ridden = bikes || is("bicycle", &["yes"]);
+        self.no_cars = !open && (barred || bikes);
+        self.cycle = !open && !motorcycles && (painted || barred && ridden);
+    }
+
+    fn plain(&self) -> bool {
+        self.turns.iter().all(|t| t == "through") && !self.is_bus() && self.access.iter().all(String::is_empty)
     }
 }
 
 pub const MODES: [&str; 5] = ["access", "motor_vehicle", "hgv", "taxi", "bicycle"];
+
+const OTHER: &[&str] =
+    &["bus", "psv", "vehicle", "motorcar", "motorcycle", "goods", "hov", "foot", "cycleway", "destination", "destination:ref", "maxspeed", "minspeed", "maxweight", "maxheight", "surface"];
+
+fn has_field(prefix: &str, bus_key: &str) -> bool {
+    matches!(prefix, "turn" | "width" | "change") || prefix == bus_key || MODES.contains(&prefix)
+}
+
+fn by_lane(prefix: &str) -> bool {
+    matches!(prefix, "turn" | "width" | "change") || MODES.contains(&prefix) || OTHER.contains(&prefix)
+}
+
+pub fn is_access(prefix: &str) -> bool {
+    MODES.contains(&prefix) || matches!(prefix, "vehicle" | "motorcar" | "motorcycle" | "goods" | "hov" | "foot")
+}
+
+fn not_its_lanes(prefix: &str) -> bool {
+    let first = prefix.split(':').next().unwrap_or("");
+    matches!(first, "source" | "note" | "fixme" | "description" | "proposed" | "construction" | "planned" | "disused" | "abandoned" | "razed" | "demolished" | "removed" | "was" | "old" | "piste" | "sidewalk" | "footway" | "parking") || prefix.starts_with("cycleway:")
+}
+
+pub fn lanes_in(v: &str) -> usize {
+    v.split('|').count()
+}
+
+fn lane_keys(ds: &DataSet, p: Prim, dirs: &[&str]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for d in dirs {
+        let suffix = suffixed(":lanes", d);
+        for (k, _) in ds.tag_pairs(p) {
+            let Some(prefix) = k.strip_suffix(&suffix).filter(|q| !q.is_empty() && !not_its_lanes(q)) else { continue };
+            if !out.iter().any(|(q, _)| q == prefix) {
+                out.push((prefix.to_string(), k.to_string()));
+            }
+        }
+    }
+    out
+}
+
+pub fn counting_keys(ds: &DataSet, p: Prim, dir: &str) -> Vec<(String, String)> {
+    lane_keys(ds, p, &[dir]).into_iter().filter(|(q, _)| by_lane(q)).collect()
+}
+
+fn suffixed(key: &str, dir: &str) -> String {
+    if dir.is_empty() { key.to_string() } else { format!("{key}:{dir}") }
+}
 
 pub const ACCESS_VALUES: &[&str] = &["yes", "no", "designated", "permissive", "destination", "delivery"];
 
@@ -216,6 +317,36 @@ pub struct Lanes {
     pub placement: Option<Placement>,
     pub divider: Option<String>,
     pub markings: Option<bool>,
+    pub other_keys: Vec<String>,
+    pub sum_off: i32,
+}
+
+pub fn counted(lanes: &[Lane]) -> usize {
+    lanes.iter().filter(|l| !l.uncounted).count()
+}
+
+pub fn drop_guessed(l: &mut Lanes) {
+    for lanes in [&mut l.forward, &mut l.backward] {
+        lanes.retain(|x| *x != Lane::default());
+    }
+}
+
+pub fn set_count(lanes: &mut Vec<Lane>, n: usize) {
+    if n == 0 {
+        lanes.clear();
+        return;
+    }
+    for l in lanes.iter_mut().filter(|l| !l.no_cars) {
+        l.uncounted = false;
+    }
+    while counted(lanes) > n {
+        let last = lanes.iter().rposition(|l| !l.uncounted).unwrap_or(0);
+        lanes.remove(last);
+    }
+    while counted(lanes) < n {
+        let at = lanes.iter().rposition(|l| !l.uncounted).map_or(0, |i| i + 1);
+        lanes.insert(at, Lane::default());
+    }
 }
 
 pub const PAINTED_DIVIDERS: &[&str] = &["dashed_line", "solid_line", "double_solid_line"];
@@ -283,6 +414,41 @@ impl Lanes {
     pub fn total(&self) -> usize {
         self.forward.len() + self.backward.len() + self.both_ways as usize
     }
+    pub fn counted(&self) -> usize {
+        counted(&self.forward) + counted(&self.backward) + self.both_ways as usize
+    }
+
+    pub fn cycle_beside(&self) -> [Option<String>; 2] {
+        let within = self.cycle_within();
+        [0, 1].map(|s| self.cycle[s].clone().filter(|_| !within[s]))
+    }
+
+    fn cycle_within(&self) -> [bool; 2] {
+        let has = |s: usize| matches!(self.cycle[s].as_deref(), Some("lane" | "track"));
+        let kerb = if self.left_hand { 0 } else { 1 };
+        let mut on = [false; 2];
+        if self.oneway == 0 {
+            on[kerb] = self.forward.iter().any(|l| l.cycle);
+            on[1 - kerb] = self.backward.iter().any(|l| l.cycle);
+        } else {
+            let lanes = if self.oneway > 0 { &self.forward } else { &self.backward };
+            let n = lanes.len();
+            for i in (0..n).filter(|&i| lanes[i].cycle) {
+                let i = if self.oneway > 0 { i } else { n - 1 - i };
+                let side = match (has(0), has(1)) {
+                    (true, false) => 0,
+                    (false, true) => 1,
+                    _ => match (2 * i + 1).cmp(&n) {
+                        std::cmp::Ordering::Less => 0,
+                        std::cmp::Ordering::Greater => 1,
+                        std::cmp::Ordering::Equal => kerb,
+                    },
+                };
+                on[side] = true;
+            }
+        }
+        [on[0] && has(0), on[1] && has(1)]
+    }
 
     pub fn shared(&self) -> bool {
         self.oneway == 0 && self.tagged && self.forward.is_empty() && self.backward.is_empty() && self.both_ways == 1 && self.centre_turns.is_none()
@@ -311,7 +477,11 @@ impl Lanes {
 }
 
 pub fn split(v: &str) -> Vec<Turns> {
-    v.split('|').map(|l| l.split(';').map(str::trim).filter(|t| !t.is_empty() && *t != "none").map(str::to_string).collect()).collect()
+    v.split('|').map(turns).collect()
+}
+
+fn turns(v: &str) -> Turns {
+    v.split(';').map(str::trim).filter(|t| !t.is_empty() && *t != "none").map(str::to_string).collect()
 }
 
 pub fn join(lanes: &[Turns]) -> Option<String> {
@@ -325,22 +495,86 @@ pub(crate) fn count(ds: &DataSet, p: Prim, key: &str) -> Option<usize> {
     ds.tag(p, key).and_then(|v| v.trim().parse().ok())
 }
 
-fn lanes_of(n: usize, turns: Option<&str>, bus: Option<&str>, bus_count: Option<usize>, left_hand: bool) -> Vec<Lane> {
-    let t = turns.map(split).unwrap_or_default();
-    let b = values(bus, n);
-    let k = bus_count.unwrap_or(0).min(n);
-    let (from, to) = if left_hand { (0, k) } else { (n - k, n) };
-    (0..n)
-        .map(|i| Lane {
-            turns: t.get(i).cloned().unwrap_or_default(),
-            bus: match (bus, &b[i]) {
-                (Some(_), v) => v.clone(),
-                (None, _) if (from..to).contains(&i) => "designated".into(),
-                _ => String::new(),
-            },
-            ..Default::default()
-        })
-        .collect()
+struct Said<'a> {
+    ds: &'a DataSet,
+    p: Prim,
+    bus_key: &'static str,
+    keys: Vec<(String, String)>,
+    lanes: Vec<Lane>,
+}
+
+impl<'a> Said<'a> {
+    fn new(ds: &'a DataSet, p: Prim, dirs: &[&str], bus_key: &'static str) -> Said<'a> {
+        let keys = lane_keys(ds, p, dirs);
+        let n = keys.iter().filter(|(q, _)| by_lane(q)).map(|(_, k)| lanes_in(ds.tag(p, k).unwrap_or(""))).max().unwrap_or(0);
+        let mut said = Said { ds, p, bus_key, keys, lanes: vec![Lane::default(); n] };
+        said.fill(|_, v, _| v == n);
+        for l in &mut said.lanes {
+            l.judge(bus_key);
+        }
+        said
+    }
+
+    fn fill(&mut self, take: impl Fn(&str, usize, usize) -> bool) {
+        let n = counted(&self.lanes);
+        for (prefix, key) in &self.keys {
+            let Some(v) = self.ds.tag(self.p, key) else { continue };
+            let k = lanes_in(v);
+            if !take(prefix, k, n) {
+                continue;
+            }
+            let spread = k == n && k < self.lanes.len();
+            let mut lanes = self.lanes.iter_mut().filter(|l| !spread || !l.uncounted);
+            for v in v.split('|') {
+                if let Some(l) = lanes.next() {
+                    l.set(prefix, self.bus_key, v.trim());
+                }
+            }
+        }
+    }
+
+    fn count(&self) -> Option<usize> {
+        Some(self.lanes.iter().filter(|l| !l.no_cars).count()).filter(|n| *n > 0)
+    }
+
+    fn lanes(mut self, n: usize, beside: [bool; 2], buses: Option<usize>, left_hand: bool) -> (Vec<Lane>, Vec<String>) {
+        let m = self.lanes.len();
+        let mut over = m.saturating_sub(n);
+        for l in self.lanes.iter_mut().rev().filter(|l| l.no_cars).take(over) {
+            l.uncounted = true;
+            l.cycle |= l.access[4] == "designated" || l.access[4] == "official";
+            over -= 1;
+        }
+        if !self.lanes.iter().any(|l| l.cycle) {
+            for (i, beside) in [(m.saturating_sub(1), beside[1]), (0, beside[0])] {
+                if over > 0 && beside && self.lanes[i].plain() {
+                    let l = &mut self.lanes[i];
+                    (l.uncounted, l.no_cars, l.cycle) = (true, true, true);
+                    over -= 1;
+                }
+            }
+        }
+        for l in self.lanes.iter_mut().rev().filter(|l| !l.uncounted).take(over) {
+            l.uncounted = true;
+        }
+        self.lanes.resize(n.max(m), Lane::default());
+        let (bk, len) = (self.bus_key, self.lanes.len());
+        self.fill(|q, k, _| k < len && has_field(q, bk));
+        if !self.keys.iter().any(|(q, _)| q == bk) {
+            let by_kerb: Vec<&mut Lane> = self.lanes.iter_mut().filter(|l| !l.uncounted).collect();
+            let k = buses.unwrap_or(0).min(by_kerb.len());
+            let skip = if left_hand { 0 } else { by_kerb.len() - k };
+            by_kerb.into_iter().skip(skip).take(k).for_each(|l| l.bus = "designated".into());
+        }
+        let taken = |q: &str, k: &str| {
+            let v = self.ds.tag(self.p, k).unwrap_or("");
+            !has_field(q, bk) && lanes_in(v) == len && (by_lane(q) || v.contains('|'))
+        };
+        let others: Vec<(String, String)> = self.keys.iter().filter(|(q, k)| taken(q, k)).cloned().collect();
+        self.lanes.iter_mut().for_each(|l| l.other.clear());
+        self.fill(|q, _, _| others.iter().any(|(o, _)| o == q));
+        (self.lanes, others.into_iter().map(|(_, k)| k).collect())
+    }
 }
 
 fn bus_key(ds: &DataSet, p: Prim) -> &'static str {
@@ -388,27 +622,6 @@ pub fn read_cycle_oneway(ds: &DataSet, p: Prim, oneway: i8, left_hand: bool) -> 
     })
 }
 
-fn values(v: Option<&str>, n: usize) -> Vec<String> {
-    let b: Vec<&str> = v.map(|v| v.split('|').map(str::trim).collect()).unwrap_or_default();
-    (0..n).map(|i| b.get(i).map(|x| x.to_string()).unwrap_or_default()).collect()
-}
-
-fn read_access(ds: &DataSet, p: Prim, lanes: &mut [Lane], dirs: &[&str]) {
-    let first = |base: &str| dirs.iter().find_map(|d| ds.tag(p, &if d.is_empty() { base.to_string() } else { format!("{base}:{d}") }));
-    let n = lanes.len();
-    for (lane, v) in lanes.iter_mut().zip(values(first("width:lanes"), n)) {
-        lane.width = v;
-    }
-    for (lane, v) in lanes.iter_mut().zip(values(first("change:lanes"), n)) {
-        lane.change = v;
-    }
-    for (m, mode) in MODES.iter().enumerate() {
-        for (lane, v) in lanes.iter_mut().zip(values(first(&format!("{mode}:lanes")), n)) {
-            lane.access[m] = v;
-        }
-    }
-}
-
 fn join_by<'a>(lanes: &'a [Lane], value: impl Fn(&'a Lane) -> &'a str, unsaid: &'a str) -> Option<String> {
     let v: Vec<&str> = lanes.iter().map(|l| Some(value(l)).filter(|x| !x.is_empty()).unwrap_or(unsaid)).collect();
     (!v.iter().all(|x| *x == unsaid)).then(|| v.join("|"))
@@ -437,22 +650,23 @@ pub fn read(ds: &DataSet, w: WayIdx) -> Lanes {
         Some("no") => Some(false),
         _ => None,
     };
-    let mut l = Lanes { oneway, bus_key: bk, cycle: read_cycle(ds, p, oneway, lh), cycle_oneway: read_cycle_oneway(ds, p, oneway, lh), parking: read_parking(ds, p), left_hand: lh, markings, divider: ds.tag(p, "divider").map(str::to_string), ..Default::default() };
+    let cycle = read_cycle(ds, p, oneway, lh);
+    let bike = |s: usize| matches!(cycle[s].as_deref(), Some("lane" | "track"));
+    let mut l = Lanes { oneway, bus_key: bk, cycle: cycle.clone(), cycle_oneway: read_cycle_oneway(ds, p, oneway, lh), parking: read_parking(ds, p), left_hand: lh, markings, divider: ds.tag(p, "divider").map(str::to_string), ..Default::default() };
     if oneway != 0 && !contraflow(ds, w) {
         let dir = if oneway > 0 { "forward" } else { "backward" };
-        let turns = ds.tag(p, "turn:lanes").or(ds.tag(p, &format!("turn:lanes:{dir}")));
-        let bus = ds.tag(p, &format!("{bk}:lanes")).or(ds.tag(p, &format!("{bk}:lanes:{dir}")));
-        let n = total.or(count(ds, p, &format!("lanes:{dir}"))).or(turns.map(|t| t.split('|').count()));
+        let said = Said::new(ds, p, &["", dir], bk);
+        let n = total.or(count(ds, p, &format!("lanes:{dir}"))).or(said.count());
         l.tagged = n.is_some();
-        *l.dir_mut(dir) = lanes_of(n.unwrap_or(1), turns, bus, count(ds, p, &format!("lanes:{bk}")), lh);
-        read_access(ds, p, l.dir_mut(dir), &["", dir]);
+        let beside = if oneway > 0 { [bike(0), bike(1)] } else { [bike(1), bike(0)] };
+        (*l.dir_mut(dir), l.other_keys) = said.lanes(n.unwrap_or(1), beside, count(ds, p, &format!("lanes:{bk}")), lh);
         l.placement = read_placement(ds, p, oneway, (l.forward.len(), l.backward.len()));
         return l;
     }
     let mut both = count(ds, p, "lanes:both_ways").unwrap_or(0);
-    let (tf, tb) = (ds.tag(p, "turn:lanes:forward"), ds.tag(p, "turn:lanes:backward"));
-    let mut f = count(ds, p, "lanes:forward").or(tf.map(|t| t.split('|').count()));
-    let mut b = count(ds, p, "lanes:backward").or(tb.map(|t| t.split('|').count()));
+    let (said_f, said_b) = (Said::new(ds, p, &["forward"], bk), Said::new(ds, p, &["backward"], bk));
+    let mut f = count(ds, p, "lanes:forward").or(said_f.count());
+    let mut b = count(ds, p, "lanes:backward").or(said_b.count());
     match (f, b, total) {
         (None, None, Some(1)) if both == 0 => {
             (f, b) = (Some(0), Some(0));
@@ -469,14 +683,15 @@ pub fn read(ds: &DataSet, w: WayIdx) -> Lanes {
         _ => {}
     }
     l.tagged = total.is_some() || f.is_some() || b.is_some();
-    let bus = |d: &str| (ds.tag(p, &format!("{bk}:lanes:{d}")), count(ds, p, &format!("lanes:{bk}:{d}")));
-    let ((bf, cf), (bb, cb)) = (bus("forward"), bus("backward"));
+    let buses = |d: &str| count(ds, p, &format!("lanes:{bk}:{d}"));
     let unsaid = if l.tagged { 0 } else { 1 };
-    l.forward = lanes_of(f.unwrap_or(unsaid), tf, bf, cf, lh);
-    l.backward = lanes_of(b.unwrap_or(unsaid), tb, bb, cb, lh);
-    read_access(ds, p, &mut l.forward, &["forward"]);
-    read_access(ds, p, &mut l.backward, &["backward"]);
+    let (along, against) = if lh { ([bike(0), false], [bike(1), false]) } else { ([false, bike(1)], [false, bike(0)]) };
+    let (kf, kb);
+    (l.forward, kf) = said_f.lanes(f.unwrap_or(unsaid), along, buses("forward"), lh);
+    (l.backward, kb) = said_b.lanes(b.unwrap_or(unsaid), against, buses("backward"), lh);
+    l.other_keys = [kf, kb].concat();
     l.both_ways = both as u32;
+    l.sum_off = total.map_or(0, |t| t as i32 - l.counted() as i32);
     l.centre_turns = ds.tag(p, "turn:lanes:both_ways").map(str::to_string);
     l.placement = read_placement(ds, p, oneway, (l.forward.len(), l.backward.len()));
     l
@@ -487,9 +702,14 @@ fn keys_read(ds: &DataSet, w: WayIdx, bk: &str) -> Vec<String> {
     let prefixes = ["turn", bk, "width", "change"].into_iter().chain(MODES);
     if ow != 0 && !contraflow(ds, w) {
         let d = if ow > 0 { "forward" } else { "backward" };
-        let mut keys = vec!["lanes".to_string(), format!("lanes:{d}")];
-        for prefix in prefixes {
-            keys.extend([format!("{prefix}:lanes"), format!("{prefix}:lanes:{d}")]);
+        let mut keys = Vec::new();
+        for key in std::iter::once("lanes".to_string()).chain(prefixes.map(|q| format!("{q}:lanes"))) {
+            let by_dir = format!("{key}:{d}");
+            let plain = ds.tag(Prim::Way(w), &key);
+            if plain.is_none() || plain == ds.tag(Prim::Way(w), &by_dir) {
+                keys.push(by_dir);
+            }
+            keys.push(key);
         }
         keys
     } else {
@@ -502,17 +722,23 @@ fn keys_read(ds: &DataSet, w: WayIdx, bk: &str) -> Vec<String> {
 }
 
 pub fn join_bus(lanes: &[Lane]) -> Option<String> {
-    join_by(lanes, |l| &l.bus, "yes")
+    let v: Vec<&str> = lanes.iter().map(|l| if l.bus.is_empty() && !l.cycle { "yes" } else { &l.bus }).collect();
+    (!v.iter().all(|x| x.is_empty() || *x == "yes")).then(|| v.join("|"))
 }
 
 fn turns_of(lanes: &[Lane]) -> Vec<Turns> {
     lanes.iter().map(|l| l.turns.clone()).collect()
 }
 
+fn others(lanes: &[Lane]) -> Vec<(String, Option<String>)> {
+    let keys: std::collections::BTreeSet<&String> = lanes.iter().flat_map(|l| l.other.keys()).collect();
+    keys.into_iter().map(|k| (k.clone(), join_by(lanes, |l| l.other.get(k).map_or("", String::as_str), ""))).collect()
+}
+
 pub fn write(ds: &DataSet, w: WayIdx, l: &Lanes) -> Vec<(String, Option<String>)> {
     let p = Prim::Way(w);
     let bk = if l.bus_key.is_empty() { "bus" } else { l.bus_key };
-    let mut want: Vec<(String, Option<String>)> = keys_read(ds, w, bk).into_iter().map(|k| (k, None)).collect();
+    let mut want: Vec<(String, Option<String>)> = keys_read(ds, w, bk).into_iter().chain(l.other_keys.iter().cloned()).map(|k| (k, None)).collect();
     let plain_count = oneway(ds, w) != 0 && !contraflow(ds, w);
     let mut put = |k: &str, v: Option<String>| match want.iter_mut().find(|e| e.0 == k) {
         Some(e) => e.1 = v,
@@ -529,7 +755,7 @@ pub fn write(ds: &DataSet, w: WayIdx, l: &Lanes) -> Vec<(String, Option<String>)
         if l.oneway != 0 && other.is_empty() {
             let lanes = if l.oneway > 0 { &l.forward } else { &l.backward };
             count_of(format!("lanes:{bk}"), buses(lanes));
-            put("lanes", Some(lanes.len().to_string()));
+            put("lanes", Some(counted(lanes)).filter(|n| *n > 0).map(|n| n.to_string()));
             put("turn:lanes", join(&turns_of(lanes)));
             put(&format!("{bk}:lanes"), join_bus(lanes));
             for (m, mode) in MODES.iter().enumerate() {
@@ -537,15 +763,19 @@ pub fn write(ds: &DataSet, w: WayIdx, l: &Lanes) -> Vec<(String, Option<String>)
             }
             put("width:lanes", join_widths(lanes));
             put("change:lanes", join_changes(lanes));
+            for (k, v) in others(lanes) {
+                put(&format!("{k}:lanes"), v);
+            }
         } else {
             if plain_count {
                 count_of(format!("lanes:{bk}"), buses(&l.forward) + buses(&l.backward));
             }
             count_of(format!("lanes:{bk}:forward"), buses(&l.forward));
             count_of(format!("lanes:{bk}:backward"), buses(&l.backward));
-            let (nf, nb) = (l.forward.len(), l.backward.len());
+            let (nf, nb) = (counted(&l.forward), counted(&l.backward));
+            let total = (l.counted() as i32 + l.sum_off).max(1);
             let shared = l.shared();
-            put("lanes", (nf > 0 && nb > 0 || shared || ds.tag(p, "lanes").is_some()).then(|| l.total().to_string()));
+            put("lanes", (nf > 0 && nb > 0 || shared || ds.tag(p, "lanes").is_some()).then(|| total.to_string()));
             let said = ["lanes:forward", "lanes:backward"].iter().any(|k| ds.tag(p, k).is_some());
             let implied = shared || (l.oneway == 0 && !said && (nf == nb || (l.split_guessed && nf == nb + 1)));
             for (k, n) in [("lanes:forward", nf), ("lanes:backward", nb)] {
@@ -567,6 +797,11 @@ pub fn write(ds: &DataSet, w: WayIdx, l: &Lanes) -> Vec<(String, Option<String>)
             put("width:lanes:backward", join_widths(&l.backward));
             put("change:lanes:forward", join_changes(&l.forward));
             put("change:lanes:backward", join_changes(&l.backward));
+            for (dir, lanes) in [("forward", &l.forward), ("backward", &l.backward)] {
+                for (k, v) in others(lanes) {
+                    put(&format!("{k}:lanes:{dir}"), v);
+                }
+            }
         }
     }
     changed(ds, p, want)
@@ -833,6 +1068,108 @@ mod tests {
         l.forward[2].access[2].clear();
         assert_eq!(write(&ds, w, &l), vec![("hgv:lanes".to_string(), None)]);
     }
+
+    const WITH_BIKE_LANE: &[(&str, &str)] = &[
+        ("highway", "primary"),
+        ("oneway", "yes"),
+        ("lanes", "3"),
+        ("turn:lanes", "left|through|through|right"),
+        ("vehicle:lanes", "yes|yes|no|yes"),
+        ("bicycle:lanes", "yes|no|designated|yes"),
+        ("cycleway:lanes", "no|no|lane|no"),
+        ("cycleway:right", "lane"),
+    ];
+
+    #[test]
+    fn a_bike_lane_among_the_lanes_is_kept() {
+        let (ds, w) = road(WITH_BIKE_LANE);
+        let mut l = read(&ds, w);
+        assert_eq!((l.total(), l.counted()), (4, 3));
+        assert_eq!(l.forward.iter().map(|x| (x.cycle, x.uncounted)).collect::<Vec<_>>(), [(false, false), (false, false), (true, true), (false, false)]);
+        assert_eq!(l.cycle_beside(), [None, None]);
+        assert!(write(&ds, w, &l).is_empty());
+        l.forward[0].turns.push("through".into());
+        assert_eq!(write(&ds, w, &l), written(&[("turn:lanes", Some("left;through|through|through|right"))]));
+    }
+
+    #[test]
+    fn lanes_added_and_removed_with_all_they_say() {
+        let (ds, w) = road(WITH_BIKE_LANE);
+        let mut l = read(&ds, w);
+        set_count(&mut l.forward, 2);
+        let mut ch = write(&ds, w, &l);
+        ch.sort();
+        assert_eq!(
+            ch,
+            written(&[("bicycle:lanes", Some("yes|no|designated")), ("cycleway:lanes", Some("no|no|lane")), ("lanes", Some("2")), ("turn:lanes", Some("left|through|through")), ("vehicle:lanes", Some("yes|yes|no"))])
+        );
+        set_count(&mut l.forward, 3);
+        let ch = write(&ds, w, &l);
+        assert!(ch.contains(&("bicycle:lanes".to_string(), Some("yes|no||designated".to_string()))), "{ch:?}");
+        let (ds, w) = road(&[("highway", "motorway"), ("oneway", "yes"), ("lanes", "3"), ("destination:lanes", "A|B|C"), ("maxspeed:lanes", "50|50|30"), ("destination:symbol:lanes", "|airport|"), ("destination:ref:lanes", "1|2"), ("construction:turn:lanes", "left||")]);
+        let mut l = read(&ds, w);
+        assert!(write(&ds, w, &l).is_empty());
+        set_count(&mut l.forward, 4);
+        let mut ch = write(&ds, w, &l);
+        ch.sort();
+        assert_eq!(ch, written(&[("destination:lanes", Some("A|B|C|")), ("destination:symbol:lanes", Some("|airport||")), ("lanes", Some("4")), ("maxspeed:lanes", Some("50|50|30|"))]));
+    }
+
+    #[test]
+    fn more_lanes_said_than_counted() {
+        let (ds, w) = road(&[("highway", "primary"), ("oneway", "yes"), ("lanes", "2"), ("turn:lanes", "through|through|right")]);
+        let mut l = read(&ds, w);
+        assert_eq!((l.total(), l.counted(), l.forward[2].no_cars), (3, 2, false));
+        l.forward[0].width = "3".into();
+        assert_eq!(write(&ds, w, &l), written(&[("width:lanes", Some("3||"))]));
+        l.forward[0].width.clear();
+        set_count(&mut l.forward, 3);
+        assert_eq!(write(&ds, w, &l), written(&[("lanes", Some("3"))]));
+        let bike = |turns: &str| {
+            let (ds, w) = road(&[("highway", "primary"), ("oneway", "yes"), ("lanes", "2"), ("turn:lanes", turns), ("cycleway:right", "lane")]);
+            read(&ds, w).forward[2].cycle
+        };
+        assert_eq!((bike("left|none|none"), bike("left||right")), (true, false));
+    }
+
+    #[test]
+    fn a_shorter_key_says_the_counted_lanes() {
+        let (ds, w) = road(&[("highway", "primary"), ("lanes", "4"), ("lanes:forward", "2"), ("turn:lanes:forward", "left|right"), ("bicycle:lanes:forward", "no|designated|no"), ("vehicle:lanes:forward", "yes|no|yes")]);
+        let l = read(&ds, w);
+        assert_eq!((l.forward.len(), l.backward.len(), l.counted()), (3, 2, 4));
+        assert_eq!(turns_in(&l.forward), turns(&[&["left"], &[], &["right"]]));
+        assert!(l.forward[1].cycle);
+    }
+
+    #[test]
+    fn a_total_that_does_not_add_up_stays() {
+        let (ds, w) = road(&[("highway", "primary"), ("lanes", "4"), ("lanes:forward", "2"), ("lanes:backward", "1")]);
+        let mut l = read(&ds, w);
+        l.forward[0].turns = vec!["left".into()];
+        assert_eq!(write(&ds, w, &l), written(&[("turn:lanes:forward", Some("left|none"))]));
+    }
+
+    #[test]
+    fn by_direction_on_a_one_way_road_kept_when_it_says_something_else() {
+        let (ds, w) = road(&[("highway", "primary"), ("oneway", "yes"), ("lanes", "2"), ("lanes:forward", "1"), ("bus:lanes:backward", "designated")]);
+        assert!(write(&ds, w, &read(&ds, w)).is_empty());
+        let (ds, w) = road(&[("highway", "primary"), ("oneway", "yes"), ("lanes", "2"), ("lanes:forward", "2")]);
+        assert_eq!(write(&ds, w, &read(&ds, w)), written(&[("lanes:forward", None)]));
+    }
+
+    #[test]
+    fn who_uses_a_lane() {
+        let lane = |tags: &[(&str, &str)]| {
+            let all: Vec<(&str, &str)> = [("highway", "primary"), ("oneway", "yes"), ("lanes", "1")].into_iter().chain(tags.iter().copied()).collect();
+            let (ds, w) = road(&all);
+            let l = &read(&ds, w).forward[1];
+            (l.no_cars, l.cycle)
+        };
+        assert_eq!(lane(&[("vehicle:lanes", "|no"), ("bicycle:lanes", "|designated")]), (true, true));
+        assert_eq!(lane(&[("bicycle:lanes", "|designated")]), (true, true));
+        assert_eq!(lane(&[("vehicle:lanes", "|no"), ("bus:lanes", "|designated"), ("bicycle:lanes", "|designated")]), (false, false));
+        assert_eq!(lane(&[("motor_vehicle:lanes", "|no"), ("motorcycle:lanes", "|designated")]), (true, false));
+    }
 }
 
 #[cfg(test)]
@@ -904,8 +1241,56 @@ mod props {
         }
     }
 
+    const KEYS: &[&str] = &["turn", "bus", "width", "change", "hgv", "bicycle", "vehicle", "cycleway", "destination", "maxspeed", "destination:symbol"];
+
+    fn value(key: &str, i: usize) -> String {
+        match key {
+            "turn" => ["left", "through", "right", "slight_left", "slight_right"][i % 5].into(),
+            "bus" | "bicycle" | "vehicle" | "hgv" => ["no", "designated"][i % 2].into(),
+            "cycleway" => ["no", "lane"][i % 2].into(),
+            "change" => ["no", "not_left"][i % 2].into(),
+            _ => format!("{}", 2 + i),
+        }
+    }
+
     proptest! {
         #![proptest_config(config())]
+
+        #[test]
+        fn no_value_is_lost(oneway in any::<bool>(), count in prop::option::of(1usize..5), n in prop::collection::vec(0usize..6, KEYS.len()), at in prop::collection::vec(0usize..4, KEYS.len())) {
+            let suffix = if oneway { "" } else { ":forward" };
+            let mut tags = vec![("highway".to_string(), "primary".to_string())];
+            if oneway {
+                tags.push(("oneway".into(), "yes".into()));
+            }
+            if let Some(c) = count {
+                tags.push((format!("lanes{suffix}"), c.to_string()));
+            }
+            for ((k, &n), &at) in KEYS.iter().zip(&n).zip(&at) {
+                if n > 0 {
+                    tags.push((format!("{k}:lanes{suffix}"), (0..n).map(|i| value(k, i + at)).collect::<Vec<_>>().join("|")));
+                }
+            }
+            let t: Vec<(&str, &str)> = tags.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+            let (mut ds, w) = test_road(&t);
+            let mut l = read(&ds, w);
+            prop_assume!(!l.forward.is_empty());
+            l.forward[0].width = "9".into();
+            let changes = write(&ds, w, &l);
+            let t = ds.tags_with(Prim::Way(w), changes);
+            ds.apply_all(vec![Edit::Tags { prim: Prim::Way(w), tags: t }]);
+            for (k, v) in &tags {
+                let now = ds.tag(Prim::Way(w), k).unwrap_or("");
+                if k.starts_with("width") {
+                    prop_assert!(now.split('|').count() >= lanes_in(v), "{k}: {v} -> {now}");
+                } else if k.contains(":lanes") && !k.starts_with("lanes") {
+                    let mut left = now.split('|');
+                    prop_assert!(v.split('|').all(|x| left.any(|y| y == x)), "{k}: {v} -> {now}");
+                } else {
+                    prop_assert_eq!(now, v, "{}", k);
+                }
+            }
+        }
 
         #[test]
         fn lanes_each_way_add_up_to_the_total(road in road_tags()) {

@@ -1,6 +1,6 @@
 use mapache_core::{highway, DataSet, NodeIdx, Prim, RelIdx, WayIdx};
 use mapache_editor::module::TurnState;
-use mapache_tools::topology::split::is_restriction;
+use mapache_core::restriction::is_restriction;
 
 pub fn is_road(ds: &DataSet, w: WayIdx) -> bool {
     highway::is_car_road(ds, w) || highway::is_road_of(ds, w, &["track"])

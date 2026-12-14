@@ -1077,6 +1077,7 @@ mod tests {
         cmd.push(Edit::Tags { prim: Prim::Node(n2), tags: t2 });
         cmd.push(Edit::Coord { node: n2, coord: LatLon::from_degrees(2.5, 2.5) });
         ed.commit(cmd, None);
+        ed.layer_mut().unwrap().history.mark_mechanical();
         ed.finish_upload(&[7], &[UploadResult { kind: OsmType::Node, old_id: 1, new_id: Some(1), new_version: Some(2), changeset: 7 }], "me");
         let l = ed.layer().unwrap();
         assert!(!l.history.can_undo());
@@ -1085,6 +1086,7 @@ mod tests {
         assert_eq!(tags.iter().map(|(k, v)| (l.ds.str(*k), l.ds.str(*v))).collect::<Vec<_>>(), [("name", "B")]);
         assert_eq!(l.history.original_coord(n2), Some(was));
         assert!(l.history.original_coord(n1).is_none());
+        assert_eq!((l.history.touched_automatically(), l.history.mechanical_names()), (vec![Prim::Node(n2)], vec!["edit"]));
     }
 
     #[test]

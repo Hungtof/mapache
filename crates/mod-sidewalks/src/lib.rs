@@ -275,15 +275,11 @@ fn lone_crossing(ds: &DataSet, p: Prim) -> Option<Inspector> {
         (n, Some(k)) => Row::new("check", mapache_editor::trnf("{n} curb: {k}", "{n} curbs: {k}", n, &[("k", &k)]), Status::Ok, kerbs.iter().map(|&k| Prim::Node(k)).collect()),
         (n, None) => Row::new("circle-help", mapache_editor::trn("{n} curb of unknown kind", "{n} curbs of unknown kind", n), Status::Info, kerbs.iter().map(|&k| Prim::Node(k)).collect()),
     });
-    let set = |label: &str, icon: &'static str, tags: serde_json::Value| Button { label: label.into(), icon, action: "edit.set_tags".into(), params: serde_json::json!({ "ids": ids, "tags": tags }), enabled: true, hint: String::new(), new_row: false, marks: Vec::new(), preview: false };
-    let kind = |v: &str| {
-        let t = both.first().map(|&x| crossings::kind_tags(ds, x, Some(v))).unwrap_or_default();
-        serde_json::Value::Object(t.into_iter().map(|(k, v)| (k.to_string(), v.map_or(serde_json::Value::Null, serde_json::Value::String))).collect())
-    };
+    let set = |label: &str, icon: &'static str, kind: &str| Button { label: label.into(), icon, action: "tool.crossing_set".into(), params: serde_json::json!({ "ids": ids, "key": "type", "value": kind }), enabled: true, hint: String::new(), new_row: false, marks: Vec::new(), preview: false };
     let mut buttons = vec![
-        set("Unmarked", "minus", kind("unmarked")),
-        set("Zebra / marked", "align-justify", kind("marked")),
-        set("Traffic lights", "traffic-cone", kind("traffic_signals")),
+        set("Unmarked", "minus", "unmarked"),
+        set("Zebra / marked", "align-justify", "marked"),
+        set("Traffic lights", "traffic-cone", "traffic_signals"),
     ];
     if !kerbs.is_empty() {
         let kerb_ids: Vec<String> = kerbs.iter().map(|&k| ds.osm_id(Prim::Node(k)).to_string()).collect();

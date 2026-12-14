@@ -48,21 +48,24 @@ impl Tool for SetLanes {
                 if n == 0 || n > MAX {
                     return Err(format!("from 1 to {MAX} lanes"));
                 }
-                l.forward.clear();
-                l.backward.clear();
+                tags::drop_guessed(&mut l);
                 l.both_ways = 0;
+                l.sum_off = 0;
                 if l.oneway != 0 {
-                    l.dir_mut(dir).resize(n, tags::Lane::default());
+                    tags::set_count(l.dir_mut(dir), n);
                 } else if n == 1 {
+                    l.forward.clear();
+                    l.backward.clear();
                     l.both_ways = 1;
                 } else {
-                    l.forward.resize(n.div_ceil(2), tags::Lane::default());
-                    l.backward.resize(n / 2, tags::Lane::default());
+                    tags::set_count(&mut l.forward, n.div_ceil(2));
+                    tags::set_count(&mut l.backward, n / 2);
                     l.split_guessed = n % 2 == 1;
                 }
                 l.tagged = true;
             }
             "count" => {
+                l.sum_off = 0;
                 let n: usize = value.ok_or("missing \"value\"")?.parse().map_err(|_| "the count must be a number".to_string())?;
                 if dir == "both_ways" {
                     if n > 1 || l.oneway != 0 {
@@ -79,15 +82,14 @@ impl Tool for SetLanes {
                         return Err(format!("from 0 to {MAX} lanes each way"));
                     }
                     if !l.tagged {
-                        l.forward.clear();
-                        l.backward.clear();
+                        tags::drop_guessed(&mut l);
                     }
                     if l.shared() && n > 0 {
                         l.both_ways = 0;
                         let other = if dir == "forward" { "backward" } else { "forward" };
                         l.dir_mut(other).resize(1, tags::Lane::default());
                     }
-                    l.dir_mut(dir).resize(n, tags::Lane::default());
+                    tags::set_count(l.dir_mut(dir), n);
                     l.split_guessed = false;
                     if l.oneway == 0 && l.both_ways == 0 && l.forward.len() + l.backward.len() == 1 {
                         l.forward.clear();
@@ -396,7 +398,10 @@ fn oneway(ds: &mut DataSet, w: mapache_core::WayIdx, mut l: tags::Lanes, value: 
         let (nf, nb, both) = (l.forward.len(), l.backward.len(), l.both_ways as usize);
         let mut placement = l.placement;
         if on {
-            let plain = vec![tags::Lane::default(); nb + both];
+            let turned = |x: &tags::Lane| if x.cycle { tags::Lane { turns: Vec::new(), ..x.clone() } } else { tags::Lane::default() };
+            let centre = vec![tags::Lane::default(); both];
+            let against: Vec<tags::Lane> = l.backward.iter().rev().map(turned).collect();
+            let plain = if l.left_hand { [centre, against].concat() } else { [against, centre].concat() };
             let before = if l.left_hand { 0 } else { nb + both };
             if l.left_hand {
                 l.forward.extend(plain);
@@ -418,6 +423,7 @@ fn oneway(ds: &mut DataSet, w: mapache_core::WayIdx, mut l: tags::Lanes, value: 
             });
         }
         l.oneway = i8::from(on);
+        l.sum_off = 0;
         l.split_guessed = false;
         changes.extend(tags::write(ds, w, &l));
         changes.extend(tags::write_placement(ds, w, &l, placement));
@@ -428,7 +434,7 @@ fn oneway(ds: &mut DataSet, w: mapache_core::WayIdx, mut l: tags::Lanes, value: 
 pub fn road_width(ds: &DataSet, w: mapache_core::WayIdx, l: &tags::Lanes) -> f64 {
     let usual = crate::lane_width(ds, w, l.total()) as f64;
     let lanes: f64 = l.forward.iter().chain(&l.backward).map(|x| x.metres().map_or(usual, f64::from)).sum::<f64>() + l.both_ways as f64 * usual;
-    let bikes = l.cycle.iter().filter(|c| matches!(c.as_deref(), Some("lane" | "track"))).count() as f64 * 1.5;
+    let bikes = l.cycle_beside().iter().filter(|c| matches!(c.as_deref(), Some("lane" | "track"))).count() as f64 * f64::from(tags::BIKE_M);
     lanes + bikes + l.parking.iter().map(|p| parking_width(p) as f64).sum::<f64>()
 }
 

@@ -59,8 +59,6 @@ fn kind(t: &str) -> FieldKind {
     }
 }
 
-const ADDRESS_KEYS: &[&str] = &["addr:street", "addr:housenumber", "addr:unit", "addr:place", "addr:postcode", "addr:city"];
-
 fn humanize(id: &str) -> String {
     let last = id.rsplit('/').next().unwrap_or(id).replace('_', " ");
     mapache_core::text::capitalize(&last)
@@ -136,11 +134,7 @@ pub fn import_localized(presets_json: &str, fields_json: &str, en_json: &str, lo
             options = option_labels.keys().cloned().collect();
         }
         let keys = match k {
-            FieldKind::Address => {
-                let all = strs(&f["keys"]);
-                ADDRESS_KEYS.iter().filter(|k| all.iter().any(|a| a == *k)).map(|k| k.to_string()).collect()
-            }
-            FieldKind::Structure | FieldKind::Checks | FieldKind::Wikidata | FieldKind::Access => strs(&f["keys"]),
+            FieldKind::Address | FieldKind::Structure | FieldKind::Checks | FieldKind::Wikidata | FieldKind::Access => strs(&f["keys"]),
             _ => Vec::new(),
         };
         let requires = f["prerequisiteTag"].as_object().map(|r| crate::Requires {
@@ -235,7 +229,7 @@ pub fn import_localized(presets_json: &str, fields_json: &str, en_json: &str, lo
     Ok(Pack {
         id: crate::BUILT_IN.into(),
         name: "iD tagging schema".into(),
-        version: "7.3.0".into(),
+        version: include_str!("../data/id-tagging-schema/SOURCE.txt").split_whitespace().nth(1).unwrap_or("").into(),
         description: "Community presets from the iD editor's tagging schema (ISC license)".into(),
         fields: out_fields,
         presets: out,

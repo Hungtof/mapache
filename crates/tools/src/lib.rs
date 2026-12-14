@@ -88,6 +88,9 @@ pub trait Tool: Send + Sync {
     fn arrow_params(&self) -> [Option<&'static str>; 2] {
         [None, None]
     }
+    fn mechanical(&self) -> bool {
+        false
+    }
 }
 
 pub fn check_params(info: &ToolInfo, params: &Value) -> Result<(), String> {

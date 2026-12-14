@@ -163,7 +163,7 @@ y documentación 📖.
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/pyrog"><img src="https://avatars.githubusercontent.com/u/2158081?v=4?s=80" width="80px;" alt="Yves Pratter"/><br /><sub><b>Yves Pratter</b></sub></a><br /><a href="#ideas-pyrog" title="Ideas, Planning, & Feedback">💡</a> <a href="https://github.com/oxcar/mapache/issues?q=author%3Apyrog" title="Bug reports">🪲</a></td>
     </tr>
     <tr>
-      <td align="center" valign="top" width="16.67%"><a href="https://github.com/mistenman"><img src="https://avatars.githubusercontent.com/u/22960424?v=4?s=80" width="80px;" alt="Mikael S."/><br /><sub><b>Mikael S.</b></sub></a><br /><a href="#ideas-mistenman" title="Ideas, Planning, & Feedback">💡</a></td>
+      <td align="center" valign="top" width="16.67%"><a href="https://github.com/mistenman"><img src="https://avatars.githubusercontent.com/u/22960424?v=4?s=80" width="80px;" alt="Mikael S."/><br /><sub><b>Mikael S.</b></sub></a><br /><a href="#ideas-mistenman" title="Ideas, Planning, & Feedback">💡</a> <a href="https://github.com/oxcar/mapache/issues?q=author%3Amistenman" title="Bug reports">🪲</a></td>
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/mellangr"><img src="https://avatars.githubusercontent.com/u/20912330?v=4?s=80" width="80px;" alt="mellangr"/><br /><sub><b>mellangr</b></sub></a><br /><a href="#ideas-mellangr" title="Ideas, Planning, & Feedback">💡</a></td>
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/patricks"><img src="https://avatars.githubusercontent.com/u/132167?v=4?s=80" width="80px;" alt="Patrick"/><br /><sub><b>Patrick</b></sub></a><br /><a href="#ideas-patricks" title="Ideas, Planning, & Feedback">💡</a></td>
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/StC-OSM"><img src="https://avatars.githubusercontent.com/u/100076956?v=4?s=80" width="80px;" alt="StC-OSM"/><br /><sub><b>StC-OSM</b></sub></a><br /><a href="#ideas-StC-OSM" title="Ideas, Planning, & Feedback">💡</a></td>
@@ -172,6 +172,7 @@ y documentación 📖.
     </tr>
     <tr>
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/ShiauPa46"><img src="https://avatars.githubusercontent.com/u/175497877?v=4?s=80" width="80px;" alt="晓怕ShiauPa"/><br /><sub><b>晓怕ShiauPa</b></sub></a><br /><a href="#ideas-ShiauPa46" title="Ideas, Planning, & Feedback">💡</a></td>
+      <td align="center" valign="top" width="16.67%"><a href="https://github.com/LaoshuBaby"><img src="https://avatars.githubusercontent.com/u/42690037?v=4?s=80" width="80px;" alt="快乐的老鼠宝宝"/><br /><sub><b>快乐的老鼠宝宝</b></sub></a><br /><a href="#ideas-LaoshuBaby" title="Ideas, Planning, & Feedback">💡</a></td>
     </tr>
   </tbody>
 </table>

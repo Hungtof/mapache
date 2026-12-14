@@ -124,6 +124,7 @@ pub struct Step<'a> {
     pub at: SystemTime,
     pub summary: &'a Summary,
     pub by: Option<&'a str>,
+    pub mechanical: bool,
 }
 
 #[derive(Default)]
@@ -149,9 +150,18 @@ pub struct History {
 
 #[derive(Default, Clone)]
 pub struct Base {
+    pub steps: Vec<PastSteps>,
     pub tags: rustc_hash::FxHashMap<Prim, crate::dataset::Tags>,
     pub coords: rustc_hash::FxHashMap<crate::NodeIdx, crate::LatLon>,
     pub nodes: rustc_hash::FxHashMap<crate::WayIdx, Vec<crate::NodeIdx>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PastSteps {
+    pub name: String,
+    pub by: Option<String>,
+    pub mechanical: bool,
+    pub touched: Vec<Prim>,
 }
 
 impl History {
@@ -267,8 +277,9 @@ impl History {
                 }
             }
         }
-        let mut b = Base::default();
-        for p in ds.changes().modified {
+        let changes = ds.changes();
+        let mut b = Base { steps: self.past_steps(&changes), ..Default::default() };
+        for p in changes.modified {
             if let Some(t) = all.tags.remove(&p) {
                 b.tags.insert(p, t);
             }
@@ -287,6 +298,35 @@ impl History {
             }
         }
         b
+    }
+
+    fn past_steps(&self, changes: &crate::Changes) -> Vec<PastSteps> {
+        let entries = self.undo.iter().filter(|e| e.mechanical || e.by.is_some());
+        if self.base.steps.is_empty() && entries.count() == 0 {
+            return Vec::new();
+        }
+        let pending: rustc_hash::FxHashSet<Prim> = changes.created.iter().chain(&changes.modified).chain(&changes.deleted).copied().collect();
+        let mut out: Vec<PastSteps> = Vec::new();
+        let mut add = |name: &str, by: Option<&str>, mechanical: bool, touched: &mut dyn Iterator<Item = Prim>| {
+            let name = if mechanical && by.is_none() { name } else { "" };
+            let i = out.iter().position(|s| s.name == name && s.by.as_deref() == by && s.mechanical == mechanical).unwrap_or_else(|| {
+                out.push(PastSteps { name: name.to_string(), by: by.map(str::to_string), mechanical, touched: Vec::new() });
+                out.len() - 1
+            });
+            out[i].touched.extend(touched.filter(|p| pending.contains(p)));
+        };
+        for s in &self.base.steps {
+            add(&s.name, s.by.as_deref(), s.mechanical, &mut s.touched.iter().copied());
+        }
+        for e in &self.undo {
+            add(&e.name, e.by.as_deref(), e.mechanical, &mut e.edits.iter().map(Edit::prim));
+        }
+        for s in &mut out {
+            s.touched.sort_unstable();
+            s.touched.dedup();
+        }
+        out.retain(|s| !s.touched.is_empty());
+        out
     }
 
     pub fn original_coord(&self, n: crate::NodeIdx) -> Option<crate::LatLon> {
@@ -370,11 +410,12 @@ impl History {
     }
 
     pub fn changed_since(&self, n: usize) -> (usize, Option<&str>) {
-        let tail = self.undo.get(n..).unwrap_or(&[]);
-        let mut v: Vec<crate::Prim> = tail.iter().flat_map(|e| e.edits.iter().map(Edit::prim)).collect();
-        v.sort_unstable();
-        v.dedup();
-        (v.len(), tail.last().map(|e| e.name.as_str()))
+        let last = self.undo.get(n..).and_then(|tail| tail.last());
+        (self.touched_since(n).len(), last.map(|e| e.name.as_str()))
+    }
+
+    pub fn touched_since(&self, n: usize) -> Vec<crate::Prim> {
+        touched(self.undo.get(n..).unwrap_or(&[]).iter())
     }
 
     pub fn recent_changes(&self, k: usize, done: bool) -> (Vec<crate::Prim>, Vec<crate::LatLon>) {
@@ -397,9 +438,20 @@ impl History {
 
     pub fn agents(&self) -> Vec<&str> {
         let mut v: Vec<&str> = Vec::new();
-        for b in self.undo.iter().filter_map(|e| e.by.as_deref()) {
+        for b in self.base.steps.iter().filter_map(|s| s.by.as_deref()).chain(self.undo.iter().filter_map(|e| e.by.as_deref())) {
             if !v.contains(&b) {
                 v.push(b);
+            }
+        }
+        v
+    }
+
+    pub fn mechanical_names(&self) -> Vec<&str> {
+        let mut v: Vec<&str> = Vec::new();
+        let base = self.base.steps.iter().filter(|s| s.mechanical && s.by.is_none()).map(|s| s.name.as_str());
+        for n in base.chain(self.undo.iter().filter(|e| e.mechanical && e.by.is_none()).map(|e| e.name.as_str())) {
+            if !v.contains(&n) {
+                v.push(n);
             }
         }
         v
@@ -414,7 +466,7 @@ impl History {
     }
 
     pub fn touched_by_agent(&self, name: &str) -> Vec<crate::Prim> {
-        self.touched_where(|e| e.by.as_deref() == Some(name))
+        self.touched_where(|by, _| by == Some(name))
     }
 
     pub fn agent_steps(&self, name: &str) -> (usize, usize) {
@@ -423,14 +475,22 @@ impl History {
         (all, on_top)
     }
 
-    fn touched_by(&self, agents: bool) -> Vec<crate::Prim> {
-        self.touched_where(|e| e.by.is_some() == agents)
+    pub fn agent_has_past_steps(&self, name: &str) -> bool {
+        self.base.steps.iter().any(|s| s.by.as_deref() == Some(name))
     }
 
-    fn touched_where(&self, pick: impl Fn(&Entry) -> bool) -> Vec<crate::Prim> {
-        let mut v: Vec<crate::Prim> = self.undo.iter().filter(|e| pick(e)).flat_map(|e| e.edits.iter().map(Edit::prim)).collect();
-        v.sort_unstable();
-        v.dedup();
+    fn touched_by(&self, agents: bool) -> Vec<crate::Prim> {
+        self.touched_where(|by, _| by.is_some() == agents)
+    }
+
+    fn touched_where(&self, pick: impl Fn(Option<&str>, bool) -> bool) -> Vec<crate::Prim> {
+        let mut v = touched(self.undo.iter().filter(|e| pick(e.by.as_deref(), e.mechanical)));
+        let before = v.len();
+        v.extend(self.base.steps.iter().filter(|s| pick(s.by.as_deref(), s.mechanical)).flat_map(|s| &s.touched));
+        if v.len() > before {
+            v.sort_unstable();
+            v.dedup();
+        }
         v
     }
 
@@ -440,8 +500,8 @@ impl History {
         }
     }
 
-    pub fn touched_mechanically(&self) -> Vec<crate::Prim> {
-        self.touched_where(|e| e.mechanical)
+    pub fn touched_automatically(&self) -> Vec<crate::Prim> {
+        self.touched_where(|by, mechanical| mechanical || by.is_some())
     }
 
     pub fn squash(&mut self, since: usize, name: &str) -> bool {
@@ -469,9 +529,16 @@ impl History {
     }
 }
 
+fn touched<'a>(steps: impl Iterator<Item = &'a Entry>) -> Vec<crate::Prim> {
+    let mut v: Vec<crate::Prim> = steps.flat_map(|e| e.edits.iter().map(Edit::prim)).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
 impl Entry {
     fn step(&self) -> Step<'_> {
-        Step { name: &self.name, at: self.at, summary: &self.summary, by: self.by.as_deref() }
+        Step { name: &self.name, at: self.at, summary: &self.summary, by: self.by.as_deref(), mechanical: self.mechanical }
     }
 }
 
@@ -605,17 +672,58 @@ mod tests {
         };
         let c = tag(&mut ds, a, "x");
         h.commit(&mut ds, c);
-        assert!(h.touched_mechanically().is_empty(), "a step is the user's own by default");
+        assert!(h.touched_automatically().is_empty(), "a step is the user's own by default");
         let c = tag(&mut ds, b, "y");
         h.commit(&mut ds, c);
         h.mark_mechanical();
-        assert_eq!(h.touched_mechanically(), [Prim::Node(b)], "only the marked step");
+        assert_eq!(h.touched_automatically(), [Prim::Node(b)], "only the marked step");
         h.undo(&mut ds);
-        assert!(h.touched_mechanically().is_empty());
+        assert!(h.touched_automatically().is_empty());
         h.redo(&mut ds);
-        assert_eq!(h.touched_mechanically(), [Prim::Node(b)]);
+        assert_eq!(h.touched_automatically(), [Prim::Node(b)]);
         h.squash(0, "batch");
-        assert_eq!(h.touched_mechanically(), [Prim::Node(a), Prim::Node(b)]);
+        assert_eq!(h.touched_automatically(), [Prim::Node(a), Prim::Node(b)]);
+    }
+
+    #[test]
+    fn a_base_keeps_who_made_the_steps() {
+        let mut ds = DataSet::new();
+        let [a, b, c, d] = [1, 2, 3, 4].map(|id| ds.load_node(Meta { id, version: 1, ..Default::default() }, Default::default(), LatLon::from_degrees(0.0, 0.0)));
+        ds.finish_load();
+        let mut h = History::default();
+        let tag = |ds: &mut DataSet, name: &str, n, v| {
+            let mut c = Command::new(name);
+            c.push(Edit::Tags { prim: Prim::Node(n), tags: ds.tags_with(Prim::Node(n), [("name", Some(v))]) });
+            c.push(Edit::Flags { prim: Prim::Node(n), flags: crate::flags::MODIFIED });
+            c
+        };
+        let cmd = tag(&mut ds, "Tag", a, "x");
+        h.commit(&mut ds, cmd);
+        assert!(h.base_of(&ds).steps.is_empty(), "all the user's: nothing to say");
+        let cmd = tag(&mut ds, "Replace", b, "y");
+        h.commit(&mut ds, cmd);
+        h.mark_mechanical();
+        let cmd = tag(&mut ds, "Tag", c, "z");
+        h.commit_by(&mut ds, cmd, Some("agent".into()));
+        let cmd = tag(&mut ds, "Replace", d, "w");
+        h.commit(&mut ds, cmd);
+        h.mark_mechanical();
+        h.undo(&mut ds);
+        let mut next = History::default();
+        next.set_base(h.base_of(&ds));
+        let says = |h: &History| (h.touched_by_user(), h.touched_by_agents(), h.touched_automatically(), h.mechanical_names().join(","), h.agents().join(","));
+        assert_eq!(says(&next), says(&h));
+        assert_eq!(says(&next), (vec![Prim::Node(a), Prim::Node(b)], vec![Prim::Node(c)], vec![Prim::Node(b), Prim::Node(c)], "Replace".into(), "agent".into()));
+        assert!(!next.can_undo() && next.touched_since(0).is_empty());
+        assert!(next.agent_steps("agent") == (0, 0) && next.agent_has_past_steps("agent") && !h.agent_has_past_steps("agent"));
+        let cmd = tag(&mut ds, "Replace", d, "w");
+        next.commit(&mut ds, cmd);
+        next.mark_mechanical();
+        assert_eq!(next.touched_automatically(), [b, c, d].map(Prim::Node));
+        assert_eq!(next.base_of(&ds).steps.len(), 3, "the user's, the replacements, the agent's");
+        let m = ds.meta(Prim::Node(c)).flags & !crate::flags::MODIFIED;
+        ds.apply_all(vec![Edit::Flags { prim: Prim::Node(c), flags: m }]);
+        assert!(next.base_of(&ds).steps.iter().all(|s| s.by.is_none()));
     }
 
     #[test]

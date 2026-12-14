@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::loader::Pending;
 
 use eframe::egui::{self, RichText};
@@ -29,6 +31,9 @@ pub struct Notes {
     draft_for: Option<i64>,
     sending_new: bool,
     pub as_user: Option<String>,
+    hidden: BTreeSet<i64>,
+    hidden_on: Option<String>,
+    hidden_changed: bool,
 }
 
 pub enum Ask {
@@ -37,6 +42,37 @@ pub enum Ask {
 }
 
 impl Notes {
+    pub fn is_hidden(&self, id: i64) -> bool {
+        self.hidden.contains(&id)
+    }
+
+    pub fn set_hidden(&mut self, id: i64, hide: bool) {
+        self.hidden_changed |= if hide { self.hidden.insert(id) } else { self.hidden.remove(&id) };
+        if hide && self.open == Some(id) {
+            self.open = None;
+        }
+    }
+
+    pub fn keep_hidden(&mut self, server: &str, saved: &mut BTreeMap<String, BTreeSet<i64>>) -> bool {
+        let changed = std::mem::take(&mut self.hidden_changed);
+        if let Some(on) = self.hidden_on.as_ref().filter(|_| changed) {
+            if self.hidden.is_empty() {
+                saved.remove(on);
+            } else {
+                saved.insert(on.clone(), self.hidden.clone());
+            }
+        }
+        if self.hidden_on.as_deref() != Some(server) {
+            self.hidden = saved.get(server).cloned().unwrap_or_default();
+            self.hidden_on = Some(server.to_string());
+        }
+        changed
+    }
+
+    pub fn on_map(&self, lit: Option<i64>) -> impl Iterator<Item = &Note> {
+        self.notes.iter().filter(move |n| self.enabled && (!self.is_hidden(n.id) || self.open == Some(n.id) || lit == Some(n.id)))
+    }
+
     pub fn tick(&mut self, editor: &Editor, ctx: &egui::Context, view: BBox, scale: f64) {
         if let Some(rx) = &self.rx
             && let Some(r) = rx.take()
@@ -160,6 +196,16 @@ impl Notes {
                 let (text, status) = if note.open { (crate::i18n::trc("note", "open"), crate::ui::Status::Error) } else { (crate::i18n::trc("note", "resolved"), crate::ui::Status::Good) };
                 crate::ui::status_pill(ui, status, text);
                 crate::ui::web_link(ui, tr("Open on the website"), mapache_io::url::note_page(web, id));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if self.is_hidden(id) {
+                        if ui.button(icons::with("eye", tr("Show again"))).clicked() {
+                            self.set_hidden(id, false);
+                        }
+                    } else if ui.button(icons::with("eye-off", tr("Hide"))).on_hover_text(tr("Only for you. It stays under Hidden in the layer list")).clicked() {
+                        self.set_hidden(id, true);
+                        ctx.request_repaint();
+                    }
+                });
             });
             ui.separator();
             crate::ui::Scroll::vertical().max_height(220.0).auto_shrink([false, false]).show(ui, |ui| {
@@ -214,5 +260,38 @@ impl Notes {
             self.error = None;
         }
         ask
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn note(id: i64) -> Note {
+        Note { id, at: LatLon::from_degrees(0.0, 0.0), open: true, comments: Vec::new() }
+    }
+
+    #[test]
+    fn hidden_notes_stay_off_the_map_and_in_the_settings() {
+        let mut saved = BTreeMap::new();
+        let mut n = Notes { enabled: true, notes: vec![note(1), note(2)], ..Default::default() };
+        let drawn = |n: &Notes, lit| n.on_map(lit).map(|n| n.id).collect::<Vec<_>>();
+        assert!(!n.keep_hidden("live", &mut saved));
+        n.open = Some(1);
+        n.set_hidden(1, true);
+        assert_eq!((n.open, drawn(&n, None)), (None, vec![2]));
+        assert_eq!(drawn(&n, Some(1)), [1, 2]);
+        n.open = Some(1);
+        assert_eq!(drawn(&n, None), [1, 2]);
+        assert!(n.keep_hidden("live", &mut saved) && !n.keep_hidden("live", &mut saved));
+        assert!(!n.keep_hidden("dev", &mut saved) && !n.is_hidden(1));
+        n.set_hidden(7, true);
+        assert!(n.keep_hidden("live", &mut saved));
+        assert!(n.is_hidden(1) && !n.is_hidden(7) && saved["dev"].contains(&7));
+        let mut n = Notes::default();
+        n.keep_hidden("live", &mut saved);
+        assert!(n.is_hidden(1));
+        n.set_hidden(1, false);
+        assert!(n.keep_hidden("live", &mut saved) && !saved.contains_key("live"));
     }
 }

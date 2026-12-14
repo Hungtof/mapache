@@ -301,6 +301,7 @@ impl Field {
             (!self.key.is_empty() && k == self.key)
                 || (self.numbered && self.has_key(k))
                 || self.keys.iter().any(|x| x == k)
+                || self.address_part(k).is_some()
                 || (prefix && k.len() > self.key.len() && k.starts_with(self.key.as_str()))
                 || (localized && k.strip_prefix(self.key.as_str()).and_then(|r| r.strip_prefix(':')).is_some_and(languages::is_language_code))
         })
@@ -418,6 +419,34 @@ pub struct Deprecation {
     pub replace: BTreeMap<String, String>,
 }
 
+impl Deprecation {
+    pub fn filled(value: &str, taken: &[&str]) -> String {
+        let mut parts = value.split('$');
+        let mut out = parts.next().unwrap_or("").to_string();
+        for part in parts {
+            let digits = part.len() - part.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+            match part[..digits].parse::<usize>().ok().and_then(|n| taken.get(n.checked_sub(1)?)) {
+                Some(t) => {
+                    out.push_str(t);
+                    out.push_str(&part[digits..]);
+                }
+                None => {
+                    out.push('$');
+                    out.push_str(part);
+                }
+            }
+        }
+        out
+    }
+
+    pub fn unfilled(&self) -> Option<&str> {
+        let any = self.old.values().filter(|v| *v == "*").count();
+        let taken = vec![""; any];
+        let number = |v: &str| v.split('$').skip(1).any(|p| p.starts_with(|c: char| c.is_ascii_digit()));
+        self.replace.values().find(|v| any > 0 && number(&Self::filled(v, &taken))).map(String::as_str)
+    }
+}
+
 pub const BUILT_IN: &str = "id-tagging-schema";
 
 impl Pack {
@@ -457,6 +486,7 @@ pub fn builtin_packs_in(lang: &str) -> Vec<Pack> {
     vec![id]
 }
 
+pub mod address;
 pub mod area;
 pub mod idschema;
 pub mod languages;
@@ -812,14 +842,14 @@ impl PresetIndex {
     }
 
     pub fn changes_for(&self, ds: &DataSet, p: Prim, new: PresetRef) -> Vec<(String, Option<String>)> {
-        let mut changes = self.apply_changes(self.match_prim(ds, p), new);
+        let mut changes = self.apply_changes(self.match_prim(ds, p), new, |k| ds.tag(p, k));
         if is_superroute(ds, p) {
             changes.retain(|(k, v)| !(k == "type" && v.as_deref() == Some("route")));
         }
         changes
     }
 
-    fn apply_changes(&self, old: Option<PresetRef>, new: PresetRef) -> Vec<(String, Option<String>)> {
+    fn apply_changes<'a>(&self, old: Option<PresetRef>, new: PresetRef, now: impl Fn(&str) -> Option<&'a str>) -> Vec<(String, Option<String>)> {
         let mut changes: Vec<(String, Option<String>)> = Vec::new();
         if let Some(old) = old {
             let o = self.get(old);
@@ -831,6 +861,9 @@ impl PresetIndex {
         let p = self.get(new);
         let add = if p.add_tags.is_empty() { &p.tags } else { &p.add_tags };
         for (k, v) in add {
+            if v == "*" && !p.tags.contains_key(k) && now(k).is_some_and(|n| n != "no") && !changes.iter().any(|(kk, _)| kk == k) {
+                continue;
+            }
             let v = if v == "*" { "yes".to_string() } else { v.clone() };
             changes.retain(|(kk, _)| kk != k);
             changes.push((k.clone(), Some(v)));
@@ -957,11 +990,24 @@ mod tests {
     }
 
     #[test]
+    fn outdated_tags_take_several_values() {
+        let f = Deprecation::filled;
+        assert_eq!(f("$1", &["a", "b"]), "a");
+        assert_eq!(f("$2;$1 x", &["a", "b"]), "b;a x");
+        assert_eq!(f("$1", &["$2", "b"]), "$2");
+        assert_eq!((f("$5", &["a"]), f("$0 $", &["a"]), f("no", &["a"])), ("$5".into(), "$0 $".into(), "no".into()));
+        let d = |json: &str| serde_json::from_str::<Deprecation>(json).unwrap();
+        assert_eq!(d(r#"{"old":{"a":"*","b":"*"},"replace":{"c":"$2"}}"#).unfilled(), None);
+        assert_eq!(d(r#"{"old":{"a":"*"},"replace":{"c":"$2"}}"#).unfilled(), Some("$2"));
+        assert_eq!(d(r#"{"old":{"a":"b"},"replace":{"charge":"$5"}}"#).unfilled(), None, "a price");
+    }
+
+    #[test]
     fn spanish_presets_with_english_fallback_and_both_search_terms() {
         let idx = PresetIndex::builtin_in("es");
         let (ds, w) = ds_with(&[("building", "yes")], true);
         let r = idx.match_prim(&ds, w).unwrap();
-        assert_eq!(idx.get(r).name, "Edificio");
+        assert_eq!(idx.get(r).name, "Edificación");
         let name = &idx.pack_of(r).fields["name"];
         assert_eq!(name.label, "Nombre");
         for q in ["edificio", "building"] {
@@ -1225,7 +1271,7 @@ mod tests {
         let (ds, bare) = rel(&[("type", "multipolygon")]);
         let m = idx.match_prim(&ds, bare).unwrap();
         assert_eq!(idx.get(m).id, "type/multipolygon");
-        let ch = idx.apply_changes(Some(m), idx.find("landuse/forest").unwrap());
+        let ch = idx.apply_changes(Some(m), idx.find("landuse/forest").unwrap(), |_| None);
         assert_eq!(ch, vec![("landuse".to_string(), Some("forest".to_string()))]);
         let (ds, route) = rel(&[("type", "route"), ("route", "bus")]);
         assert_eq!(geometry_of(&ds, route), Geometry::Relation);
@@ -1236,7 +1282,7 @@ mod tests {
         let idx = PresetIndex::builtin();
         let old = idx.find("building").unwrap();
         let new = idx.find("building/house").unwrap();
-        let ch = idx.apply_changes(Some(old), new);
+        let ch = idx.apply_changes(Some(old), new, |_| None);
         assert_eq!(ch, vec![("building".to_string(), Some("house".to_string()))]);
     }
 

@@ -25,6 +25,7 @@ licenses; on macOS, in the Mapache menu).
 | Map point icons: Röntgen | `crates/app/assets/poi/` | CC BY 4.0 — © Sergey Vartanov, https://github.com/enzet/Roentgen |
 | country-coder's borders (countries and regions by place) | `crates/core/data/` | ISC (`country-coder-LICENSE.md`) |
 | iD tagging schema (presets, fields, translations, deprecated tags) | `crates/presets/data/`, `crates/validator/data/`, `packs/id-tagging-schema/` | ISC (`id-tagging-schema/LICENSE.md`) |
+| iD's address formats (how addresses are written in each country) | `crates/presets/data/id-editor/` | ISC (`id-editor/LICENSE.md`) |
 | tag2link (where tags' values are seen on other sites: the link under a value) | `crates/packs/data/tag2link/`, `packs/tag2link/` | ISC — © 2020 Simon Legner (`tag2link/LICENSE`) |
 | Packs of `packs/` (catalog, default packs, examples) | compiled into the app | each one's own (its `catalog.json` entry and README); only licences that allow redistribution |
 | OpenSidewalkMap's pathway ontology (`pathways_oswm.owl`) | `packs/oswm/`, compiled into the app | MIT — © 2023 Kauê de Moraes Vestena (`packs/oswm/LICENSE`) |

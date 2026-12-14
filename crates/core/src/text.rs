@@ -57,6 +57,12 @@ pub fn words(s: &str) -> Vec<String> {
     out
 }
 
+pub fn says(name: &str, number: &str) -> bool {
+    let (name, number) = (name.to_lowercase(), number.to_lowercase());
+    let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+    name.match_indices(&number).any(|(i, _)| edge(name[..i].chars().next_back()) && edge(name[i + number.len()..].chars().next()))
+}
+
 pub fn capitalize(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()

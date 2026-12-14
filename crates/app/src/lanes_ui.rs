@@ -89,7 +89,7 @@ pub(crate) fn park_depth(how: u8) -> f32 {
     mapache_mod_lanes::tags::parking_depth([None, Some("diagonal"), Some("perpendicular")][how.min(2) as usize])
 }
 
-pub(crate) const BIKE_M: f32 = 1.5;
+pub(crate) use mapache_mod_lanes::tags::BIKE_M;
 
 impl Strip {
     pub(crate) fn width(self, metres_of: &dyn Fn(&str, usize) -> Option<f32>, default_m: f32) -> f32 {
@@ -171,7 +171,12 @@ fn may_change<'a>(from: Option<Strip>, to: Option<Strip>, change: impl Fn(&str, 
     }
 }
 
-pub(crate) fn change_lines<'a>(a: Option<Strip>, b: Option<Strip>, change: impl Fn(&str, usize) -> Option<&'a str> + Copy) -> Vec<(f32, bool)> {
+pub(crate) fn change_lines<'a>(a: Option<Strip>, b: Option<Strip>, change: impl Fn(&str, usize) -> Option<&'a str> + Copy, cycle: impl Fn(&str, usize) -> bool) -> Vec<(f32, bool)> {
+    let is = |s: Option<Strip>, f: &dyn Fn(&str, usize) -> bool| matches!(s, Some(Strip::Lane(d, i)) if f(d, i));
+    let said = |d: &str, i: usize| change(d, i).is_some_and(|c| !c.is_empty());
+    if (is(a, &cycle) || is(b, &cycle)) && !is(a, &said) && !is(b, &said) {
+        return vec![(0.0, false)];
+    }
     match (may_change(a, b, change), may_change(b, a, change)) {
         (true, true) => vec![(0.0, true)],
         (false, false) => vec![(0.0, false)],
@@ -214,7 +219,7 @@ pub fn centre_shift(l: &mapache_mod_lanes::tags::Lanes, default_m: f32) -> f32 {
 }
 
 pub(crate) fn laid(l: &mapache_mod_lanes::tags::Lanes, default_m: f32) -> (Vec<Strip>, Vec<f32>) {
-    let strips = strips(l.oneway, l.forward.len(), l.backward.len(), l.both_ways, &l.cycle, parks_of(l), l.left_hand);
+    let strips = strips(l.oneway, l.forward.len(), l.backward.len(), l.both_ways, &l.cycle_beside(), parks_of(l), l.left_hand);
     let m = metres_in(l);
     let widths: Vec<f32> = strips.iter().map(|s| s.width(&m, default_m) * default_m).collect();
     let mut edges = vec![-widths.iter().sum::<f32>() / 2.0];
@@ -337,9 +342,11 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
     let call = |dir: &str, k: &str, lane: Option<usize>, v: Option<String>| ActionCall::new(&p.action, json!({ "way": p.way, "direction": dir, "key": k, "lane": lane, "value": v }));
 
     let (nf, nb, nc) = if p.tagged { (p.forward.len(), p.backward.len(), p.both_ways) } else { (0, 0, 0) };
+    let counted = |lanes: &[PanelLane]| if p.tagged { lanes.iter().filter(|l| !l.uncounted).count() } else { 0 };
+    let (cf, cb) = (counted(&p.forward), counted(&p.backward));
     let shared = p.tagged && p.oneway == 0 && nf + nb == 0 && nc == 1;
     let park = [0, 1].map(|i| park_code(p.parking[i].kind.as_deref(), p.parking[i].orientation.as_deref()));
-    let strips = strips(p.oneway, nf, nb, nc, &p.cycle, park, p.left_hand);
+    let strips = strips(p.oneway, nf, nb, nc, &p.cycle_beside, park, p.left_hand);
     if p.left_hand {
         ui.label(crate::theme::hint(tr("Traffic drives on the left here.")));
     }
@@ -389,7 +396,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         }
     }
     let w = ui.available_width();
-    let metres_of = |d: &str, i: usize| lane_of(p, d, i).and_then(|l| l.width);
+    let metres_of = |d: &str, i: usize| lane_of(p, d, i).and_then(|l| l.width.or(l.cycle.then_some(BIKE_M)));
     if any_lane {
         let unit = w / strips.iter().map(|s| s.width(&metres_of, p.lane_width)).sum::<f32>().max(1.0);
         let mut x = ui.available_rect_before_wrap().left();
@@ -480,7 +487,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
             _ if k == 0 => {}
             Mark::Dashed | Mark::Yellow if p.markings == Some(false) => {}
             Mark::Dashed => {
-                for (dx, dashed) in change_lines(k.checked_sub(1).map(|j| strips[j]), Some(*strip), |d, i| lane_of(p, d, i).map(|l| l.change.as_str())) {
+                for (dx, dashed) in change_lines(k.checked_sub(1).map(|j| strips[j]), Some(*strip), |d, i| lane_of(p, d, i).map(|l| l.change.as_str()), |d, i| lane_of(p, d, i).is_some_and(|l| l.cycle)) {
                     let line = line.map(|q| q + Vec2::new(dx * 2.0, 0.0));
                     if dashed {
                         painter.extend(Shape::dashed_line(&line, Stroke::new(1.5, white), 8.0, 6.0));
@@ -537,6 +544,10 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
             painter.rect_filled(r.shrink2(Vec2::new(1.0, 0.0)), 0.0, colours().0.gamma_multiply(0.8));
             painter.text(egui::pos2(r.center().x, r.top() + 10.0), egui::Align2::CENTER_CENTER, "BUS", egui::FontId::proportional(10.0), white);
         }
+        let cycle = lane.is_some_and(|l| l.cycle);
+        if cycle {
+            painter.rect_filled(r, 2.0, colours().1.gamma_multiply(0.75));
+        }
         let resp = ui.interact(r, ui.scope_id().with(("lane", k)), Sense::click());
         let picked = pick.as_ref().is_some_and(|(d, i)| d == dir && *i == index);
         if picked {
@@ -561,7 +572,10 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                 painter.galley(c - g.size() / 2.0, g, white);
             }
         }
-        if names.is_empty() {
+        if cycle && names.is_empty() {
+            let font = egui::FontId::proportional((r.width() * 0.7).min(18.0));
+            painter.text(r.center(), egui::Align2::CENTER_CENTER, icons::icon("bike"), font, white);
+        } else if names.is_empty() {
             painter.circle_filled(r.center(), 2.0, Color32::from_white_alpha(90));
         }
         if lane.is_some_and(|l| l.access.iter().any(|v| !v.is_empty())) {
@@ -652,13 +666,13 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
             1 | -1 => {
                 ui.horizontal(|ui| {
                     ui.label(tr("Lanes"));
-                    let (dir, n) = if p.oneway == 1 { ("forward", nf) } else { ("backward", nb) };
+                    let (dir, n) = if p.oneway == 1 { ("forward", cf) } else { ("backward", cb) };
                     count(ui, dir, n, out);
                 });
             }
             _ => {
-                let along = ("forward", "arrow-up", nf, tr("Along the way"));
-                let against = ("backward", "arrow-down", nb, tr("Against the way"));
+                let along = ("forward", "arrow-up", cf, tr("Along the way"));
+                let against = ("backward", "arrow-down", cb, tr("Against the way"));
                 let order = if p.left_hand { [along, against] } else { [against, along] };
                 sides(ui, m, tr("Lanes"), |ui, side, w| {
                     let (dir, icon, n, name) = order[side];
@@ -668,6 +682,18 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                         ui.label(icons::icon(icon)).on_hover_text(name);
                         count(ui, dir, n, out).on_hover_text(name);
                     });
+                });
+            }
+        }
+        for (dir, lanes, n, way) in [("forward", &p.forward, cf, "lanes:forward"), ("backward", &p.backward, cb, "lanes:backward")] {
+            let all = lanes.iter().filter(|l| !l.no_cars || !l.uncounted).count();
+            if p.tagged && all > n {
+                let key = if p.oneway == 0 { way } else { "lanes" };
+                ui.horizontal_wrapped(|ui| {
+                    crate::ui::notice(ui, crate::ui::Status::Warning, &trf("The lane tags say {n} lanes, not {count}", &[("n", &all), ("count", &n)]));
+                    if ui.button(trf("Use {tag}", &[("tag", &format!("{key}={all}"))])).clicked() {
+                        out.push(call(dir, "count", None, Some(all.to_string())));
+                    }
                 });
             }
         }
@@ -790,7 +816,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                 }
                 ui.horizontal(|ui| {
                     ui.label(tr("Width"));
-                    let now = lane.width.unwrap_or(p.lane_width);
+                    let now = lane.width.unwrap_or(if lane.cycle { BIKE_M } else { p.lane_width });
                     let step = |m: f32| Some(format!("{}", ((m * 4.0).round() / 4.0).clamp(1.0, 8.0)));
                     let text = trf("{m} m", &[("m", &format!("{:.2}", now))]);
                     let by = crate::ui::stepper(ui, now > 1.0, now < 8.0, |ui| {

@@ -1304,7 +1304,7 @@ impl App {
                         l.name = f.meta.name.clone();
                         l.path = f.meta.source.clone().filter(|p| p.is_file());
                         l.mark_unsaved();
-                        autosave::restore_before(l, &f.meta);
+                        autosave::restore_before(l, &f.meta.before);
                     }
                     autosave::discard(&f);
                     self.zoom_pending = true;
@@ -2865,7 +2865,7 @@ impl App {
             return match r {
                 Ok(_) => {
                     self.set_status(i18n::trnf("Macro {name}: {n} action, one undo step", "Macro {name}: {n} actions, one undo step", n, &[("name", &name)]));
-                    self.editor.layer().map_or(0, |l| l.history.changed_since(before).0)
+                    self.editor.layer().map_or(0, |l| mapache_editor::review::listed_among(&l.ds, &l.ds.changes(), &l.history.touched_since(before)))
                 }
                 Err(e) => {
                     self.set_status(trf("⚠ {name}: {e}", &[("name", &name), ("e", &i18n::tr_msg(&e))]));
@@ -3251,7 +3251,7 @@ impl App {
             version: session::VERSION,
             view: (center.lat(), center.lon(), self.map.scale),
             active: self.editor.active_index(),
-            layers: self.editor.layers().iter().map(|l| session::DataEntry { name: l.name.clone(), path: l.path.clone(), visible: l.visible, unsaved: l.is_dirty() }).collect(),
+            layers: self.editor.layers().iter().map(|l| session::DataEntry { name: l.name.clone(), path: l.path.clone(), visible: l.visible, unsaved: l.is_dirty(), before: autosave::before(l) }).collect(),
             references: self
                 .editor
                 .references()
@@ -3326,6 +3326,7 @@ impl App {
                 if entry.unsaved {
                     l.mark_unsaved();
                 }
+                autosave::restore_before(l, &entry.before);
             }
         }
         if let Some(i) = file.active.filter(|&i| i < self.editor.layers().len()) {
@@ -4613,6 +4614,10 @@ impl eframe::App for App {
                 let recent_comments = mapache_editor::config::texts_of(&self.settings.recent_comments, &key);
                 let recent_sources = mapache_editor::config::texts_of(&self.settings.recent_sources, &key);
                 let recent_tags = mapache_editor::config::texts_of(&self.settings.recent_changeset_tags, &key);
+                let allowance = user.as_ref().and_then(|u| {
+                    self.changesets.update(&self.editor, &ctx, &server, u);
+                    self.changesets.allowance(&self.editor, &ctx, &server, u, self.review.changes.len())
+                });
                 let acc = review::AccountView {
                     server: &server.name,
                     web: &server.web,
@@ -4626,14 +4631,12 @@ impl eframe::App for App {
                     blocker: self.editor.layer().and_then(|l| l.upload_blocker(&server)).map(|b| i18n::tr_msg(&b)),
                     can_match: self.editor.layer().filter(|l| l.server().is_none() && l.ds.has_server_objects() && !l.ds.upload_never).map(|_| server.key()),
                     open_changesets: self.changesets.open_ones(),
+                    allowance,
                     imagery_used: self.editor.layer().and_then(|l| self.imagery_used.get(&l.uid)).map(|u| u.1.as_slice()).unwrap_or_default(),
                     recent_comments: &recent_comments,
                     recent_sources: &recent_sources,
                     recent_tags: &recent_tags,
                 };
-                if let Some(u) = &user {
-                    self.changesets.ensure(&self.editor, &ctx, &server, u);
-                }
                 let outs = self.review.ui(ui, &self.editor, &acc);
                 for o in outs {
                     match o {
@@ -5240,14 +5243,17 @@ impl eframe::App for App {
                 self.set_status(tr("⚠ Mapillary needs a client token. Paste it in Settings → Services").into());
             }
         }
-        self.map.notes = if self.notes.enabled { self.notes.notes.iter().map(|n| (n.at, n.open)).collect() } else { Vec::new() };
-        self.map.note_lit = self.outliner.note_hover.and_then(|id| self.notes.notes.iter().position(|n| n.id == id));
+        if self.notes.keep_hidden(&server.web, &mut self.settings.hidden_notes) {
+            self.save_settings();
+        }
+        self.map.note_lit = self.outliner.note_hover;
+        self.map.notes = self.notes.on_map(self.map.note_lit).map(|n| (n.id, n.at, n.open)).collect();
         self.map.new_note_at = self.notes.new_at;
         if std::env::var_os("MAPACHE_OPEN_NOTE").is_some() && self.notes.open.is_none() {
             self.notes.open = self.notes.notes.first().map(|n| n.id);
         }
-        if let Some(i) = self.map.note_clicked.take() {
-            self.notes.open = self.notes.notes.get(i).map(|n| n.id);
+        if let Some(id) = self.map.note_clicked.take() {
+            self.notes.open = Some(id);
         }
         if let Some(at) = self.map.note_placed.take() {
             self.notes.new_at = Some(at);

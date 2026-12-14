@@ -428,7 +428,6 @@ mod tests {
 
     #[test]
     fn a_key_the_menu_cant_show_follows_the_keymap() {
-        let _turn = crate::i18n::LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         let ed = Editor::new();
         let mut keys = crate::keymap::Keymap::new(&ed, BTreeMap::new(), "mapache");
         let label = |keys: &crate::keymap::Keymap, id: &str| {
@@ -470,7 +469,6 @@ mod tests {
 
     #[test]
     fn tools_in_sections_with_headers() {
-        let _turn = crate::i18n::LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         let mut ed = Editor::new();
         for m in mapache_modules::all() {
             ed.add_module(m, true);

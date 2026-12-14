@@ -428,7 +428,10 @@ Una vez conectado con Mapache abierto:
     agente, aparece marcado para que lo distingas.
   - En **Revisar y subir**, Mapache te recuerda que un agente participó
     en parte de los cambios y te ofrece añadir una mención en el
-    comentario del conjunto de cambios (tú decides si incluirla).
+    comentario del conjunto de cambios (tú decides si incluirla). A
+    partir de 10 objetos, también ofrece marcar el conjunto de cambios
+    como edición automatizada
+    ([Comprobar y subir](checking-and-uploading.md)).
 
 Para consultar la lista completa de herramientas MCP, recursos
 (`mapache://preset/{id}`, `mapache://tag/{tag}`, `mapache://packs`,

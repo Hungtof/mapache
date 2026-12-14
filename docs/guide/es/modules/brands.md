@@ -20,6 +20,13 @@ panel **Marca** aparece en la barra lateral derecha:
   panel muestra la entrada, su elemento de Wikidata y las etiquetas
   exactas que añadiría (`+`) o cambiaría (`~`). Haz clic en **Aplicar
   estas etiquetas** para aplicarlas todas de una vez.
+- **No es esta marca**: para un lugar que solo comparte el nombre (un
+  *Burger King* independiente). Escribe el elemento de Wikidata de la
+  marca en `not:brand:wikidata` (y lo quita de `brand:wikidata` si
+  estaba ahí), para que ni el panel ni el validador vuelvan a sugerirla,
+  en Mapache o en otros editores. Los operadores, las redes y las
+  banderas tienen la suya (`not:operator:wikidata`…). La entrada sigue
+  en el buscador: si la eliges, se quita de la etiqueta `not:`.
 - **Buscar marcas locales**: incluso en un objeto sin nombre (o si
   quieres cambiar de marca), puedes usar el buscador inferior para
   explorar y elegir entre las entradas del NSI correspondientes a ese

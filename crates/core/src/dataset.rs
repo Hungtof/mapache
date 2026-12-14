@@ -785,6 +785,22 @@ impl DataSet {
     pub fn label(&self, p: Prim) -> String {
         self.name_or_ref(p).map_or_else(|| self.osm_id(p).to_string(), str::to_string)
     }
+    pub fn from_to(&self, r: RelIdx) -> Option<String> {
+        let tag = |k: &str| self.tag(Prim::Relation(r), k).map(str::trim).filter(|v| !v.is_empty());
+        Some(format!("{} → {}", tag("from")?, tag("to")?))
+    }
+    pub fn title(&self, p: Prim) -> Option<String> {
+        let tag = |k: &str| self.tag(p, k).map(str::trim).filter(|v| !v.is_empty());
+        let called = match p {
+            Prim::Relation(r) => tag("name").map(str::to_string).or_else(|| self.from_to(r)),
+            _ => tag("name").map(str::to_string),
+        };
+        match (tag("ref"), called) {
+            (Some(r), Some(n)) if !matches!(p, Prim::Way(_)) && !crate::text::says(&n, r) => Some(format!("{r} · {n}")),
+            (_, Some(n)) => Some(n),
+            (r, None) => r.map(str::to_string),
+        }
+    }
     pub fn id_strings(&self, prims: impl IntoIterator<Item = Prim>) -> Vec<String> {
         prims.into_iter().map(|p| self.osm_id(p).to_string()).collect()
     }

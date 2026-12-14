@@ -61,6 +61,18 @@ impl Item {
         self.tags.iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_str())
     }
 
+    pub fn not_key(&self) -> String {
+        format!("not:{}:wikidata", self.kind.label())
+    }
+
+    pub fn ruled_out<'a>(&self, ds: &'a DataSet, p: Prim) -> impl Iterator<Item = &'a str> {
+        ds.tag(p, &self.not_key()).unwrap_or_default().split(';').map(str::trim).filter(|q| !q.is_empty())
+    }
+
+    pub fn is_ruled_out(&self, ds: &DataSet, p: Prim) -> bool {
+        self.wikidata().is_some_and(|w| self.ruled_out(ds, p).any(|q| q == w))
+    }
+
     pub fn preserves(&self, key: &str) -> bool {
         self.preserve.iter().any(|r| r.is_match(key))
     }
@@ -164,7 +176,7 @@ impl Index {
                 let Some(v) = ds.tag(p, key) else { continue };
                 for &i in self.by_name.get(&simplify(v)).into_iter().flatten() {
                     let it = &self.items[i as usize];
-                    if it.kind == kind && !found.contains(&i) && it.fits(ds, p) {
+                    if it.kind == kind && !found.contains(&i) && it.fits(ds, p) && !it.is_ruled_out(ds, p) {
                         found.push(i);
                     }
                 }

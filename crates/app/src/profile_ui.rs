@@ -381,6 +381,9 @@ pub fn show_generate(ui: &mut egui::Ui, g: &mapache_editor::module::GenerateForm
                 out.push(ActionCall::new("app.settings", json!({ "section": "modules" })));
             }
         });
+        if 2 * (g.ways.len() - g.drawn) >= crate::review::MANY_AT_ONCE {
+            crate::review::automated_edit_hint(ui);
+        }
         ui.add_space(crate::theme::space::XS);
         let go = ui
             .add_sized([ui.available_width(), crate::theme::ROW + crate::theme::space::S], egui::Button::new(icons::with("pen-line", tr("Create sidewalk ways"))))

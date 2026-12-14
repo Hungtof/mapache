@@ -265,6 +265,80 @@ mod crossing_tests {
         run(&mut ds, c, &arm, "type", None);
         assert!(ds.is_live(p));
         assert_eq!((ds.tag(p, "highway"), ds.tag(p, "crossing")), (Some("traffic_signals"), None));
+        let t = ds.tags_with(p, [("crossing", Some("traffic_signals"))]);
+        ds.apply_all(vec![mapache_core::Edit::Tags { prim: p, tags: t }]);
+        run(&mut ds, c, &arm, "type", Some("traffic_signals"));
+        assert_eq!((ds.tag(p, "highway"), ds.tag(p, "crossing"), ds.tag(p, "crossing:signals")), (Some("traffic_signals"), Some("traffic_signals"), Some("yes")));
+        let w = Prim::Way(crossings::crossing_way_at(&ds, node).unwrap());
+        assert_eq!((ds.tag(w, "crossing"), ds.tag(w, "crossing:signals")), (None, Some("yes")));
+    }
+
+    #[test]
+    fn an_old_crossing_tag_stays_unless_it_says_otherwise() {
+        let (mut ds, c) = crossroads(false);
+        let arm = east_arm(&ds, c);
+        run(&mut ds, c, &arm, "type", Some("marked"));
+        let arm = east_arm(&ds, c);
+        let a = mapache_mod_turns::junction::arms(&ds, c).into_iter().find(|x| x.id(&ds) == arm).unwrap();
+        let p = Prim::Node(crossings::find(&ds, c, &a).unwrap().node);
+        let cases = [
+            ("uncontrolled", "type", "marked", "uncontrolled"),
+            ("zebra", "type", "marked", "zebra"),
+            ("island", "type", "unmarked", "island"),
+            ("toucan", "type", "traffic_signals", "toucan"),
+            ("informal", "type", "unmarked", "informal"),
+            ("uncontrolled", "type", "traffic_signals", "traffic_signals"),
+            ("traffic_signals", "type", "marked", "marked"),
+            ("no", "type", "marked", "marked"),
+            ("uncontrolled", "markings", "zebra", "uncontrolled"),
+            ("uncontrolled", "markings", "no", "unmarked"),
+            ("unmarked", "markings", "lines", "marked"),
+            ("traffic_signals", "markings", "no", "traffic_signals"),
+        ];
+        for (old, key, value, want) in cases {
+            let t = ds.tags_with(p, [("crossing", Some(old)), ("crossing:markings", None), ("crossing:signals", None)]);
+            ds.apply_all(vec![mapache_core::Edit::Tags { prim: p, tags: t }]);
+            run(&mut ds, c, &arm, key, Some(value));
+            assert_eq!(ds.tag(p, "crossing"), Some(want), "{old}, {key} {value}");
+            if key == "type" {
+                assert_eq!(kind_shown(&ds, c, &arm), value, "{old}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_presets_write_the_same() {
+        let idx = mapache_presets::PresetIndex::new(mapache_packs::manage::bundled_presets("en"));
+        let (mut ds, c) = crossroads(false);
+        let arm = east_arm(&ds, c);
+        run(&mut ds, c, &arm, "type", Some("marked"));
+        let arm = east_arm(&ds, c);
+        let n = crossings::panel(&ds, c).arms.into_iter().find(|a| a.id == arm).unwrap().prims;
+        let keys = ["crossing", "crossing:markings", "crossing:signals"];
+        let said = |ds: &DataSet, p: Prim| keys.map(|k| ds.tag(p, k).map(str::to_string));
+        for markings in [None, Some("no"), Some("yes"), Some("zebra")] {
+            for signals in [None, Some("no"), Some("yes")] {
+                for (kind, preset) in [("unmarked", "unmarked"), ("marked", "uncontrolled"), ("traffic_signals", "traffic_signals")] {
+                    let before = |ds: &mut DataSet| {
+                        for &p in &n {
+                            let tags = ds.tags_with(p, [("crossing:markings", markings), ("crossing:signals", signals)]);
+                            ds.apply_all(vec![mapache_core::Edit::Tags { prim: p, tags }]);
+                        }
+                    };
+                    before(&mut ds);
+                    run(&mut ds, c, &arm, "type", Some(kind));
+                    let panel: Vec<_> = n.iter().map(|&p| said(&ds, p)).collect();
+                    before(&mut ds);
+                    for (&p, panel) in n.iter().zip(&panel) {
+                        let base = if matches!(p, Prim::Node(_)) { "highway/crossing" } else { "highway/footway/crossing" };
+                        let changes = idx.changes_for(&ds, p, idx.find(&format!("{base}/{preset}")).unwrap());
+                        let tags = ds.tags_with(p, changes.iter());
+                        ds.apply_all(vec![mapache_core::Edit::Tags { prim: p, tags }]);
+                        assert_eq!(&said(&ds, p), panel, "{markings:?} {signals:?} made {kind}, {base}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -292,7 +366,7 @@ mod crossing_tests {
         let a = mapache_mod_turns::junction::arms(&ds, c).into_iter().find(|x| x.id(&ds) == arm).unwrap();
         let f = crossings::find(&ds, c, &a).unwrap();
         for p in [Prim::Node(f.node), Prim::Way(f.way.unwrap())] {
-            let tags = ds.tags_with(p, [("crossing", None), ("crossing:markings", Some("zebra"))]);
+            let tags = ds.tags_with(p, [("crossing:markings", Some("zebra"))]);
             ds.apply_all(vec![mapache_core::Edit::Tags { prim: p, tags }]);
             assert_eq!((ds.tag(p, "crossing"), ds.tag(p, "crossing:signals")), (None, Some("yes")));
         }
@@ -307,6 +381,10 @@ mod crossing_tests {
 
     fn east_arm(ds: &DataSet, c: NodeIdx) -> String {
         mapache_mod_turns::junction::arms(ds, c).into_iter().find(|a| (a.bearing - 90.0).abs() < 1.0).unwrap().id(ds)
+    }
+
+    fn kind_shown(ds: &DataSet, c: NodeIdx, arm: &str) -> String {
+        crossings::panel(ds, c).arms.into_iter().find(|a| a.id == arm).unwrap().crossing
     }
 
     fn run(ds: &mut DataSet, c: NodeIdx, arm: &str, key: &str, value: Option<&str>) {
@@ -327,7 +405,7 @@ mod crossing_tests {
         let f = crossings::find(&ds, c, &mapache_mod_turns::junction::arms(&ds, c).into_iter().find(|x| x.id(&ds) == arm).unwrap()).unwrap();
         let w = f.way.unwrap();
         let wp = Prim::Way(w);
-        assert_eq!((ds.tag(wp, "footway"), ds.tag(wp, "crossing"), ds.tag(wp, "crossing:markings"), ds.tag(wp, "crossing:signals")), (Some("crossing"), Some("marked"), Some("yes"), Some("no")));
+        assert_eq!((ds.tag(wp, "footway"), ds.tag(wp, "crossing"), ds.tag(wp, "crossing:markings"), ds.tag(wp, "crossing:signals")), (Some("crossing"), None, Some("yes"), Some("no")));
         let nodes = &ds.way(w).nodes;
         assert_eq!(nodes.len(), 5);
         assert_eq!(nodes[2], f.node, "the road node in the middle");
@@ -345,7 +423,7 @@ mod crossing_tests {
         run(&mut ds, c, &arm, "kerb", Some("no"));
         assert!(kerbs.iter().all(|&k| ds.tag(Prim::Node(k), "kerb") == Some("no")));
         run(&mut ds, c, &arm, "markings", Some("zebra"));
-        assert_eq!((ds.tag(wp, "crossing"), ds.tag(wp, "crossing:markings")), (Some("marked"), Some("zebra")));
+        assert_eq!((ds.tag(wp, "crossing"), ds.tag(wp, "crossing:markings")), (None, Some("zebra")));
         for m in ["lines", "ladder"] {
             for p in [wp, Prim::Node(f.node)] {
                 let t = ds.tags_with(p, [("crossing", Some("unknown"))]);
@@ -356,18 +434,22 @@ mod crossing_tests {
                 assert_eq!((ds.tag(p, "crossing"), ds.tag(p, "crossing:markings")), (Some("marked"), Some(m)));
             }
         }
+        for p in [wp, Prim::Node(f.node)] {
+            let t = ds.tags_with(p, [("crossing", None::<&str>)]);
+            ds.apply_all(vec![mapache_core::Edit::Tags { prim: p, tags: t }]);
+        }
         run(&mut ds, c, &arm, "markings", Some("zebra"));
         run(&mut ds, c, &arm, "type", Some("marked"));
         assert_eq!(ds.tag(wp, "crossing:markings"), Some("zebra"), "marked keeps the kind of markings");
         run(&mut ds, c, &arm, "markings", Some("no"));
-        assert_eq!(ds.tag(Prim::Node(f.node), "crossing"), Some("unmarked"));
+        assert_eq!(kind_shown(&ds, c, &arm), "unmarked");
         run(&mut ds, c, &arm, "markings", Some("lines"));
         run(&mut ds, c, &arm, "type", Some("traffic_signals"));
         for p in [wp, Prim::Node(f.node)] {
-            assert_eq!((ds.tag(p, "crossing"), ds.tag(p, "crossing:signals"), ds.tag(p, "crossing:markings")), (Some("traffic_signals"), Some("yes"), Some("lines")));
+            assert_eq!((ds.tag(p, "crossing"), ds.tag(p, "crossing:signals"), ds.tag(p, "crossing:markings")), (None, Some("yes"), Some("lines")));
         }
         run(&mut ds, c, &arm, "type", Some("unmarked"));
-        assert_eq!((ds.tag(wp, "crossing:signals"), ds.tag(wp, "crossing:markings")), (Some("no"), Some("no")));
+        assert_eq!((ds.tag(wp, "crossing"), ds.tag(wp, "crossing:signals"), ds.tag(wp, "crossing:markings")), (None, Some("no"), Some("no")));
         run(&mut ds, c, &arm, "type", None);
         assert!(!ds.is_live(wp));
         assert!(kerbs.iter().all(|&k| !ds.is_live(Prim::Node(k))));
@@ -536,6 +618,29 @@ mod generate_tests {
     }
 
     #[test]
+    fn many_streets_at_once_are_an_automated_edit() {
+        let mut e = mapache_editor::Editor::new();
+        e.add_module(Box::new(crate::Sidewalks), true);
+        e.add_layer(mapache_editor::Layer::new("t", grid(), None));
+        let automatic = |e: &mapache_editor::Editor| {
+            let l = e.layer().unwrap();
+            mapache_editor::review::listed_among(&l.ds, &l.ds.changes(), &l.history.touched_automatically())
+        };
+        let ways: Vec<String> = e.layer().unwrap().ds.way_indices().map(|w| e.layer().unwrap().ds.osm_id(Prim::Way(w)).to_string()).collect();
+        e.run_id("selection.set", json!({ "ids": [ways[0]] })).unwrap();
+        e.run_id("tool.sidewalk_draw", json!({ "side": "left" })).unwrap();
+        assert_eq!(automatic(&e), 0);
+        e.run_id("edit.undo", json!({})).unwrap();
+        e.run_id("tool.sidewalks_generate", json!({ "ways": ways })).unwrap();
+        let l = e.layer().unwrap();
+        let (n, touched) = (automatic(&e), l.history.touched_automatically().len());
+        assert_eq!(n, mapache_editor::review::listed_count(&l.ds, &l.ds.changes()));
+        assert!(n >= 36 && n < touched, "{n} of {touched}");
+        e.run_id("edit.undo", json!({})).unwrap();
+        assert_eq!(automatic(&e), 0, "taken back");
+    }
+
+    #[test]
     fn a_connected_network_for_a_grid() {
         let mut ds = grid();
         let all: Vec<Prim> = (0..ds.way_count()).map(|i| Prim::Way(WayIdx(i as u32))).collect();
@@ -662,6 +767,25 @@ mod check_tests {
         assert!(c.contains(&"sw_twice"), "left side tagged and drawn apart: {c:?}");
         let (ds, _) = ds_with(&[("highway", "residential"), ("sidewalk:both", "separate")], None);
         assert!(codes(&ds).contains(&"sw_separate_missing"));
+    }
+
+    #[test]
+    fn zebra_and_continuous_crossings() {
+        let mut ds = DataSet::new();
+        let mut node = |id: i64, tags: &[(&str, &str)]| {
+            let t = ds.make_tags(tags.iter().copied());
+            ds.load_node(Meta { id, version: 1, ..Default::default() }, t, LatLon::from_degrees(0.0, id as f64 * 0.001))
+        };
+        let zebra = node(1, &[("highway", "crossing"), ("crossing", "zebra")]);
+        node(2, &[("highway", "crossing"), ("crossing", "zebra"), ("crossing:markings", "yes")]);
+        let (a, b) = (node(3, &[]), node(4, &[]));
+        let t = ds.make_tags([("highway", "footway"), ("footway", "crossing"), ("crossing:continuous", "yes"), ("surface", "asphalt")]);
+        ds.load_way(Meta { id: 1, version: 1, ..Default::default() }, t, vec![a, b]);
+        ds.finish_load();
+        assert_eq!(codes(&ds), ["sw_zebra"], "only the one without markings; a continuous sidewalk isn't of unknown kind");
+        let mut out = Vec::new();
+        crate::checks::check(&ds, Prim::Node(zebra), &mut out);
+        assert_eq!(out[0].fix.as_ref().unwrap().params["tags"], serde_json::json!({ "crossing:markings": "zebra" }), "crossing=* stays");
     }
 
     #[test]
@@ -1558,11 +1682,19 @@ mod lone_crossing_tests {
         let zebra = i.buttons.iter().find(|b| b.label == "Zebra / marked").unwrap().clone();
         assert!(i.buttons.iter().any(|b| b.label == "Curbs lowered"));
         let mut e = mapache_editor::Editor::new();
+        e.add_module(Box::new(crate::Sidewalks), true);
         e.add_layer(mapache_editor::Layer::new("t", ds, None));
+        e.run_id("edit.set_tags", serde_json::json!({ "ids": ["w2"], "tags": { "crossing": "unmarked" } })).unwrap();
         e.run_id(&zebra.action, zebra.params).unwrap();
         let l = e.layer().unwrap();
-        assert_eq!(l.ds.tag(Prim::Way(way), "crossing"), Some("marked"));
-        assert_eq!(l.ds.tag(Prim::Node(l.ds.find_node(2).unwrap()), "crossing"), Some("marked"));
+        let tag = |p: Prim, k: &str| l.ds.tag(p, k).map(str::to_string);
+        let (node, way) = (Prim::Node(l.ds.find_node(2).unwrap()), Prim::Way(way));
+        assert_eq!((tag(way, "crossing"), tag(node, "crossing")), (Some("marked".into()), None));
+        for p in [way, node] {
+            assert_eq!((tag(p, "crossing:markings"), tag(p, "crossing:signals")), (Some("yes".into()), Some("no".into())));
+        }
+        let wrong = serde_json::json!({ "ids": ["w1"], "key": "type", "value": "marked" });
+        assert!(e.run_id("tool.crossing_set", wrong).unwrap_err().contains("w1"), "a street isn't a crossing");
     }
 }
 

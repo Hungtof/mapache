@@ -39,7 +39,7 @@ fn mark_running(log: &Path, version: &str, alive: impl Fn(u32) -> bool) {
         }
         let what = std::fs::read_to_string(f.path()).unwrap_or_default();
         if std::fs::remove_file(f.path()).is_ok() {
-            write_to(log, &format!("{} didn't close properly: it crashed, or something ended it", what.trim()));
+            append(log, &format!("{} didn't close properly: it crashed, or something ended it", what.trim()));
         }
     }
     let _ = std::fs::create_dir_all(&dir);

@@ -223,6 +223,7 @@ pub struct LanesPanel {
     pub both_ways: u32,
     pub tagged: bool,
     pub cycle: [Option<String>; 2],
+    pub cycle_beside: [Option<String>; 2],
     pub cycle_oneway: [Option<i8>; 2],
     pub parking: [PanelParking; 2],
     pub left_hand: bool,
@@ -275,6 +276,9 @@ pub struct PanelLane {
     pub width: Option<f32>,
     pub change: String,
     pub access: Vec<String>,
+    pub cycle: bool,
+    pub uncounted: bool,
+    pub no_cars: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]

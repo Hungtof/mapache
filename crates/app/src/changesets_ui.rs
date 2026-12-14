@@ -1,10 +1,12 @@
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use crate::loader::Pending;
 
 use eframe::egui::{self, RichText};
 use mapache_io::changesets::{Changeset, Comment};
 use mapache_editor::Editor;
 use mapache_io::osm_auth::Server;
+use mapache_io::upload_limit::{self, Allowance};
 use serde_json::{json, Value};
 
 use crate::i18n::{tr, trf};
@@ -16,6 +18,9 @@ pub enum Ask {
     UploadInto(u64),
 }
 
+const LISTED: usize = 30;
+const FRESH: Duration = Duration::from_secs(600);
+
 type Detail = Result<(Changeset, Vec<Comment>), String>;
 
 #[derive(Default)]
@@ -23,12 +28,19 @@ pub struct ChangesetsWindow {
     pub open: bool,
     list: Option<(String, Result<Vec<Changeset>, String>)>,
     list_rx: Option<Pending<Result<Vec<Changeset>, String>>>,
+    listed_at: Option<Instant>,
+    first: Option<(String, Option<i64>)>,
+    first_rx: Option<Pending<Option<i64>>>,
     shown: Option<u64>,
     details: HashMap<u64, Detail>,
     detail_rx: Option<Pending<(u64, Detail)>>,
     write_rx: Option<Pending<(u64, Result<String, String>)>>,
     note: Option<Result<String, String>>,
     draft: String,
+}
+
+fn list_of(answer: Result<Value, String>) -> Result<Vec<Changeset>, String> {
+    answer.and_then(|v| v.as_array().map(|a| a.iter().filter_map(Changeset::from_json).collect()).ok_or_else(|| "an unexpected answer".to_string()))
 }
 
 impl ChangesetsWindow {
@@ -41,15 +53,43 @@ impl ChangesetsWindow {
 
     pub fn refresh(&mut self, editor: &Editor, ctx: &egui::Context, server: &Server, user: &str) {
         let key = format!("{}|{user}", server.key());
-        let rx = crate::loader::detached(editor, ctx, "changeset.list", json!({ "limit": 30, "account": user }), |r| r.and_then(|v| v.as_array().map(|a| a.iter().filter_map(Changeset::from_json).collect()).ok_or_else(|| "an unexpected answer".to_string())));
+        let rx = crate::loader::detached(editor, ctx, "changeset.list", json!({ "limit": LISTED, "account": user }), list_of);
         self.list_rx = Some(rx);
-        self.list = Some((key, self.list.take().map(|l| l.1).unwrap_or(Ok(Vec::new()))));
+        match self.list.take() {
+            Some((k, l)) if k == key => self.list = Some((k, l)),
+            _ => {
+                self.list = Some((key, Ok(Vec::new())));
+                self.listed_at = None;
+            }
+        }
     }
 
-    pub fn ensure(&mut self, editor: &Editor, ctx: &egui::Context, server: &Server, user: &str) {
+    pub fn update(&mut self, editor: &Editor, ctx: &egui::Context, server: &Server, user: &str) {
         let key = format!("{}|{user}", server.key());
-        if self.list_rx.is_none() && self.list.as_ref().is_none_or(|(k, _)| *k != key) {
+        let other = self.list.as_ref().is_none_or(|(k, _)| *k != key);
+        if other || (self.list_rx.is_none() && self.listed_at.is_some_and(|t| t.elapsed() > FRESH)) {
             self.refresh(editor, ctx, server, user);
+        }
+        self.receive(editor, ctx, server, user);
+    }
+
+    pub fn allowance(&mut self, editor: &Editor, ctx: &egui::Context, server: &Server, user: &str, n: usize) -> Option<Allowance> {
+        if !upload_limit::known(server) || self.listed_at.is_none() {
+            return None;
+        }
+        let (key, Ok(list)) = self.list.as_ref()? else { return None };
+        let a = Allowance::new(list, list.last().and_then(Changeset::created));
+        if list.len() < LISTED || a.left(mapache_core::timestamp::now()) >= n {
+            return Some(a);
+        }
+        match &self.first {
+            Some((k, first)) if k == key => first.map(|f| Allowance::new(list, Some(f))),
+            _ => {
+                let key = key.clone();
+                self.first_rx = Some(crate::loader::detached(editor, ctx, "changeset.list", json!({ "limit": 1, "oldest": true, "account": user }), |r| list_of(r).ok()?.first()?.created()));
+                self.first = Some((key, None));
+                None
+            }
         }
     }
 
@@ -61,8 +101,15 @@ impl ChangesetsWindow {
     fn receive(&mut self, editor: &Editor, ctx: &egui::Context, server: &Server, user: &str) {
         if let Some(r) = self.list_rx.as_ref().and_then(Pending::take) {
             self.list_rx = None;
+            self.listed_at = Some(Instant::now());
             if let Some(l) = &mut self.list {
                 l.1 = r;
+            }
+        }
+        if let Some(got) = self.first_rx.as_ref().and_then(Pending::poll) {
+            self.first_rx = None;
+            if let Some(f) = &mut self.first {
+                f.1 = got.ok().flatten();
             }
         }
         if let Some(got) = self.detail_rx.as_ref().and_then(Pending::poll) {
@@ -92,8 +139,7 @@ impl ChangesetsWindow {
         let mut open = self.open;
         let user = account.map(|a| a.user.clone());
         if let Some(u) = &user {
-            self.ensure(editor, ctx, server, u);
-            self.receive(editor, ctx, server, u);
+            self.update(editor, ctx, server, u);
         }
         crate::theme::window(ctx, tr("Your changesets"), egui::Id::unique("changesets_window")).open(&mut open).default_width(460.0).default_height(520.0).show(ctx, |ui| {
             let Some(account) = account else {

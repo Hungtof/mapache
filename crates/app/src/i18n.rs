@@ -97,10 +97,21 @@ pub fn languages() -> &'static [Language] {
     })
 }
 
-static CURRENT: AtomicUsize = AtomicUsize::new(0);
+fn chosen<R>(f: impl FnOnce(&AtomicUsize) -> R) -> R {
+    #[cfg(not(test))]
+    {
+        static CURRENT: AtomicUsize = AtomicUsize::new(0);
+        f(&CURRENT)
+    }
+    #[cfg(test)]
+    {
+        thread_local!(static CURRENT: AtomicUsize = const { AtomicUsize::new(0) });
+        CURRENT.with(f)
+    }
+}
 
 fn lang() -> &'static Language {
-    &languages()[CURRENT.load(Ordering::Relaxed)]
+    &languages()[chosen(|c| c.load(Ordering::Relaxed))]
 }
 
 fn chinese(code: String) -> String {
@@ -134,7 +145,8 @@ fn find(code: &str) -> Option<usize> {
 }
 
 pub fn set(lang: &str) {
-    CURRENT.store(find(lang).unwrap_or(0), Ordering::Relaxed);
+    let i = find(lang).unwrap_or(0);
+    chosen(|c| c.store(i, Ordering::Relaxed));
 }
 
 pub fn current() -> &'static str {
@@ -281,7 +293,8 @@ fn tr_msg_depth(l: &Language, s: &str, depth: u8) -> String {
             };
             let mut out = text.to_string();
             for (name, v) in values {
-                out = out.replace(&format!("{{{name}}}"), &tr_msg_depth(l, v, depth - 1));
+                let v = if name == "each" { v.split(", ").map(|m| tr_msg_depth(l, m, depth - 1)).collect::<Vec<_>>().join(", ") } else { tr_msg_depth(l, v, depth - 1) };
+                out = out.replace(&format!("{{{name}}}"), &v);
             }
             return out;
         }
@@ -365,9 +378,6 @@ pub fn trf(s: &str, args: &[(&str, &dyn Display)]) -> String {
     }
     out
 }
-
-#[cfg(test)]
-pub(crate) static LANGUAGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests {
@@ -532,11 +542,8 @@ mod tests {
         assert_eq!(resolve_with("", sys(&["es-ES"])), "es");
     }
 
-    use super::LANGUAGE;
-
     #[test]
     fn switching_language() {
-        let _turn = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         set("es");
         assert_eq!(tr("Layers"), "Capas");
         assert_eq!(trn("{n} selected", "{n} selected", 3), "3 seleccionados");
@@ -548,7 +555,6 @@ mod tests {
 
     #[test]
     fn counts_and_contexts() {
-        let _turn = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         let errors = |n| trn("{n} error must be fixed before uploading", "{n} errors must be fixed before uploading", n);
         set("es");
         assert_eq!(errors(1), "Hay que corregir 1 error antes de subir");
@@ -561,7 +567,6 @@ mod tests {
 
     #[test]
     fn messages_with_values() {
-        let _turn = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         set("es");
         assert_eq!(tr_msg("Join 3 crossings"), "Unir 3 cruces");
         assert_eq!(
@@ -573,6 +578,11 @@ mod tests {
         assert_eq!(tr_msg("Copied: 3 relations · 1 way · 20 nodes"), "Copiado: 3 relaciones · 1 vía · 20 nodos");
         assert_eq!(tr_msg("Copied: 1 way · 20 nodes"), "Copiado: 1 vía · 20 nodos");
         assert_eq!(tr_msg("Copied: 1 node"), "Copiado: 1 nodo");
+        assert_eq!(tr_msg("the server refused the sign-in (401): sign in again. Couldn't authenticate you"), "el servidor rechazó la sesión (401): vuelve a iniciar sesión. Couldn't authenticate you");
+        assert_eq!(
+            tr_msg("no Overpass instance could answer, so try again in a minute (overpass-api.de is busy, maps.mail.ru can't be reached)"),
+            "ninguna instancia de Overpass pudo responder, así que vuelve a intentarlo en un minuto (overpass-api.de está saturada, no se puede conectar con maps.mail.ru)"
+        );
         assert_eq!(tr_msg("something nobody wrote"), "something nobody wrote");
         set("en");
         assert_eq!(tr_msg("Join 3 crossings"), "Join 3 crossings");

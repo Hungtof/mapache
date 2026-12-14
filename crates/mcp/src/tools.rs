@@ -90,7 +90,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "find_preset",
         title: "Find the tags for a kind of thing",
-        description: "Presets (kinds of features: bench, bus stop, restaurant…) whose name or terms match, with the tags that identify each. Read one with the mapache://preset/{id} resource for its fields.",
+        description: "Presets (kinds of features: bench, bus stop, restaurant…) whose name or terms match, with the tags that identify each (and add_tags, those to write, when they are others; `*` is any value, `yes` when not known). Read one with the mapache://preset/{id} resource for its fields.",
         read_only: true,
         input: || json!({ "type": "object", "properties": {
             "query": { "type": "string", "description": "words, in the user's language or English" },

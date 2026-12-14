@@ -12,7 +12,7 @@ pub struct Turns;
 
 impl Module for Turns {
     fn info(&self) -> ModuleInfo {
-        ModuleInfo { id: "turns", name: "Turn restrictions", description: "A junction's turns as a diagram to allow or forbid them, and checks for broken restrictions", opt_in: true, early: false }
+        ModuleInfo { id: "turns", name: "Turn restrictions", description: "A junction's turns as a diagram to allow or forbid them, and checks for pointless or contradicting restrictions", opt_in: true, early: false }
     }
 
     fn tools(&self) -> Vec<Box<dyn mapache_tools::Tool>> {
@@ -25,7 +25,6 @@ impl Module for Turns {
 
     fn check_catalog(&self) -> Vec<(&'static str, &'static str)> {
         vec![
-            ("turn_broken", "Broken turn restriction"),
             ("turn_value", "Unknown kind of turn restriction"),
             ("turn_pointless", "Restriction on a turn one-way streets rule out"),
             ("turn_conflict", "Contradicting turn restrictions"),
@@ -38,7 +37,7 @@ impl Module for Turns {
         }
         let n = match sel[0] {
             Prim::Node(n) if ds.is_live(sel[0]) && junction::is_junction(ds, n) => n,
-            Prim::Relation(r) if ds.is_live(sel[0]) && mapache_tools::topology::split::is_restriction(ds, r) => ds.relation(r).members.iter().find_map(|m| match m.prim {
+            Prim::Relation(r) if ds.is_live(sel[0]) && mapache_core::restriction::is_restriction(ds, r) => ds.relation(r).members.iter().find_map(|m| match m.prim {
                 Prim::Node(n) if ds.str(m.role) == "via" => Some(n),
                 _ => None,
             })?,

@@ -23,6 +23,10 @@ impl Changeset {
         self.tags.iter().find(|(kk, _)| kk == k).map(|(_, v)| v.as_str())
     }
 
+    pub fn created(&self) -> Option<i64> {
+        mapache_core::timestamp::parse(&format!("{}:00Z", self.created_at.replace(' ', "T")))
+    }
+
     pub fn to_json(&self) -> Value {
         let tags: serde_json::Map<String, Value> = self.tags.iter().map(|(k, v)| (k.clone(), Value::from(v.as_str()))).collect();
         let bbox = self.bbox.map(|b| serde_json::json!(b.swne()));
@@ -117,9 +121,10 @@ fn answer(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>, known: &[(u1
 const SIGN_IN: (u16, &str) = (401, "the server refused, so sign in again");
 const NO_CHANGESET: (u16, &str) = (404, "no such changeset on this server");
 
-pub fn mine(server: &Server, uid: u64, user: &str, limit: usize) -> Result<Vec<Changeset>, String> {
+pub fn mine(server: &Server, uid: u64, user: &str, limit: usize, oldest: bool) -> Result<Vec<Changeset>, String> {
     let who = if uid != 0 { format!("user={uid}") } else { format!("display_name={}", encode(user)) };
-    let url = format!("{}/changesets.json?{who}&limit={}", server.api(), limit.clamp(1, 100));
+    let order = if oldest { "&order=oldest&from=2005-01-01" } else { "" };
+    let url = format!("{}/changesets.json?{who}&limit={}{order}", server.api(), limit.clamp(1, 100));
     parse_list(&answer(crate::http::status_agent().get(&url).call(), &[(404, "no such user on this server")])?)
 }
 
@@ -168,6 +173,8 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert!(v[0].open && v[0].bbox.is_none() && v[0].tag("comment") == Some("Added benches"));
         assert_eq!(v[0].created_at, "2026-11-20 14:05");
+        assert_eq!(v[0].created(), mapache_core::timestamp::parse("2026-11-20T14:05:00Z"));
+        assert!(v[0].created().is_some());
         assert_eq!((v[1].changes, v[1].comments, v[1].closed_at.as_deref()), (12, 2, Some("2026-11-19 10:01")));
         assert!(center(&v[1]).is_some());
         let one = r#"{"changeset":{"id":700,"open":false,"user":"ana","created_at":"2026-11-19T10:00:00Z","comments_count":2,"changes_count":12,"tags":{},
@@ -180,7 +187,19 @@ mod tests {
     #[test]
     #[ignore]
     fn live_changesets_of_a_mapper() {
-        let v = mine(&Server::dev(), 0, "mapache_does_not_exist_test", 5);
+        let v = mine(&Server::dev(), 0, "mapache_does_not_exist_test", 5, false);
         assert!(v.is_err() || v.unwrap().is_empty());
+        let v = mine(&Server::dev(), 1, "", 1, true).unwrap();
+        assert_eq!(v.iter().map(|c| c.id).collect::<Vec<_>>(), [1]);
+    }
+
+    #[test]
+    fn the_oldest_first_when_asked() {
+        let (server, h) = crate::upload::tests::fake_api(vec![(200, r#"{"changesets":[]}"#.into()), (200, r#"{"changesets":[]}"#.into())]);
+        mine(&server, 7, "ana", 30, false).unwrap();
+        mine(&server, 7, "ana", 1, true).unwrap();
+        let seen = h.join().unwrap();
+        assert!(seen[0].contains("changesets.json?user=7&limit=30 "), "{}", seen[0]);
+        assert!(seen[1].contains("changesets.json?user=7&limit=1&order=oldest&from=2005-01-01 "), "{}", seen[1]);
     }
 }

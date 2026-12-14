@@ -7,7 +7,7 @@ use crate::{has_hours, is_hours_key, syntax};
 
 pub struct SetHours;
 
-const MAX_LEN: usize = 255;
+pub(crate) const MAX_LEN: usize = 255;
 
 impl Tool for SetHours {
     fn info(&self) -> ToolInfo {

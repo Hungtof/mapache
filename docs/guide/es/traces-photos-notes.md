@@ -26,6 +26,8 @@ archivo de sesión. Las fotos y las notas se añaden como capas desde
   Las trazas identificables se dibujan como líneas; el resto aparece
   como puntos sueltos (OSM desordena sus puntos para proteger la
   privacidad), pero aun así muestran por dónde circula la gente.
+  OpenStreetMap pronto las dará solo a quien haya iniciado sesión: si
+  las rechaza, inicia sesión en **Ajustes > Servicios**.
 - **Fotos de Panoramax** y **Fotos de Mapillary** (Mapillary funciona
   con el token propio de Mapache; si pones uno tuyo en **Ajustes >
   Servicios**, se usa ese): haz clic en cualquier punto para ver la
@@ -50,6 +52,11 @@ notas**, **Abiertas** y **Resueltas**. Si has iniciado sesión con
 permiso de notas, puedes comentarlas, resolverlas, reabrirlas y crear
 notas nuevas (pulsa **N** o usa el botón de nota de la barra superior
 mientras la capa esté visible).
+
+Si no puedes resolver una nota, pulsa **Ocultar** en su ventana para
+quitarla de en medio. Desaparece del mapa y pasa al grupo **Ocultas**,
+solo para ti y también la próxima vez que abras Mapache. Para recuperarla,
+pulsa **Volver a mostrar** (el ojo de su fila o el botón de su ventana).
 
 ## Sesiones
 

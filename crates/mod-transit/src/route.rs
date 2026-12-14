@@ -301,8 +301,8 @@ pub fn analyze_members(ds: &DataSet, r: RelIdx, members: &[Member]) -> Analysis 
         let stops: Vec<Prim> = a.stops.iter().map(|s| s.1).collect();
         a.out_of_order = out_of_order(ds, &a.chain, &stops);
     }
-    for k in ["name", "ref", "from", "to"] {
-        if ds.tag(rp, k).is_none() {
+    for k in ["ref", "name", "from", "to"] {
+        if ds.tag(rp, k).is_none() && !(k == "name" && ds.tag(rp, "ref").is_some()) {
             a.missing_tags.push(k);
         }
     }

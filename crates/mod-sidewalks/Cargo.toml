@@ -15,3 +15,7 @@ mapache-editor.workspace = true
 mapache-mod-turns.workspace = true
 serde_json.workspace = true
 rustc-hash.workspace = true
+
+[dev-dependencies]
+mapache-packs.workspace = true
+mapache-presets.workspace = true

@@ -188,8 +188,8 @@ See [Keyboard shortcuts](shortcuts.md) for the complete reference.
   **Recent** and **Saved** store your queries; **Update Data** re-runs
   the layer's queries. If Overpass is slow, pick another instance in
   **Settings → Services** (**Test the instances** shows which responds
-  fastest). When your chosen instance is busy, Mapache falls back to
-  other public instances unless you turn off **If it's busy, try the
+  fastest). When your chosen instance is busy or failing, Mapache falls
+  back to other public instances unless you turn off **If it's busy, try the
   other public instances**.
 - **Download Objects** (**File** menu, or **Layers → Add**): paste
   object IDs (`n123, w45, r6`, `way/45`) or openstreetmap.org URLs,

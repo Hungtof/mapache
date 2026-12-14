@@ -45,7 +45,8 @@ disallowed turns into individual `no_*` restrictions.
 - **Map signs**: restrictions appear as small icons at the junction —
   red ring for forbidden (`no_*`), blue for mandatory (`only_*`), and
   orange for vehicle- or time-specific restrictions.
-- **Validator checks**: flags broken relations (missing or disconnected
-  `from`/`via`/`to` members), unknown restriction values, contradictory
+- **Validator checks**: flags unknown restriction values, contradictory
   restrictions, and pointless restrictions (forbidding a turn that
-  one-way tags already disallow).
+  one-way tags already disallow). Broken restrictions (missing or
+  disconnected `from`/`via`/`to` members) are flagged with or without
+  this module.

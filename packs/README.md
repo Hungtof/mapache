@@ -288,7 +288,7 @@ child class only specifies fields it overrides from its parent.
 | `min`, `max` | Numeric bounds in `unit` |
 | `unit` | `m`, `km/h`, `t`, `ratio` (`5%` = `0.05`), `deg`: values are compared after unit conversion (`200 cm` = `2 m`) without rewriting |
 | `pattern` | Regular expression that the entire value must match |
-| `replace` | Deprecated values with replacement tags offered as one-click fixes: `{ "zebra": { "tags": ["crossing=marked", "crossing:markings=zebra"], "reason": "…" } }`. Removes the original key unless overwritten; optional `same_as` skips the replacement while a matching built-in check is active |
+| `replace` | Deprecated values with replacement tags offered as one-click fixes: `{ "zebra": { "tags": ["crossing:markings=zebra"], "reason": "…" } }`. Removes the original key unless overwritten; optional `same_as` skips the replacement while a matching built-in check is active |
 | `replaced_by` | Target key for a `forbidden` key (the one-click fix moves the value there) |
 | `reason` | Human-readable explanation displayed with the issue |
 | `severity` | `error`, `warning`, or `info`, overriding `need`'s default. Use `error` sparingly — errors block uploads |
@@ -406,7 +406,7 @@ Example preset and field inside a pack:
 | `terms`, `aliases` | Additional search keywords as per-language arrays (`{ "en": ["seat"], "es": ["asiento"] }`) |
 | `geometry` | Allowed geometries: `point`, `vertex`, `line`, `area`, `relation` |
 | `tags` | Matching tags (`*` matches any value) |
-| `add_tags`, `remove_tags` | Tags added when chosen and removed when switching presets (default: `tags`) |
+| `add_tags`, `remove_tags` | Tags added when chosen and removed when switching presets (default: `tags`). `*` in `add_tags` writes `yes`, or keeps the value already there when `tags` does not have the key |
 | `fields`, `more_fields` | Field IDs shown by default and offered under "+ Add field" |
 | `match_score` | Tie-breaker priority when multiple presets match (default `1`) |
 | `searchable` | `false`: recognizes existing objects without appearing in search |
@@ -437,7 +437,9 @@ Example preset and field inside a pack:
 `deprecated` follows iD's schema:
 `{"old": {"amenity": "swimming_pool"}, "replace": {"leisure": "swimming_pool"}}`.
 Every tag in `old` (`*` matches any value) is replaced by `replace` (`*`
-preserves the existing value; `$1` substitutes the wildcard value).
+preserves the existing value; `$1` substitutes the value the first `*`
+matched, `$2` the second's, and so on, in alphabetical order of their
+keys).
 Matching objects are flagged with a one-click **Upgrade tags** button.
 
 ---
@@ -515,7 +517,9 @@ An extension can:
 - **Add or refine presets and fields**: matching a base preset or field
   `id` overrides only the specified properties (for example,
   `mapache-id/` adds `separator` and `numbered` to iD's `panoramax`
-  field). Deprecated tag entries append to the base's list.
+  field, and changes the tags iD's crossing presets write). The editor
+  shows the presets under the base's name unless the extension adds at
+  least as many as the base has. Deprecated tag entries append to the base's list.
 - **Override built-in checks**: `checks` entries merge over the base's
   by code and field.
 
@@ -700,7 +704,7 @@ Attach `sh:property` blocks to a `sh:NodeShape` with `sh:targetClass`
 | `mapache:unit` | `m`, `km/h`, `t`, `ratio`, `deg` |
 | `mapache:open true` | Treats `values` as open suggestions |
 | `mapache:type` (`"list"`, `"url"`, `"wikidata"`) | Types not built into SHACL |
-| `mapache:replace [ mapache:value "zebra" ; mapache:tags "crossing=marked", "crossing:markings=zebra" ; mapache:reason "…" ]` | Value replacement fix (supports `mapache:sameAs`) |
+| `mapache:replace [ mapache:value "zebra" ; mapache:tags "crossing:markings=zebra" ; mapache:reason "…" ]` | Value replacement fix (supports `mapache:sameAs`) |
 | `mapache:replacedBy "key"` | Replacement key fix for forbidden keys |
 | `mapache:element "omission"` | ISO 19157 data quality element |
 | `mapache:sameAs "sw_surface"` | Deduplicates against a module check |
@@ -838,7 +842,8 @@ disabled, but not removed:
 - `id-tagging-schema/`: presets, form fields, and deprecated tag rules
   from the iD editor's tagging schema.
 - `mapache-id/`: Mapache's extension over `id-tagging-schema/` adding
-  multi-value separators and numbered keys.
+  multi-value separators and numbered keys, and tagging crossings with
+  `crossing:markings` and `crossing:signals`.
 - `tag2link/`: clickable links beneath tag values in the Tags table
   (websites, Wikipedia articles, external service IDs), matching osm.org
   and JOSM.
@@ -846,7 +851,7 @@ disabled, but not removed:
 Maintainer regeneration commands:
 
 - `id-tagging-schema/pack.json` is generated from
-  `crates/presets/data/id-tagging-schema/` (version 7.3.0, ISC license)
+  `crates/presets/data/id-tagging-schema/` (version 7.4.0, ISC license)
   — never edit it by hand. After updating that data, run
   `MAPACHE_UPDATE_ID=1 cargo test -p mapache-packs id_pack`.
 - `tag2link/pack.json` is generated from `crates/packs/data/tag2link/`

@@ -42,6 +42,13 @@ markings, curbs, and tactile paving. A new crossing is drawn as a
 `footway=crossing` way across the road with `barrier=kerb` nodes at both
 curbs.
 
+The type is tagged with `crossing:markings` and `crossing:signals`:
+**Unmarked** is `no` for both, **Marked** has markings and no signals,
+and **Traffic lights** is `crossing:signals=yes`, with the markings set
+separately. New crossings don't get `crossing=*`, whose values for this
+are deprecated since December 2026. On a crossing that already has it,
+the tag stays, and changes only if it contradicts the type you choose.
+
 ## Editing a separate sidewalk
 
 Select a separately drawn sidewalk to open the **Sidewalk** panel, which
@@ -64,6 +71,10 @@ ways** to generate sidewalks on every side not tagged `no`, crossings at
 junctions, and connected corners — a full pedestrian network in a single
 undoable step. Generated crossings start with no type set so you can
 review each one.
+
+Generating sidewalks for many streets counts as an automated edit unless
+you check each one, so the panel and **Review & Upload** remind you of it
+([Checking and uploading](../checking-and-uploading.md)).
 
 ## Tips
 

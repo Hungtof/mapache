@@ -38,6 +38,17 @@ walking, horse and bus routes. Only `no` counts (`bicycle=dismount`
 or `private` don't), and not where access changes with the time
 (`:conditional`).
 
+A turn restriction you touch, or whose roads you touch, is checked too:
+that it has its `from`, `via` and `to`, and that the two roads end at
+the `via`, a junction or a road. If you delete one of its roads, detach
+it from the junction or make it run past it, the tab warns *Turn
+restriction broken by your edits* and says what is wrong. Repair it, or
+delete it if the turn no longer exists (an incomplete one has a
+**Delete** button). One that was broken already gets *Turn restriction
+is broken* or *Turn restriction is incomplete*. These are warnings; only
+a broken restriction you created yourself is an error. Restrictions with
+members that aren't downloaded are not checked.
+
 A route of a node network (`network:type=node_network`, numbered
 junctions with a route from each to the next) gets *Node network route
 that doesn't end at a node* when one of its ends isn't a network node of
@@ -102,19 +113,40 @@ filled in until you pick one.
   you open a file from another editor that does not specify which server
   its objects came from, click **Check it against** to verify those
   objects and versions on the target server before uploading.
-- **Automated edits**: when 10 or more objects were modified in a single
-  step (for example via **Find and Replace in Tags** or a macro), the
-  review window flags it as a potential automated edit. Under OSM's
+- **Automated edits**: when 10 or more objects were changed
+  automatically (with **Find and Replace in Tags**, a macro, sidewalks
+  generated for many streets or an AI agent), the review window flags it
+  as a potential automated edit and names what changed them. A building
+  or a road counts as one object, however many vertices it has. Unless
+  you checked each object yourself, follow OSM's
   [Automated Edits code of
-  conduct](https://wiki.openstreetmap.org/wiki/Automated_Edits_code_of_conduct),
-  clicking **Mark as mechanical** adds `mechanical=yes` and a
+  conduct](https://wiki.openstreetmap.org/wiki/Automated_Edits_code_of_conduct).
+  Clicking **Mark as mechanical** adds `mechanical=yes` and a
   `description` tag where you link to the wiki documentation page.
-  Nothing is added unless you click it. See also
-  [Automation](automation.md).
+  Nothing is added unless you click it. Recovered and saved sessions
+  (`.mapache`) remember which changes were automatic; `.osm` files do
+  not. See also [Automation](automation.md).
 - **Interrupted uploads**: if your connection drops and Mapache cannot
   tell whether an upload reached the server, it pauses further uploads
   until you click **Check the changeset again**, preventing duplicate
   object creation.
+- **Limit of changes per hour**: openstreetmap.org takes a limited
+  number of changes per hour from each account: 1,000 from a new one,
+  growing to 100,000 in the week after its first upload. The review
+  window warns you when your changes don't fit in what is left of this
+  hour, and says when they will. The figure is approximate: an account
+  that was blocked or reported gets less. When an upload reaches the
+  limit, it stops, and whatever was not uploaded stays pending. Keep the
+  layer open and upload again in an hour. Uploads of over 1,000 changes
+  go in parts, so part of one may already be on the map: with a new
+  account, upload often and in small amounts.
+- **Area of a changeset**: openstreetmap.org also limits how large an
+  area one changeset covers. For a new account, its width and height can
+  add up to 3 degrees (some 300 km), and the limit grows during the
+  first month. Upload the edits of one place before moving to another.
+  If an upload is refused for this while adding to an open changeset,
+  upload to a new one. Otherwise, revert the edits of one of the places,
+  or keep the layer and upload it in a few days.
 
 ### Upload conflicts
 
@@ -163,8 +195,9 @@ toggle each one on or off:
     tags the OSM wiki calls mistakes, such as `lanes=0`) and links for
     `url` and `contact:email`.
   - **iD's presets**: object presets, form fields, and deprecated tags.
-  - **Mapache for iD's presets**: multi-value and numbered-key
-    extensions on top of iD's presets (runs iD's presets inside it; if
+  - **Mapache for iD's presets**: extensions on top of iD's presets,
+    for multi-value and numbered keys, and for crossings tagged with
+    `crossing:markings` and `crossing:signals` (runs iD's presets inside it; if
     both are disabled, only presets from other packs appear).
   - **Tag links (`tag2link`)**: clickable external links beneath tag
     values in the Tags table.

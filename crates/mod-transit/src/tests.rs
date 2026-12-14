@@ -583,7 +583,7 @@ fn a_new_route_traced_stop_by_stop() {
     assert_eq!(tag(&e, "network").as_deref(), Some("RTP"));
     assert_eq!(tag(&e, "operator"), None, "empty fields: no tag");
     assert_eq!(tag(&e, "from").as_deref(), Some("Uno"));
-    assert_eq!(tag(&e, "name").as_deref(), Some("Bus 7"));
+    assert_eq!(tag(&e, "name"), None, "a name is the user's to give");
     let ds = &e.layer().unwrap().ds;
     assert_eq!(ds.relation(r).members.len(), 1);
     assert_eq!(ds.str(ds.relation(r).members[0].role), "platform");
@@ -601,33 +601,58 @@ fn a_new_route_traced_stop_by_stop() {
     assert_eq!(a2.ways[1].1, w[2]);
     assert_eq!(ds.way(w[1]).nodes, [n[2], n[3]], "w1 split at the first stop");
     assert_eq!(tag(&e, "to").as_deref(), Some("Dos"));
-    assert_eq!(tag(&e, "name").as_deref(), Some("Bus 7: Uno → Dos"));
+    assert_eq!(tag(&e, "name"), None, "from and to say it");
     assert!(!e.inspectors().remove(0).map_modes[0].start);
     e.run_id("edit.undo", Value::Null).unwrap();
     assert_eq!(e.layer().unwrap().ds.relation(r).members.len(), 1);
-    assert_eq!(tag(&e, "name").as_deref(), Some("Bus 7"));
+    assert_eq!(tag(&e, "name"), None, "a name is the user's to give");
     e.set_selection(vec![Prim::Way(w[0])]);
     assert!(e.check("tool.pt_new_route").is_err());
 }
 
-#[test]
-fn route_names_follow_the_end_stops_unless_written_by_hand() {
-    use crate::edit::route_name;
-    assert_eq!(route_name("bus", Some("7"), Some("A"), Some("B")), "Bus 7: A → B");
-    assert_eq!(route_name("light_rail", None, Some("A"), Some("B")), "Light rail: A → B");
-    assert_eq!(route_name("tram", Some("2"), Some("A"), None), "Tram 2");
-    assert_eq!(crate::edit::swap_name("Bus 7: A → B", Some("A"), Some("B")), "Bus 7: B → A");
+fn name_with_another_stop(name: &str, to: &str) -> (String, String) {
     let (mut s, [a, b]) = named_stops();
-    let tags = [("type", "route"), ("route", "bus"), ("ref", "3"), ("name", "Ruta 3 Centro"), ("from", "Uno")];
-    let r = s.b.rel(&[(Prim::Node(a), "platform")], &tags);
+    let tags: Vec<(&str, &str)> = [("type", "route"), ("route", "bus"), ("ref", "3"), ("name", name), ("from", "Uno"), ("to", to)].into_iter().filter(|(_, v)| !v.is_empty()).collect();
+    let old = s.b.node(19.0001, -99.0005, &[("highway", "bus_stop"), ("name", if to.is_empty() { "Otra" } else { to })]);
+    let r = s.b.rel(&[(Prim::Node(a), "platform"), (Prim::Node(old), "platform")], &tags);
     s.b.ds.finish_load();
-    let params = serde_json::json!({ "target": s.b.ds.osm_id(Prim::Node(b)).to_string() });
-    let out = crate::tools::ExtendRoute.run(&mut s.b.ds, &[Prim::Relation(r)], &params).unwrap();
-    s.b.ds.apply_all(out.command.edits);
+    let (was, role) = (s.b.ds.relation(r).members.clone(), s.b.ds.intern("platform"));
+    let now = vec![was[0], mapache_core::Member { prim: Prim::Node(b), role }];
+    let tags = crate::edit::named(&mut s.b.ds, r, &was, &now).expect("to changes");
+    s.b.ds.apply_all(vec![mapache_core::Edit::Tags { prim: Prim::Relation(r), tags }]);
+    let tag = |k| s.b.ds.tag(Prim::Relation(r), k).unwrap_or_default().to_string();
+    (tag("name"), tag("to"))
+}
+
+#[test]
+fn names_that_say_the_ends_follow_them() {
+    let to = |s: &str| (s.to_string(), "Dos".to_string());
+    assert_eq!(name_with_another_stop("Bus 3: Uno → Tres", "Tres"), to("Bus 3: Uno → Dos"));
+    assert_eq!(name_with_another_stop("Ruta 3: Uno => Tres", "Tres"), to("Ruta 3: Uno => Dos"));
+    assert_eq!(name_with_another_stop("Ruta 3 Centro", "Tres"), to("Ruta 3 Centro"));
+    assert_eq!(name_with_another_stop("Bus 3", ""), to("Bus 3"));
+    assert_eq!(name_with_another_stop("", "Tres"), to(""));
+}
+
+#[test]
+fn routes_without_a_name() {
+    let mut s = street();
+    let m = ok_members(&s);
+    let tags = |from, to| [("type", "route"), ("route", "bus"), ("public_transport:version", "2"), ("ref", "7"), ("from", from), ("to", to)];
+    let (there, back) = (s.b.rel(&m, &tags("A", "B")), s.b.rel(&m, &tags("B", "A")));
+    let line = s.b.rel(&[(Prim::Relation(there), ""), (Prim::Relation(back), "")], &[("type", "route_master"), ("route_master", "bus"), ("ref", "7")]);
+    let only_number = s.b.rel(&m, &tags("", "")[..4]);
+    let nothing = s.b.rel(&m, &tags("A", "B")[..3]);
+    s.b.ds.finish_load();
     let ds = &s.b.ds;
-    let rp = Prim::Relation(r);
-    assert_eq!(ds.tag(rp, "to"), Some("Dos"), "to was empty: follows the last stop");
-    assert_eq!(ds.tag(rp, "name"), Some("Ruta 3 Centro"), "a name written by hand stays");
+    let missing = |r| route::analyze(ds, r).missing_tags;
+    assert!(missing(there).is_empty());
+    assert_eq!(missing(nothing), ["ref", "name", "from", "to"]);
+    let title = |r| crate::PublicTransport.inspect(ds, &[Prim::Relation(r)]).unwrap().title;
+    assert_eq!([there, only_number, nothing].map(title), ["7 · A → B", "Route 7", "Route"]);
+    let routes = &crate::others::master(ds, line).lists[0].items;
+    assert_eq!([&routes[0], &routes[1]].map(|i| i.text.as_str()), ["7 · A → B", "7 · B → A"]);
+    assert_eq!(routes[0].detail, "2 stops · 0.8 km", "where it goes isn't said twice");
 }
 
 #[test]
@@ -644,7 +669,8 @@ fn a_stop_with_no_path_to_it_is_still_added() {
     s.b.ds.apply_all(out.command.edits);
     let ms = &s.b.ds.relation(r).members;
     assert_eq!(ms.iter().map(|m| m.prim).collect::<Vec<_>>(), [Prim::Node(a), Prim::Node(far)]);
-    assert_eq!(s.b.ds.tag(Prim::Relation(r), "name"), Some("Bus: Uno → Isla"));
+    let tag = |k| s.b.ds.tag(Prim::Relation(r), k);
+    assert_eq!((tag("from"), tag("to"), tag("name")), (Some("Uno"), Some("Isla"), None), "a route without a name gets none");
 }
 
 #[test]

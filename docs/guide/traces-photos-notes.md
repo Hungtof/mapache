@@ -25,7 +25,9 @@ notes → +**.
   in the current viewport as a single reference layer. Identifiable
   traces appear as lines; anonymous traces appear as loose dots (OSM
   shuffles their points to protect privacy), which still show where
-  people walk and ride.
+  people walk and ride. OpenStreetMap is about to give them only to
+  signed-in mappers: if it refuses, sign in under **Settings >
+  Services**.
 - **Panoramax photos** and **Mapillary photos** (Mapillary works with
   Mapache's own token; a client token of yours in **Settings >
   Services** is used instead): click any dot to inspect the photo. If a source fails to load, the reason appears beneath its
@@ -49,6 +51,11 @@ under **My notes**, **Open**, and **Resolved**. When signed in with the
 notes permission, you can comment on notes, resolve or reopen them, and
 create new ones (press **N**, or click the note button in the top bar
 while the layer is visible).
+
+To get a note you can't solve out of the way, click **Hide** in its
+window. It leaves the map and goes to the **Hidden** group, only for you
+and also the next time you open Mapache. **Show again** (the eye on its
+row, or the button in its window) brings it back.
 
 ## Sessions
 

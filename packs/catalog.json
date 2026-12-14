@@ -38,7 +38,7 @@
       "files": [
         "pack.json"
       ],
-      "version": "7.3.0+2",
+      "version": "7.4.0+3",
       "homepage": "https://github.com/openstreetmap/id-tagging-schema",
       "default": true
     },
@@ -49,8 +49,8 @@
         "es": "Mapache para los preajustes de iD"
       },
       "description": {
-        "en": "Mapache's extensions to iD's presets, such as multi-value keys and their numbered variants. This is a default pack that Mapache keeps installed and up to date.",
-        "es": "Las ampliaciones de Mapache para los preajustes de iD, como claves con varios valores y sus variantes numeradas. Es un pack por defecto que Mapache mantiene instalado y al día."
+        "en": "Mapache's extensions to iD's presets, such as multi-value keys and their numbered variants, and crossings tagged with crossing:markings and crossing:signals. This is a default pack that Mapache keeps installed and up to date.",
+        "es": "Las ampliaciones de Mapache para los preajustes de iD, como claves con varios valores y sus variantes numeradas, y cruces etiquetados con crossing:markings y crossing:signals. Es un pack por defecto que Mapache mantiene instalado y al día."
       },
       "licence": "CC0-1.0",
       "attribution": "Mapache contributors",
@@ -59,7 +59,7 @@
       "files": [
         "pack.json"
       ],
-      "version": "1",
+      "version": "2",
       "default": true
     },
     {
@@ -114,7 +114,7 @@
       "format": "owl-xml",
       "url": "oswm/pathways_oswm.owl",
       "mapping": "oswm/mapping.json",
-      "version": "2026-11-11.4",
+      "version": "2026-11-11.5",
       "homepage": "https://github.com/kauevestena/oswm_codebase"
     },
     {

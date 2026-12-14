@@ -45,6 +45,7 @@ pub fn resolve(pack: &Pack, installed: &[Pack]) -> Result<Resolved, String> {
 fn merge(mut out: Pack, ext: &Pack) -> Result<Pack, String> {
     let mut errs: Vec<String> = Vec::new();
     let base_id = out.id.clone();
+    let base_presets = out.presets.len();
     let presets_of = (!out.presets.is_empty()).then(|| out.presets_of.clone().unwrap_or_else(|| crate::presets::PresetsOf { id: out.id.clone(), name: out.name.clone(), version: out.version.clone() }));
     let local = is_local(&ext.id);
     out.format = FORMAT.to_string();
@@ -97,7 +98,7 @@ fn merge(mut out: Pack, ext: &Pack) -> Result<Pack, String> {
         }
     }
     out.deprecated.extend(ext.deprecated.iter().cloned());
-    out.presets_of = if ext.presets.is_empty() { presets_of } else { None };
+    out.presets_of = presets_of.filter(|_| out.presets.len() < 2 * base_presets);
     out.mapcss.extend(ext.mapcss.iter().cloned());
     merge_checks(&mut out.checks, &ext.checks);
     for r in &ext.rules {
