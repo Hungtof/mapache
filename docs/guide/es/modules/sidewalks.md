@@ -13,8 +13,8 @@ ni `lanes`).
 Selecciona una calle para abrir el panel **Aceras** con la sección
 transversal mirando en el sentido de la vía (según sus flechas en el
 mapa). Haz clic en el lado izquierdo, el derecho o la calzada (para
-ambos) e indica si tiene acera (**Acera** / **Ninguna** / **Dibujada
-aparte** / **Desconocido**), así como su superficie, anchura y estado.
+ambos) e indica si tiene acera (**Desconocido** / **Ninguna** /
+**Acera** / **Dibujada aparte**), así como su superficie, anchura y estado.
 Esto escribe `sidewalk:both|left|right` junto con `:surface`, `:width` y
 `:smoothness`.
 
@@ -25,30 +25,37 @@ y, con el módulo [Ontologías](ontologies.md) activado, las claves
 adicionales que esperan los packs activos (como la falta de `surface` o
 un paso peatonal sin unir).
 
-**Crear vía de acera** dibuja una vía `footway=sidewalk` a la
-**Distancia a la calle** y **Distancia a los edificios** que elijas
-(pasar el puntero sobre los controles o el botón previsualiza el trazado
-en el mapa). Marca **Con pasos peatonales sobre las calles** para crear
-también pasos peatonales en los cruces, dejando su tipo pendiente para
-que lo revises.
+**Crear vía de acera** dibuja una vía `footway=sidewalk` a lo largo de
+ese lado; pasa el puntero sobre el botón para previsualizarla en el mapa.
+Abre **Opciones**, debajo, para elegir la **Distancia a la calle** y la
+**Distancia a los edificios**, y si se crean también pasos peatonales en
+los cruces (**Con pasos peatonales sobre las calles**, marcado por
+defecto), dejando su tipo pendiente para que lo revises.
 
-![Una calle seleccionada: el panel Aceras con la acera de cada lado y el diagrama de los pasos peatonales](../images/sidewalks.jpg)
+![Una calle seleccionada: el panel Aceras con la acera de cada lado](../images/sidewalks.jpg)
 
 ## Pasos peatonales
 
 Selecciona una intersección de calles (o un paso peatonal existente) y
-**Pasos peatonales** mostrará cada calle con su paso. Elige uno e indica
-su tipo (**Ninguno** / **Sin marcar** / **Marcado** / **Semáforo**), sus
-marcas, sus bordillos y si tiene pavimento táctil. Un paso nuevo se
-dibuja como una vía `footway=crossing` atravesando la calzada, con nodos
-`barrier=kerb` en ambos bordillos.
+**Pasos peatonales** mostrará cada calle con su paso. Elige una calle e
+indica si su paso tiene **Semáforo**, qué **Marcas** lleva, cómo son sus
+**Bordillos** y si tienen pavimento táctil. Un paso lejos de cualquier
+intersección tiene las mismas opciones, sin el dibujo.
 
-El tipo se etiqueta con `crossing:markings` y `crossing:signals`: **Sin
-marcar** es `no` en las dos, **Marcado** lleva marcas y no semáforo, y
-**Semáforo** es `crossing:signals=yes`, con las marcas indicadas aparte.
-Los pasos nuevos no llevan `crossing=*`, cuyos valores para esto están
-obsoletos desde diciembre de 2026. Si un paso ya la tiene, se conserva y
-solo cambia cuando contradice el tipo que elijas.
+**Dibujar paso peatonal** añade uno donde no lo hay: una vía
+`footway=crossing` que atraviesa la calzada, con nodos `barrier=kerb` en
+ambos bordillos y lo demás como **Desconocido**, para que lo completes.
+**Eliminar paso peatonal** lo quita.
+
+Cada opción escribe solo su etiqueta, a la vez en el nodo y en la vía del
+paso: `crossing:signals` para el semáforo y `crossing:markings` para las
+marcas (**Marcado** es `yes`, para marcas de otro tipo o de tipo
+desconocido). Los bordillos y el pavimento táctil van en los nodos de
+bordillo; **Diferentes** indica que los dos bordillos no coinciden. Los
+pasos nuevos no llevan `crossing=*`, cuyos valores para esto están
+obsoletos desde diciembre de 2026. Si un paso ya la tiene, se conserva
+mientras no contradiga lo que elijas. Con el panel abierto, **Campos** no
+repite el semáforo ni las marcas.
 
 ## Editar una acera trazada por separado
 

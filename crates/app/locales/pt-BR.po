@@ -2267,25 +2267,9 @@ msgstr "Guia etiquetada em uma via"
 msgid "Curbs"
 msgstr "Guias"
 
-#: crates/mod-sidewalks/src/lib.rs
-msgid "Curbs flush"
-msgstr "Guias niveladas"
-
-#: crates/mod-sidewalks/src/lib.rs
-msgid "Curbs lowered"
-msgstr "Guias rebaixadas"
-
 #: crates/mod-lanes/src/checks.rs
 msgid "Curbs of a crossing not in line with it"
 msgstr "Guias de uma travessia fora de alinhamento com ela"
-
-#: crates/mod-sidewalks/src/lib.rs
-msgid "Curbs raised"
-msgstr "Guias elevadas"
-
-#: crates/mod-sidewalks/src/lib.rs
-msgid "Curbs rolled"
-msgstr "Guias arredondadas"
 
 #: crates/app/src/building_ui.rs crates/mod-buildings/src/lib.rs
 msgid "Curved and pointed"
@@ -2323,6 +2307,10 @@ msgstr "Escuro ou claro conforme o computador, mudando junto"
 msgctxt "centre line"
 msgid "Dashed"
 msgstr "Tracejada"
+
+#: crates/app/src/crossings_ui.rs
+msgid "Dashes"
+msgstr ""
 
 #: crates/app/src/outliner.rs
 msgid "Data"
@@ -2423,6 +2411,10 @@ msgstr "Servidor de desenvolvimento. O que você envia vai para {host}"
 #: crates/app/src/lanes_ui.rs
 msgid "Diagonal"
 msgstr "Diagonal"
+
+#: crates/app/src/crossings_ui.rs
+msgid "Different"
+msgstr ""
 
 #: crates/app/src/outliner.rs
 msgid "Dim"
@@ -2879,6 +2871,10 @@ msgstr "Desenhar edificações"
 msgid "Draw buildings (rectangles by corner, corner and width)"
 msgstr "Desenhar edificações (retângulos por canto, canto e largura)"
 
+#: crates/app/src/crossings_ui.rs
+msgid "Draw crossing"
+msgstr ""
+
 #: crates/mod-sidewalks/src/checks.rs
 msgid "Draw it"
 msgstr "Desenhar"
@@ -2904,7 +2900,11 @@ msgid "Draw way"
 msgstr "Desenhar via"
 
 #: crates/mod-sidewalks/src/crossings.rs
-msgid "Draw, change or remove the pedestrian crossing over a road at a junction (params: node, arm as \"w12/n34\", key: type (unmarked, marked, traffic_signals; null removes; said in crossing:markings and crossing:signals; a crossing=* already there is kept, changed only when it says otherwise), markings (crossing:markings: yes, no, zebra, lines, ladder…), kerb (lowered, raised, flush, rolled, no) or tactile (yes, no), value). With \"ids\" instead of node and arm, the type of those crossings (their nodes and ways), wherever they are"
+msgid "Draw, change or remove the pedestrian crossing over a road at a junction (params: node, arm as \"w12/n34\", key and value: crossing (yes draws it, null removes it), signals (crossing:signals: yes, no), markings (crossing:markings: yes, no, zebra, lines, ladder…), kerb (its curbs: lowered, raised, flush, rolled, no), tactile (its curbs: yes, no), or type, both at once (unmarked, marked, traffic_signals; draws it when there is none). Null clears what isn't known. A crossing=* already there is kept, changed only when it says otherwise). With \"ids\" instead of node and arm, those crossings (their nodes and ways), wherever they are"
+msgstr ""
+
+#: crates/mod-sidewalks/src/crossings.rs
+msgid "Drawing a crossing takes node and arm, not ids"
 msgstr ""
 
 #: crates/app/src/main.rs
@@ -4261,10 +4261,6 @@ msgstr "Não foi possível ler seus arquivos, então a cópia embutida é usada:
 msgid "Its files were changed since it was installed"
 msgstr "Seus arquivos foram alterados desde que ele foi instalado"
 
-#: crates/mod-sidewalks/src/lib.rs
-msgid "Its kind isn't said yet"
-msgstr "O tipo ainda não foi indicado"
-
 #: crates/app/src/lanes_ui.rs
 msgid "Its lanes connect as usual."
 msgstr "Suas faixas se conectam como de costume."
@@ -4469,14 +4465,9 @@ msgstr "Chaves e valores"
 msgid "Keys: not a valid regular expression ({why})"
 msgstr "Chaves: expressão regular inválida ({why})"
 
-#. TRANSLATORS: crossing type "None" (no pedestrian crossing here).
-#: crates/app/src/crossings_ui.rs crates/app/src/imagery.rs
+#: crates/app/src/imagery.rs
 msgid "Kind"
 msgstr "Tipo"
-
-#: crates/mod-sidewalks/src/lib.rs
-msgid "Kind: {k}"
-msgstr "Tipo: {k}"
 
 #: crates/app/src/query_help.rs
 msgid "Lacks the key"
@@ -5037,7 +5028,6 @@ msgstr "Marcar como desenhada separada"
 msgid "Mark as mechanical"
 msgstr "Marcar como mecânica"
 
-#. TRANSLATORS: crossing type "None" (no pedestrian crossing here).
 #: crates/app/src/crossings_ui.rs
 msgid "Marked"
 msgstr "Marcada"
@@ -5623,11 +5613,11 @@ msgstr "Nenhuma travessia a menos de {max} m de uma ponta solta"
 msgid "No crossings without a shared node"
 msgstr "Nenhum cruzamento sem nó compartilhado"
 
-#: crates/app/src/crossings_ui.rs crates/mod-sidewalks/src/lib.rs
+#: crates/app/src/crossings_ui.rs
 msgid "No curb"
 msgstr "Sem guia"
 
-#: crates/mod-sidewalks/src/lib.rs
+#: crates/app/src/crossings_ui.rs
 msgid "No curb nodes"
 msgstr "Sem nós de guia"
 
@@ -5899,12 +5889,6 @@ msgstr "Nós"
 msgid "None"
 msgstr "Nenhum"
 
-#. TRANSLATORS: crossing type "None" (no pedestrian crossing here).
-#: crates/app/src/crossings_ui.rs
-msgctxt "crossing"
-msgid "None"
-msgstr "Nenhuma"
-
 #: crates/app/src/brands_ui.rs
 msgid "None by that name here"
 msgstr "Nenhum com esse nome aqui"
@@ -5952,10 +5936,6 @@ msgstr "Não é uma calçada desenhada como via própria"
 #: crates/mod-sidewalks/src/draw.rs crates/mod-sidewalks/src/tools.rs
 msgid "Not a street that can have sidewalks"
 msgstr "Não é uma rua que possa ter calçadas"
-
-#: crates/mod-sidewalks/src/lib.rs
-msgid "Not at a junction: its own tags"
-msgstr "Não está num cruzamento: mantém as próprias etiquetas"
 
 #: crates/app/src/settings_ui.rs
 msgid "Not checked: {why}"
@@ -6295,8 +6275,8 @@ msgid "Only a multipolygon's outer rings join (its inner ones are holes)"
 msgstr "Só os anéis externos de um multipolígono se juntam (os internos são buracos)"
 
 #: crates/app/src/crossings_ui.rs
-msgid "Only a node on the road. Choosing a kind draws the crossing and its curbs."
-msgstr "Somente um nó na via. Escolher um tipo desenha a travessia e suas guias."
+msgid "Only a node on the road"
+msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Only as {theirs}, not for this {mine}"
@@ -6622,7 +6602,7 @@ msgstr "Operadora"
 msgid "Optional parts of the editor, each with its own tools, checks and panels."
 msgstr "Partes opcionais do editor, cada uma com suas próprias ferramentas, verificações e painéis."
 
-#: crates/app/src/settings_ui.rs
+#: crates/app/src/profile_ui.rs crates/app/src/settings_ui.rs
 msgid "Options"
 msgstr "Opções"
 
@@ -6661,10 +6641,6 @@ msgstr "Outra"
 #: crates/app/src/props.rs
 msgid "Other code (sr-Latn…)"
 msgstr "Outro código (sr-Latn…)"
-
-#: crates/app/src/crossings_ui.rs
-msgid "Other kind"
-msgstr "Outro tipo"
 
 #: crates/app/src/settings_ui.rs
 msgid "Other packs"
@@ -7480,6 +7456,10 @@ msgstr "Remover todos os filtros de visualização"
 #: crates/app/src/settings_ui.rs
 msgid "Remove anyway"
 msgstr "Remover mesmo assim"
+
+#: crates/app/src/crossings_ui.rs
+msgid "Remove crossing"
+msgstr ""
 
 #: crates/app/src/lanes_ui.rs
 msgid "Remove divider"
@@ -8673,6 +8653,10 @@ msgstr "Definir as guias de uma travessia"
 msgid "Set a crossing's markings"
 msgstr "Definir as marcações de uma travessia"
 
+#: crates/mod-sidewalks/src/crossings.rs
+msgid "Set a crossing's traffic lights"
+msgstr ""
+
 #: crates/mod-lanes/src/tools.rs
 msgid "Set a road's lanes"
 msgstr "Definir as faixas de uma via"
@@ -9654,8 +9638,8 @@ msgid "Table"
 msgstr "Tabela"
 
 #: crates/app/src/crossings_ui.rs
-msgid "Tactile paving"
-msgstr "Piso tátil"
+msgid "Tactile paving at the curbs"
+msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Tag Query Reference"
@@ -10324,6 +10308,10 @@ msgstr "Esta versão não tem o mapache-cli ao lado. As versões oficiais inclue
 msgid "This building is drawn as a multipolygon, so click on one of its parts"
 msgstr "Esta edificação está desenhada como multipolígono, então clique numa das partes dela"
 
+#: crates/mod-sidewalks/src/crossings.rs
+msgid "This crossing has no curb nodes"
+msgstr ""
+
 #: crates/app/src/outliner.rs crates/app/src/review.rs
 msgid "This layer has no changes to upload."
 msgstr "Esta camada não tem alterações a enviar."
@@ -10507,8 +10495,7 @@ msgstr "O tráfego segue pela"
 msgid "Traffic drives on the left here."
 msgstr "Aqui o tráfego segue pela esquerda."
 
-#. TRANSLATORS: crossing type "None" (no pedestrian crossing here).
-#: crates/app/src/crossings_ui.rs crates/mod-sidewalks/src/lib.rs
+#: crates/app/src/crossings_ui.rs
 msgid "Traffic lights"
 msgstr "Semáforos"
 
@@ -10775,11 +10762,6 @@ msgstr "Seta de conversão desconhecida"
 #: crates/mod-transit/src/tools.rs
 msgid "Unknown vehicle: {vehicle}"
 msgstr "Veículo desconhecido: {vehicle}"
-
-#. TRANSLATORS: crossing type "None" (no pedestrian crossing here).
-#: crates/app/src/crossings_ui.rs crates/mod-sidewalks/src/lib.rs
-msgid "Unmarked"
-msgstr "Sem marcação"
 
 #: crates/mod-transit/src/panel.rs
 msgid "Unnamed road"
@@ -11524,10 +11506,6 @@ msgstr "Z, e depois arrastar um retângulo dá zoom nele; F enquadra a seleção
 #: crates/app/src/crossings_ui.rs
 msgid "Zebra"
 msgstr "Zebra"
-
-#: crates/mod-sidewalks/src/lib.rs
-msgid "Zebra / marked"
-msgstr "Zebra / marcada"
 
 #: crates/app/src/outliner.rs
 msgid "Zebra crossings"
@@ -12348,13 +12326,9 @@ msgstr "o mapache-cli executa ações pela linha de comando e pelos seus própri
 msgid "mapache-cli, in every package, runs Mapache's actions from scripts and AI agents (Automation menu)."
 msgstr "o mapache-cli, em todos os pacotes, executa as ações do Mapache a partir de scripts e agentes de IA (menu Automação)."
 
-#: crates/app/src/crossings_ui.rs
+#: crates/core/src/highway.rs
 msgid "marked"
 msgstr "marcada"
-
-#: crates/mod-sidewalks/src/crossings.rs
-msgid "markings can't be {v}"
-msgstr "as marcações não podem ser {v}"
 
 #: crates/mod-lanes/src/tools.rs
 msgid "markings must be yes or no"
@@ -13248,10 +13222,6 @@ msgstr "dois nós na mesma posição"
 msgid "two parts take the same space at the same heights. Where one stands on another, min_height says where it starts"
 msgstr "duas partes ocupam o mesmo espaço nas mesmas alturas. Onde uma fica sobre a outra, min_height diz onde ela começa"
 
-#: crates/mod-sidewalks/src/crossings.rs
-msgid "type must be unmarked, marked or traffic_signals, not {v}"
-msgstr "type deve ser unmarked, marked ou traffic_signals, não {v}"
-
 #: crates/mod-buildings/src/checks.rs
 msgid "type=building takes the building=* outline with role outline"
 msgstr "type=building leva o contorno building=* com a função outline"
@@ -13312,7 +13282,7 @@ msgstr "conversão desconhecida {bad}"
 msgid "unknown {key} {v}"
 msgstr "{key} desconhecido {v}"
 
-#: crates/app/src/crossings_ui.rs
+#: crates/app/src/map.rs
 msgid "unmarked"
 msgstr "não marcada"
 
@@ -13430,10 +13400,6 @@ msgstr "a largura deve ser em metros, não {v}"
 msgid "with"
 msgstr "com"
 
-#: crates/mod-sidewalks/src/crossings.rs
-msgid "with ids, key must be type and value unmarked, marked or traffic_signals"
-msgstr ""
-
 #: crates/app/src/analysis_ui.rs
 msgid "with problems"
 msgstr "com problemas"
@@ -13473,6 +13439,10 @@ msgstr "{0} como {here}"
 #: crates/editor/src/actions.rs
 msgid "{0} changes exported to {1}"
 msgstr "{0} alterações exportadas para {1}"
+
+#: crates/mod-sidewalks/src/crossings.rs
+msgid "{0} crosses no street"
+msgstr ""
 
 #: crates/editor/src/actions.rs
 msgid "{0} has no Overpass to query"
@@ -13557,10 +13527,6 @@ msgstr "{detail} · {0}"
 #: crates/validator/src/lib.rs
 msgid "{dist} m from {0} without joining it"
 msgstr "{dist} m de {0} sem se juntar a ele"
-
-#: crates/mod-sidewalks/src/lib.rs
-msgid "{drawn} of {n} roads with a crossing"
-msgstr "{drawn} de {n} vias com travessia"
 
 #: crates/app/src/shapes_ui.rs
 msgid "{d} m apart · Δx {x} m · Δy {y} m"
@@ -13731,8 +13697,8 @@ msgid "{keys} in the field"
 msgstr "{keys} no campo"
 
 #: crates/mod-sidewalks/src/crossings.rs
-msgid "{key} can't be {v}"
-msgstr "{key} não pode ser {v}"
+msgid "{key} can't be {v}, only {0}"
+msgstr ""
 
 #: crates/mod-lanes/src/checks.rs
 msgid "{key} has {k}"
@@ -14102,18 +14068,6 @@ msgid "{n} created"
 msgid_plural "{n} created"
 msgstr[0] "{n} criado"
 msgstr[1] "{n} criados"
-
-#: crates/mod-sidewalks/src/lib.rs
-msgid "{n} curb of unknown kind"
-msgid_plural "{n} curbs of unknown kind"
-msgstr[0] "{n} meio-fio de tipo desconhecido"
-msgstr[1] "{n} meios-fios de tipo desconhecido"
-
-#: crates/mod-sidewalks/src/lib.rs
-msgid "{n} curb: {k}"
-msgid_plural "{n} curbs: {k}"
-msgstr[0] "{n} meio-fio: {k}"
-msgstr[1] "{n} meios-fios: {k}"
 
 #: crates/app/src/analysis_ui.rs
 msgid "{n} day"

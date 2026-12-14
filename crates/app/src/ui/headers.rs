@@ -27,6 +27,13 @@ pub fn info(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
     })
 }
 
+pub fn fold(ui: &mut egui::Ui, id: &str, title: impl Into<egui::WidgetText>, add: impl FnOnce(&mut egui::Ui)) {
+    let open = is_open(id, false);
+    if egui::CollapsingHeader::new(title).id_salt(id).open(Some(open)).show(ui, add).header_response.clicked() {
+        set_open(id, !open);
+    }
+}
+
 pub fn more(ui: &mut egui::Ui, id: &str) -> bool {
     let open = is_open(id, false);
     let color = if open { ui.visuals().text_color() } else { ui.visuals().weak_text_color() };

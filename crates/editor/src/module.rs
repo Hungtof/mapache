@@ -156,7 +156,8 @@ pub struct StreetSide {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Crossings {
-    pub node: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
     pub arms: Vec<CrossingArm>,
     pub action: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -169,10 +170,13 @@ pub struct CrossingArm {
     pub label: String,
     pub bearing: f32,
     pub crossing: String,
+    pub signals: String,
     pub markings: String,
     pub drawn: bool,
+    pub kerbs: usize,
     pub kerb: String,
     pub tactile: String,
+    pub ids: Vec<String>,
     #[serde(skip)]
     pub prims: Vec<Prim>,
 }
@@ -386,6 +390,7 @@ pub struct Inspector {
     pub brand: Option<BrandForm>,
     pub corner: Option<Button>,
     pub first: bool,
+    pub keys: Vec<&'static str>,
 }
 
 pub struct ActionContext<'a> {

@@ -842,8 +842,9 @@ disabled, but not removed:
 - `id-tagging-schema/`: presets, form fields, and deprecated tag rules
   from the iD editor's tagging schema.
 - `mapache-id/`: Mapache's extension over `id-tagging-schema/` adding
-  multi-value separators and numbered keys, and tagging crossings with
-  `crossing:markings` and `crossing:signals`.
+  multi-value separators and numbered keys, tagging crossings with
+  `crossing:markings` and `crossing:signals`, and with the fields of
+  crossings and sidewalks in its own order.
 - `tag2link/`: clickable links beneath tag values in the Tags table
   (websites, Wikipedia articles, external service IDs), matching osm.org
   and JOSM.

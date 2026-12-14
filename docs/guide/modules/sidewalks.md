@@ -12,8 +12,8 @@ Modules** (default street widths used when a street has no `width` or
 Select a street to open the **Sidewalks** cross-section panel, shown
 looking along the way's drawn direction (matching its arrows on the
 map). Click the left side, the right side, or the road (for both) to set
-whether a sidewalk exists (**Sidewalk** / **None** / **Drawn apart** /
-**Unknown**) along with its surface, width, and smoothness. This writes
+whether a sidewalk exists (**Unknown** / **None** / **Sidewalk** /
+**Drawn apart**) along with its surface, width, and smoothness. This writes
 `sidewalk:both|left|right` and their `:surface`, `:width`, and
 `:smoothness` tags.
 
@@ -24,30 +24,36 @@ this module's validator findings and, with the
 by active packs (such as a missing `surface` or a crossing not joined to
 the sidewalk).
 
-**Create sidewalk way** draws a `footway=sidewalk` way at your chosen
-**Distance from street** and **Distance from buildings** (hovering over
-the controls or button previews the geometry on the map). Enable **With
-crossings over the streets** to also generate crossings where the
-sidewalk meets cross streets, with their crossing type left for you to
-review.
+**Create sidewalk way** draws a `footway=sidewalk` way along that side;
+point at the button to preview it on the map. Open **Options** under it
+to set its **Distance from street** and **Distance from buildings**, and
+**With crossings over the streets** to also generate crossings where the
+sidewalk meets cross streets (on by default), with their crossing type
+left for you to review.
 
-![A street selected: its sidewalks each side in the Sidewalks panel, and the crossings diagram](../images/sidewalks.jpg)
+![A street selected: its sidewalks each side in the Sidewalks panel](../images/sidewalks.jpg)
 
 ## Crossings
 
 Select a street junction (or an existing crossing) and **Crossings**
-shows each intersecting road with its crossing. Pick an arm and set its
-type (**None** / **Unmarked** / **Marked** / **Traffic lights**),
-markings, curbs, and tactile paving. A new crossing is drawn as a
-`footway=crossing` way across the road with `barrier=kerb` nodes at both
-curbs.
+shows each intersecting road with its crossing. Pick a road and set its
+crossing's **Traffic lights**, **Markings**, **Curbs**, and the tactile
+paving at the curbs. A crossing away from any junction has the same
+options, without the diagram.
 
-The type is tagged with `crossing:markings` and `crossing:signals`:
-**Unmarked** is `no` for both, **Marked** has markings and no signals,
-and **Traffic lights** is `crossing:signals=yes`, with the markings set
-separately. New crossings don't get `crossing=*`, whose values for this
-are deprecated since December 2026. On a crossing that already has it,
-the tag stays, and changes only if it contradicts the type you choose.
+**Draw crossing** adds one where there is none: a `footway=crossing` way
+across the road with `barrier=kerb` nodes at both curbs, everything else
+left as **Unknown** for you to fill in. **Remove crossing** takes it away.
+
+Each option writes only its own tag, on the crossing's node and way
+together: `crossing:signals` for the traffic lights and
+`crossing:markings` for the markings (**Marked** is `yes`, for markings of
+another or unknown kind). Curbs and tactile paving go on the curb nodes;
+**Different** means the two curbs don't match. New crossings don't get
+`crossing=*`, whose values for this are deprecated since December 2026. On
+a crossing that already has it, the tag stays until it contradicts what
+you choose. While the panel is open, **Fields** doesn't repeat the traffic
+lights and markings.
 
 ## Editing a separate sidewalk
 

@@ -883,7 +883,7 @@ impl Props {
             FieldKind::Check => {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = crate::theme::space::S;
-                    for (label, val) in [(tr("Yes"), Some("yes")), (tr("No"), Some("no")), ("—", None)] {
+                    for (label, val) in [("—", None), (tr("No"), Some("no")), (tr("Yes"), Some("yes"))] {
                         let on = match val {
                             Some(v) => shown == v,
                             None => shown.is_empty() && !mixed,
@@ -922,8 +922,8 @@ impl Props {
                     f.key_labels.get(k).map_or(k.as_str(), String::as_str)
                 }
                 let label_w = crate::ui::col_width(ui, &f.keys.iter().map(|k| label(f, k)).collect::<Vec<_>>(), false);
-                let list_w = (ui.available_width() - label_w - crate::ui::space::M).max(crate::ui::width::NUM_MD);
-                crate::ui::FormGrid::new(("access", &f.key)).tight().label_width(label_w).show(ui, |ui| {
+                let list_w = (ui.available_width() - label_w - crate::ui::space::M).max(crate::ui::width::NUM_SM);
+                crate::ui::FormGrid::new(("access", &f.key)).tight().label_width(label_w.min(list_w)).show(ui, |ui| {
                     for k in &f.keys {
                         ui.label(label(f, k)).on_hover_text(k);
                         let now = current(k);
@@ -958,7 +958,7 @@ impl Props {
                 });
             }
             FieldKind::Combo | FieldKind::Radio if !f.options.is_empty() => {
-                let text = if shown.is_empty() { hint } else { f.option_label(&shown).to_string() };
+                let text = if shown.is_empty() { RichText::new(hint).weak() } else { RichText::new(f.option_label(&shown)) };
                 egui::ComboBox::from_id_salt(("field", &f.key)).selected_text(text).width(ui.available_width()).truncate().height(320.0).show_ui(ui, |ui| {
                     if ui.selectable_label(shown.is_empty(), "—").clicked() {
                         set(out, &f.key, None);
@@ -1886,7 +1886,7 @@ impl Props {
                             crate::hours_ui::open_tab(ui.ctx(), h, key, scope);
                         }
                     }
-                    inspector(ui, &id, ins, ds, out, &mut hover, &mut focus, &mut mine, &mut self.preview_call, &mut self.button_marks, onto, scope);
+                    inspector(ui, &id, ins, ds, out, &mut hover, &mut focus, &mut mine, &mut self.preview_call, &mut self.button_marks, onto, scope, &self.key_issues);
                     if reveal.is_some() {
                         ui.scroll_to_rect(egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().top()), Some(egui::Align::TOP));
                         self.reveal = None;
@@ -1915,22 +1915,21 @@ impl Props {
                 Section::Fields => {
                     if let Some(r) = preset.filter(|_| crate::theme::collapsible(ui, "props.fields", tr("Fields"), None, |ui| crate::panel_order::grip(ui, "fields"))) {
                         let label_w = (ui.available_width() * 0.36).clamp(88.0, 132.0).floor();
-                        let (main, unused) = preset_fields(&editor.presets, r, &tags, &geometries, here.as_ref());
+                        let (mut main, mut unused) = preset_fields(&editor.presets, r, &tags, &geometries, here.as_ref());
+                        let edited: Vec<&str> = list.iter().filter(|i| crate::theme::is_open(&format!("props.inspector.{}", i.title), true)).flat_map(|i| i.keys.iter().copied()).collect();
+                        main.retain(|f| !edited.contains(&f.key.as_str()));
+                        unused.retain(|f| !edited.contains(&f.key.as_str()));
                         if !main.is_empty() {
                             for f in &main {
                                 self.field_row(ui, editor, ds, f, &tags, label_w, out);
                             }
                         }
                         if !unused.is_empty() {
-                            let open = crate::theme::is_open("props.more_fields", false);
-                            let r = egui::CollapsingHeader::new(trf("More fields ({n})", &[("n", &unused.len())])).id_salt("more_fields").open(Some(open)).show(ui, |ui| {
+                            crate::theme::fold(ui, "props.more_fields", trf("More fields ({n})", &[("n", &unused.len())]), |ui| {
                                 for f in &unused {
                                     self.field_row(ui, editor, ds, f, &tags, label_w, out);
                                 }
                             });
-                            if r.header_response.clicked() {
-                                crate::theme::set_open("props.more_fields", !open);
-                            }
                         }
                     }
                 }
@@ -3118,6 +3117,7 @@ pub(crate) struct PanelCx<'a> {
     pub hover: &'a mut Vec<Prim>,
     pub preview: &'a mut Option<ActionCall>,
     pub scope: egui::Id,
+    pub issues: &'a [mapache_validator::Issue],
 }
 
 impl PanelCx<'_> {
@@ -3132,7 +3132,7 @@ impl PanelCx<'_> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn inspector(ui: &mut egui::Ui, section: &str, ins: &mapache_editor::module::Inspector, ds: &mapache_core::DataSet, out: &mut Vec<ActionCall>, hover: &mut Vec<Prim>, focus: &mut Option<Vec<Prim>>, mode_on: &mut Option<usize>, preview: &mut Option<ActionCall>, marks: &mut Vec<mapache_editor::module::Mark>, onto: bool, scope: egui::Id) {
+fn inspector(ui: &mut egui::Ui, section: &str, ins: &mapache_editor::module::Inspector, ds: &mapache_core::DataSet, out: &mut Vec<ActionCall>, hover: &mut Vec<Prim>, focus: &mut Option<Vec<Prim>>, mode_on: &mut Option<usize>, preview: &mut Option<ActionCall>, marks: &mut Vec<mapache_editor::module::Mark>, onto: bool, scope: egui::Id, issues: &[mapache_validator::Issue]) {
     let open = crate::theme::collapsible(ui, &format!("props.inspector.{}", ins.title), tr_msg(&ins.title), None, |ui| {
         crate::panel_order::grip(ui, section);
         if let Some(b) = &ins.corner
@@ -3147,12 +3147,12 @@ fn inspector(ui: &mut egui::Ui, section: &str, ins: &mapache_editor::module::Ins
     }
     ui.add_space(crate::theme::space::XS);
     crate::theme::block(ui, |ui| {
-        inspector_body(ui, ins, ds, out, hover, focus, mode_on, preview, marks, onto, scope);
+        inspector_body(ui, ins, ds, out, hover, focus, mode_on, preview, marks, onto, scope, issues);
     });
 }
 
 #[allow(clippy::too_many_arguments)]
-fn inspector_body(ui: &mut egui::Ui, ins: &mapache_editor::module::Inspector, ds: &mapache_core::DataSet, out: &mut Vec<ActionCall>, hover: &mut Vec<Prim>, focus: &mut Option<Vec<Prim>>, mode_on: &mut Option<usize>, preview: &mut Option<ActionCall>, marks: &mut Vec<mapache_editor::module::Mark>, onto: bool, scope: egui::Id) {
+fn inspector_body(ui: &mut egui::Ui, ins: &mapache_editor::module::Inspector, ds: &mapache_core::DataSet, out: &mut Vec<ActionCall>, hover: &mut Vec<Prim>, focus: &mut Option<Vec<Prim>>, mode_on: &mut Option<usize>, preview: &mut Option<ActionCall>, marks: &mut Vec<mapache_editor::module::Mark>, onto: bool, scope: egui::Id, issues: &[mapache_validator::Issue]) {
     if !ins.summary.is_empty() && ins.lanes.is_none() {
         ui.label(crate::theme::hint(tr_msg(&ins.summary)));
     }
@@ -3238,7 +3238,7 @@ fn inspector_body(ui: &mut egui::Ui, ins: &mapache_editor::module::Inspector, ds
             });
         }
     }
-    let cx = &mut PanelCx { out: &mut *out, hover: &mut *hover, preview: &mut *preview, scope };
+    let cx = &mut PanelCx { out: &mut *out, hover: &mut *hover, preview: &mut *preview, scope, issues };
     if let Some(j) = &ins.junction {
         gap(ui);
         crate::junction_ui::show(ui, j, cx);
@@ -3644,7 +3644,7 @@ fn warned(issues: &[mapache_validator::Issue], keys: &[&str]) -> bool {
     worst_issue(issues, keys).is_some_and(|s| s != mapache_validator::Severity::Info)
 }
 
-fn key_issues(ui: &mut egui::Ui, issues: &[mapache_validator::Issue], keys: &[&str], out: &mut Vec<ActionCall>) {
+pub(crate) fn key_issues(ui: &mut egui::Ui, issues: &[mapache_validator::Issue], keys: &[&str], out: &mut Vec<ActionCall>) {
     for issue in issues.iter().filter(|i| i.key.as_deref().is_some_and(|k| keys.contains(&k))) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = crate::theme::space::S;

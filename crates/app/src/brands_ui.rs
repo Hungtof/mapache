@@ -168,7 +168,7 @@ mod tests {
         let key = |scope: egui::Id| scope.with(("brand_search", "brand"));
         ctx.data_mut(|d| d.insert_temp(key(one), "Ox".to_string()));
         for scope in [one, other] {
-            ctx.run_ui(Default::default(), |ui| show(ui, &f, &mut PanelCx { out: &mut Vec::new(), hover: &mut Vec::new(), preview: &mut None, scope })).textures_delta.clear();
+            ctx.run_ui(Default::default(), |ui| show(ui, &f, &mut PanelCx { out: &mut Vec::new(), hover: &mut Vec::new(), preview: &mut None, scope, issues: &[] })).textures_delta.clear();
         }
         let typed = |scope: egui::Id| ctx.data(|d| d.get_temp::<String>(key(scope)));
         assert_eq!(typed(one).as_deref(), Some("Ox"));

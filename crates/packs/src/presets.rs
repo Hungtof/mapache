@@ -439,6 +439,25 @@ mod tests {
     }
 
     #[test]
+    fn the_preset_adding_more_of_the_tags_wins_in_any_order() {
+        let idx = mp::PresetIndex::new(crate::manage::bundled_presets("en"));
+        let mut m = Builder::new();
+        let (a, b) = (m.point(0.0, 0.0), m.point(0.0, 0.001));
+        for (tags, want) in [
+            ([("highway", "footway"), ("footway", "sidewalk")], "highway/footway/sidewalk"),
+            ([("footway", "sidewalk"), ("highway", "footway")], "highway/footway/sidewalk"),
+            ([("highway", "footway"), ("surface", "asphalt")], "highway/footway"),
+        ] {
+            let t = tags.map(|(k, v)| (m.ds.intern(k), m.ds.intern(v)));
+            let w = m.way(&[a, b], &[]);
+            m.ds.apply_all(vec![mapache_core::Edit::Tags { prim: Prim::Way(w), tags: Box::new(t) }]);
+            assert_eq!(idx.get(idx.match_prim(&m.ds, Prim::Way(w)).unwrap()).id, want, "{tags:?}");
+        }
+        let n = m.node(0.0, 0.0, &[("man_made", "manhole"), ("manhole", "sewer"), ("utility", "sewerage")]);
+        assert_eq!(idx.get(idx.match_prim(&m.ds, Prim::Node(n)).unwrap()).id, "man_made/manhole/sewer");
+    }
+
+    #[test]
     fn crossings_are_written_with_the_new_keys() {
         let idx = mp::PresetIndex::new(crate::manage::bundled_presets("en"));
         let keys = ["crossing", "crossing:markings", "crossing:signals"];
@@ -477,7 +496,7 @@ mod tests {
     }
 
     #[test]
-    fn crossings_have_ids_fields() {
+    fn crossings_and_sidewalks_have_ids_fields() {
         let ours: Pack = serde_json::from_str(MAPACHE_ID).unwrap();
         let ids: Pack = serde_json::from_str(include_str!("../../../packs/id-tagging-schema/pack.json")).unwrap();
         let id = |id: &str| ids.presets.iter().find(|p| p.id == id);
@@ -490,19 +509,27 @@ mod tests {
                 _ => p.id.clone(),
             };
             let theirs = id(&of).unwrap_or_else(|| panic!("iD has no {of}"));
-            let mut want: Vec<String> = Vec::new();
-            for f in &theirs.fields {
-                if f != "crossing" {
-                    want.push(f.clone());
-                    continue;
-                }
+            let crossing = theirs.fields.iter().any(|f| f == "crossing");
+            let mut want: Vec<String> = theirs.fields.iter().chain(&theirs.more_fields).filter(|f| *f != "crossing").cloned().collect();
+            if crossing {
                 want.push("crossing/signals".into());
-                if of.ends_with("/unmarked") {
-                    want.extend(markings.iter().cloned());
-                }
             }
-            assert_eq!(p.fields, want, "{}", p.id);
-            assert!(p.more_fields.is_empty() || p.more_fields == theirs.more_fields, "{}", p.id);
+            if of.ends_with("/unmarked") {
+                want.extend(markings.iter().cloned());
+            }
+            let mut has: Vec<String> = p.fields.iter().chain(&p.more_fields).cloned().collect();
+            want.sort();
+            has.sort();
+            assert_eq!(has, want, "{}", p.id);
+            let mut first: Vec<&str> = p.fields.iter().map(|f| f.split(['-', '_']).next().unwrap()).collect();
+            first.dedup();
+            let rest: &[&str] = match p.id.as_str() {
+                "highway/footway/sidewalk" => &["surface", "width", "smoothness", "lit"],
+                i if i.starts_with("highway/crossing") => &["crossing/signals", "crossing/markings", "crossing/island", "tactile"],
+                _ => &["crossing/signals", "crossing/markings", "crossing/island", "surface", "lit"],
+            };
+            assert!(first.starts_with(rest), "{}: {first:?}", p.id);
+            assert!(!crossing || p.more_fields[0] == "crossing_raised", "{}", p.id);
             assert!(p.name.is_empty() || p.name == theirs.name, "{}", p.id);
         }
         for p in ids.presets.iter().filter(|p| p.fields.iter().any(|f| f == "crossing")) {

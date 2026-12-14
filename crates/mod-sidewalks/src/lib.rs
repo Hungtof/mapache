@@ -73,6 +73,7 @@ impl Module for Sidewalks {
                 Some((j, arm)) => {
                     let mut i = crossings_inspector(ds, j);
                     i.title = "Crossing".into();
+                    i.keys = CROSSING_KEYS.to_vec();
                     if let Some(c) = &mut i.crossings {
                         c.pick = Some(arm);
                     }
@@ -255,54 +256,28 @@ pub fn crossing_home(ds: &DataSet, p: Prim) -> Option<(mapache_core::NodeIdx, St
 }
 
 fn lone_crossing(ds: &DataSet, p: Prim) -> Option<Inspector> {
-    use mapache_editor::module::{Button, Row, Status};
     let (node, way) = match p {
         Prim::Node(n) => (Some(n), crossings::crossing_way_at(ds, n)),
-        Prim::Way(w) => (ds.way(w).nodes.iter().copied().find(|&m| ds.parent_ways(m).into_iter().any(|o| is_street(ds, o))), Some(w)),
+        Prim::Way(w) => (crossings::road_node(ds, w), Some(w)),
         _ => return None,
     };
-    let both: Vec<Prim> = node.map(Prim::Node).into_iter().chain(way.map(Prim::Way)).collect();
-    let ids: Vec<String> = ds.id_strings(both.iter().copied());
-    let kind = node.and_then(|n| mapache_core::highway::crossing_kind(ds, Prim::Node(n))).or_else(|| way.and_then(|w| mapache_core::highway::crossing_kind(ds, Prim::Way(w))));
-    let kerbs: Vec<mapache_core::NodeIdx> = way.map(|w| crossings::kerbs(ds, w)).unwrap_or_default();
-    let kerb = kerbs.iter().find_map(|&k| ds.tag(Prim::Node(k), "kerb"));
-    let mut rows = vec![match kind {
-        Some(k) => Row::new("check", format!("Kind: {k}"), Status::Ok, both.clone()),
-        None => Row::new("circle-help", "Its kind isn't said yet", Status::Warning, both.clone()),
-    }];
-    rows.push(match (kerbs.len(), kerb) {
-        (0, _) => Row::new("minus", "No curb nodes", Status::Info, vec![]),
-        (n, Some(k)) => Row::new("check", mapache_editor::trnf("{n} curb: {k}", "{n} curbs: {k}", n, &[("k", &k)]), Status::Ok, kerbs.iter().map(|&k| Prim::Node(k)).collect()),
-        (n, None) => Row::new("circle-help", mapache_editor::trn("{n} curb of unknown kind", "{n} curbs of unknown kind", n), Status::Info, kerbs.iter().map(|&k| Prim::Node(k)).collect()),
-    });
-    let set = |label: &str, icon: &'static str, kind: &str| Button { label: label.into(), icon, action: "tool.crossing_set".into(), params: serde_json::json!({ "ids": ids, "key": "type", "value": kind }), enabled: true, hint: String::new(), new_row: false, marks: Vec::new(), preview: false };
-    let mut buttons = vec![
-        set("Unmarked", "minus", "unmarked"),
-        set("Zebra / marked", "align-justify", "marked"),
-        set("Traffic lights", "traffic-cone", "traffic_signals"),
-    ];
-    if !kerbs.is_empty() {
-        let kerb_ids: Vec<String> = kerbs.iter().map(|&k| ds.osm_id(Prim::Node(k)).to_string()).collect();
-        for (label, icon, v) in [("Curbs lowered", "arrow-down-to-line", "lowered"), ("Curbs flush", "equal", "flush"), ("Curbs raised", "arrow-up-to-line", "raised"), ("Curbs rolled", "waves", "rolled"), ("No curb", "x", "no")] {
-            buttons.push(Button { label: label.into(), icon, action: "edit.set_tags".into(), params: serde_json::json!({ "ids": kerb_ids, "tags": { "kerb": v } }), enabled: true, hint: String::new(), new_row: false, marks: Vec::new(), preview: false });
-        }
-    }
+    let road = node.and_then(|n| ds.parent_ways(n).into_iter().find(|&w| is_street(ds, w)));
+    let label = road.map(|w| mapache_mod_turns::junction::label(ds, w)).unwrap_or_default();
+    let arm = crossings::described(ds, String::new(), label, 0.0, node, way);
     Some(Inspector {
         title: "Crossing".into(),
-        summary: "Not at a junction: its own tags".into(),
-        rows,
-        buttons,
+        crossings: Some(mapache_editor::module::Crossings { node: None, arms: vec![arm], action: "tool.crossing_set".into(), pick: None }),
+        keys: CROSSING_KEYS.to_vec(),
         ..Default::default()
     })
 }
 
+const CROSSING_KEYS: &[&str] = &["crossing:signals", "crossing:markings"];
+
 pub fn crossings_inspector(ds: &DataSet, n: mapache_core::NodeIdx) -> Inspector {
-    let c = crossings::panel(ds, n);
-    let drawn = c.arms.iter().filter(|a| !a.crossing.is_empty()).count();
     Inspector {
         title: "Crossings".into(),
-        summary: format!("{drawn} of {n} roads with a crossing", n = c.arms.len()),
-        crossings: Some(c),
+        crossings: Some(crossings::panel(ds, n)),
         ..Default::default()
     }
 }

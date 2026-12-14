@@ -170,7 +170,7 @@ pub fn show(ui: &mut egui::Ui, p: &StreetProfile, ds: &mapache_core::DataSet, on
         },
         crate::theme::size::SECTION,
     ));
-    if let Some(v) = crate::ui::segmented_pick(ui, shown.presence.as_str(), &[("yes", tr("Sidewalk")), ("no", tr("None")), ("separate", tr("Drawn apart")), ("", tr("Unknown"))]) {
+    if let Some(v) = crate::ui::segmented_pick(ui, shown.presence.as_str(), &[("", tr("Unknown")), ("no", tr("None")), ("yes", tr("Sidewalk")), ("separate", tr("Drawn apart"))]) {
         out.push(call(side_name, "presence", (!v.is_empty()).then_some(v)));
     }
     if shown.presence != "separate" && (pick < 2 && p.sides[pick].separate_nearby || pick == 2 && shown.separate_nearby) {
@@ -190,7 +190,7 @@ pub fn show(ui: &mut egui::Ui, p: &StreetProfile, ds: &mapache_core::DataSet, on
     if shown.presence == "no" {
         return;
     }
-    let label_w = label_width(ui, [tr("Surface"), tr("Width"), tr("State"), tr("Distance from street"), tr("Distance from buildings")]);
+    let label_w = label_width(ui, [tr("Surface"), tr("Width"), tr("State")]);
     crate::ui::FormGrid::new(("sidewalk_attrs", p.way.as_str(), pick)).tight().label_width(label_w).show(ui, |ui| {
         let swatch = |ui: &egui::Ui, s: &str, c: [u8; 3]| {
             let mut job = egui::text::LayoutJob::default();
@@ -231,41 +231,42 @@ pub fn show(ui: &mut egui::Ui, p: &StreetProfile, ds: &mapache_core::DataSet, on
     let mut dist: f32 = ui.data(|d| d.get_temp(dist_key)).unwrap_or(p.default_offset);
     let mut with_crossings: bool = crate::theme::pref("sidewalks.draw.crossings").unwrap_or(true);
     let mut c: GenerateChoices = crate::theme::pref(GENERATE_KEY).unwrap_or_default();
-    let mut focus = Focus::None;
-    let mut hot = false;
-    crate::ui::FormGrid::new(("sidewalk_draw", p.way.as_str())).tight().label_width(label_w).show(ui, |ui| {
-        let mut number = |ui: &mut egui::Ui, label: &str, tip: &str, v: &mut f32, default: f32, back: &str, range: std::ops::RangeInclusive<f32>, f: Focus| {
-            if meters_cell(ui, label, tip, v, default, back, range) {
-                focus = f;
-                hot = true;
-            }
-        };
-        number(ui, tr("Distance from street"), tr("From the street's axis to the sidewalk's (drag, or type)"), &mut dist, p.default_offset, tr("Back to half the street's width + 1.5 m"), 1.0..=40.0, Focus::Beyond);
-        number(ui, tr("Distance from buildings"), tr("Where a building stands closer, the sidewalk moves toward the street"), &mut c.buildings, 0.5, &trf("Back to {v} m", &[("v", &"0.5")]), 0.0..=10.0, Focus::Buildings);
-    });
-    crate::theme::set_pref(GENERATE_KEY, &c);
-    let cb = ui.checkbox(&mut with_crossings, tr("With crossings over the streets")).on_hover_text(tr("So its pieces join across those streets (their kind left to review)"));
-    hot |= cb.hovered();
-    ui.add_space(crate::theme::space::XS);
-    let road = 2.0 * (p.default_offset - mapache_mod_sidewalks::draw::BEYOND_KERB as f32);
-    crate::sidewalk_diagram::show(
-        ui,
-        &crate::sidewalk_diagram::Params {
-            road,
-            beyond: (dist - road / 2.0).max(0.3),
-            buildings: c.buildings,
-            corner: 0.0,
-            setback: mapache_mod_sidewalks::crossings::SETBACK as f32,
-            crossings: with_crossings,
-            caption: trf("This street ({w} m) at a corner with one as wide. Dots are nodes and curbs are orange.", &[("w", &format!("{road:.1}"))]),
-        },
-        focus,
-    );
-    ui.add_space(crate::theme::space::XS);
     let b = ui
         .add_sized([ui.available_width(), crate::theme::ROW + crate::theme::space::S], egui::Button::new(icons::with("pen-line", tr("Create sidewalk way"))))
         .on_hover_text(tr("A footway=sidewalk along this side, clear of the streets it meets and joined to crossings; the street gets sidewalk:<side>=separate"));
-    hot |= b.hovered();
+    let mut hot = b.hovered();
+    crate::ui::fold(ui, "sidewalks.draw", tr("Options"), |ui| {
+        let mut focus = Focus::None;
+        let label_w = label_width(ui, [tr("Distance from street"), tr("Distance from buildings")]);
+        crate::ui::FormGrid::new(("sidewalk_draw", p.way.as_str())).tight().label_width(label_w).show(ui, |ui| {
+            let mut number = |ui: &mut egui::Ui, label: &str, tip: &str, v: &mut f32, default: f32, back: &str, range: std::ops::RangeInclusive<f32>, f: Focus| {
+                if meters_cell(ui, label, tip, v, default, back, range) {
+                    focus = f;
+                    hot = true;
+                }
+            };
+            number(ui, tr("Distance from street"), tr("From the street's axis to the sidewalk's (drag, or type)"), &mut dist, p.default_offset, tr("Back to half the street's width + 1.5 m"), 1.0..=40.0, Focus::Beyond);
+            number(ui, tr("Distance from buildings"), tr("Where a building stands closer, the sidewalk moves toward the street"), &mut c.buildings, 0.5, &trf("Back to {v} m", &[("v", &"0.5")]), 0.0..=10.0, Focus::Buildings);
+        });
+        let cb = ui.checkbox(&mut with_crossings, tr("With crossings over the streets")).on_hover_text(tr("So its pieces join across those streets (their kind left to review)"));
+        hot |= cb.hovered();
+        ui.add_space(crate::theme::space::XS);
+        let road = 2.0 * (p.default_offset - mapache_mod_sidewalks::draw::BEYOND_KERB as f32);
+        crate::sidewalk_diagram::show(
+            ui,
+            &crate::sidewalk_diagram::Params {
+                road,
+                beyond: (dist - road / 2.0).max(0.3),
+                buildings: c.buildings,
+                corner: 0.0,
+                setback: mapache_mod_sidewalks::crossings::SETBACK as f32,
+                crossings: with_crossings,
+                caption: trf("This street ({w} m) at a corner with one as wide. Dots are nodes and curbs are orange.", &[("w", &format!("{road:.1}"))]),
+            },
+            focus,
+        );
+    });
+    crate::theme::set_pref(GENERATE_KEY, &c);
     ui.data_mut(|m| m.insert_temp(dist_key, dist));
     crate::theme::set_pref("sidewalks.draw.crossings", &with_crossings);
     let r = |v: f32| (v * 10.0).round() / 10.0;

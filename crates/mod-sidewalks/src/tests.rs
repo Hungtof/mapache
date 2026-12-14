@@ -307,6 +307,97 @@ mod crossing_tests {
     }
 
     #[test]
+    fn lights_and_markings_are_said_apart() {
+        let (mut ds, c) = crossroads(false);
+        let arm = east_arm(&ds, c);
+        run(&mut ds, c, &arm, "crossing", Some("yes"));
+        let arm = east_arm(&ds, c);
+        let shown = |ds: &DataSet| {
+            let a = crossings::panel(ds, c).arms.into_iter().find(|a| a.id == arm).unwrap();
+            (a.signals, a.markings)
+        };
+        let of = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let prims = crossings::panel(&ds, c).arms.into_iter().find(|a| a.id == arm).unwrap().prims;
+        let keys = ["crossing", "crossing:signals", "crossing:markings"];
+        for &p in &prims {
+            assert_eq!(keys.map(|k| ds.tag(p, k)), [None; 3], "drawn, nothing said");
+        }
+        assert_eq!(shown(&ds), of("", ""));
+        type Case<'a> = (Option<&'a str>, &'a str, Option<&'a str>, [Option<&'a str>; 3], (&'a str, &'a str));
+        let cases: &[Case] = &[
+            (None, "signals", Some("no"), [None, Some("no"), None], ("no", "")),
+            (None, "markings", Some("zebra"), [None, None, Some("zebra")], ("", "zebra")),
+            (None, "signals", None, [None, None, None], ("", "")),
+            (Some("marked"), "signals", Some("yes"), [Some("marked"), Some("yes"), None], ("yes", "yes")),
+            (Some("marked"), "markings", None, [None, None, None], ("", "")),
+            (Some("marked"), "markings", Some("no"), [Some("unmarked"), None, Some("no")], ("", "no")),
+            (Some("traffic_signals"), "markings", Some("lines"), [Some("traffic_signals"), None, Some("lines")], ("yes", "lines")),
+            (Some("traffic_signals"), "signals", Some("no"), [Some("uncontrolled"), Some("no"), None], ("no", "")),
+            (Some("traffic_signals"), "signals", None, [None, None, None], ("", "")),
+            (Some("uncontrolled"), "markings", Some("no"), [Some("unmarked"), Some("no"), Some("no")], ("no", "no")),
+            (Some("uncontrolled"), "signals", Some("yes"), [Some("traffic_signals"), Some("yes"), None], ("yes", "")),
+            (Some("zebra"), "markings", Some("lines"), [Some("marked"), None, Some("lines")], ("", "lines")),
+            (Some("zebra"), "signals", Some("no"), [Some("zebra"), Some("no"), None], ("no", "zebra")),
+            (Some("island"), "signals", Some("yes"), [Some("island"), Some("yes"), None], ("yes", "")),
+            (Some("unknown"), "signals", Some("no"), [Some("uncontrolled"), Some("no"), None], ("no", "")),
+        ];
+        for &(old, key, value, after, panel) in cases {
+            for &p in &prims {
+                let t = ds.tags_with(p, [("crossing", old), ("crossing:markings", None), ("crossing:signals", None)]);
+                ds.apply_all(vec![mapache_core::Edit::Tags { prim: p, tags: t }]);
+            }
+            run(&mut ds, c, &arm, key, value);
+            for &p in &prims {
+                assert_eq!(keys.map(|k| ds.tag(p, k)), after, "{old:?}, {key} {value:?}");
+            }
+            assert_eq!(shown(&ds), of(panel.0, panel.1), "{old:?}, {key} {value:?}");
+        }
+    }
+
+    #[test]
+    fn what_differs_shows_as_mixed() {
+        let (mut ds, c) = crossroads(false);
+        let arm = east_arm(&ds, c);
+        run(&mut ds, c, &arm, "crossing", Some("yes"));
+        let arm = east_arm(&ds, c);
+        let shown = |ds: &DataSet| crossings::panel(ds, c).arms.into_iter().find(|a| a.id == arm).unwrap();
+        let (node, way) = (shown(&ds).prims[0], shown(&ds).prims[1]);
+        let curbs = crossings::kerbs(&ds, way.way().unwrap());
+        let tag = |ds: &mut DataSet, p: Prim, k: &str, v: &str| {
+            let t = ds.tags_with(p, [(k, Some(v))]);
+            ds.apply_all(vec![mapache_core::Edit::Tags { prim: p, tags: t }]);
+        };
+        tag(&mut ds, Prim::Node(curbs[0]), "kerb", "lowered");
+        tag(&mut ds, way, "crossing:markings", "dashes");
+        assert_eq!((shown(&ds).kerbs, shown(&ds).kerb.as_str(), shown(&ds).markings.as_str()), (2, "mixed", "dashes"));
+        tag(&mut ds, node, "crossing:markings", "zebra");
+        assert_eq!(shown(&ds).markings, "mixed");
+        run(&mut ds, c, &arm, "kerb", Some("flush"));
+        run(&mut ds, c, &arm, "markings", Some("zebra"));
+        assert_eq!((shown(&ds).kerb, shown(&ds).markings), ("flush".to_string(), "zebra".to_string()));
+    }
+
+    #[test]
+    fn a_crossing_that_is_only_a_node_is_drawn_when_asked() {
+        let (mut ds, c) = crossroads(false);
+        let arm = east_arm(&ds, c);
+        run(&mut ds, c, &arm, "crossing", Some("yes"));
+        let arm = east_arm(&ds, c);
+        let shown = |ds: &DataSet| crossings::panel(ds, c).arms.into_iter().find(|a| a.id == arm).unwrap();
+        let (node, way) = (shown(&ds).prims[0], shown(&ds).prims[1]);
+        let gone = ds.delete_edit(way);
+        let t = ds.tags_with(node, [("crossing", Some("traffic_signals"))]);
+        ds.apply_all(vec![gone, mapache_core::Edit::Tags { prim: node, tags: t }]);
+        run(&mut ds, c, &arm, "markings", Some("zebra"));
+        assert!(!shown(&ds).drawn);
+        run(&mut ds, c, &arm, "crossing", Some("yes"));
+        assert!(shown(&ds).drawn);
+        let w = shown(&ds).prims[1];
+        assert_eq!(["crossing", "crossing:signals", "crossing:markings"].map(|k| ds.tag(w, k)), [None, Some("yes"), Some("zebra")]);
+        assert_eq!(ds.tag(node, "crossing"), Some("traffic_signals"));
+    }
+
+    #[test]
     fn the_presets_write_the_same() {
         let idx = mapache_presets::PresetIndex::new(mapache_packs::manage::bundled_presets("en"));
         let (mut ds, c) = crossroads(false);
@@ -1678,14 +1769,15 @@ mod lone_crossing_tests {
         ds.finish_load();
         let way = ds.find_way(2).unwrap();
         let i = crate::Sidewalks.inspect(&ds, &[Prim::Way(way)]).expect("a panel");
-        assert!(i.crossings.is_none());
-        let zebra = i.buttons.iter().find(|b| b.label == "Zebra / marked").unwrap().clone();
-        assert!(i.buttons.iter().any(|b| b.label == "Curbs lowered"));
+        let c = i.crossings.expect("the crossings' own panel");
+        assert!(c.node.is_none(), "no junction to draw");
+        assert_eq!((c.arms.len(), c.arms[0].ids.clone()), (1, vec!["n2".to_string(), "w2".to_string()]));
+        let set = |key: &str, value: Option<&str>| serde_json::json!({ "ids": c.arms[0].ids, "key": key, "value": value });
         let mut e = mapache_editor::Editor::new();
         e.add_module(Box::new(crate::Sidewalks), true);
         e.add_layer(mapache_editor::Layer::new("t", ds, None));
         e.run_id("edit.set_tags", serde_json::json!({ "ids": ["w2"], "tags": { "crossing": "unmarked" } })).unwrap();
-        e.run_id(&zebra.action, zebra.params).unwrap();
+        e.run_id(&c.action, set("type", Some("marked"))).unwrap();
         let l = e.layer().unwrap();
         let tag = |p: Prim, k: &str| l.ds.tag(p, k).map(str::to_string);
         let (node, way) = (Prim::Node(l.ds.find_node(2).unwrap()), Prim::Way(way));
@@ -1695,6 +1787,17 @@ mod lone_crossing_tests {
         }
         let wrong = serde_json::json!({ "ids": ["w1"], "key": "type", "value": "marked" });
         assert!(e.run_id("tool.crossing_set", wrong).unwrap_err().contains("w1"), "a street isn't a crossing");
+        e.run_id(&c.action, set("kerb", Some("lowered"))).unwrap();
+        let curbs = |e: &mapache_editor::Editor| {
+            let ds = &e.layer().unwrap().ds;
+            crate::crossings::kerbs(ds, way.way().unwrap()).iter().map(|&k| ds.tag(Prim::Node(k), "kerb").map(str::to_string)).collect::<Vec<_>>()
+        };
+        assert_eq!(curbs(&e), [Some("lowered".to_string()), Some("lowered".to_string())]);
+        e.run_id("selection.set", serde_json::json!({ "ids": ["w2"] })).unwrap();
+        e.run_id(&c.action, set("crossing", None)).unwrap();
+        let ds = &e.layer().unwrap().ds;
+        assert!(!ds.is_live(way) && ds.is_live(Prim::Way(ds.find_way(1).unwrap())));
+        assert!(ds.find_node(2).is_none_or(|n| !ds.is_live(Prim::Node(n)) || ds.tag(Prim::Node(n), "highway").is_none()), "no crossing left on the street");
     }
 }
 

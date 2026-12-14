@@ -116,27 +116,64 @@ pub fn kerbs(ds: &DataSet, w: WayIdx) -> Vec<NodeIdx> {
     ds.way(w).nodes.iter().copied().filter(|&k| ds.tag(Prim::Node(k), "barrier") == Some("kerb")).collect()
 }
 
+fn said(ds: &DataSet, p: Prim) -> (String, String) {
+    let old = ds.tag(p, "crossing").unwrap_or("");
+    let signals = ds.tag(p, "crossing:signals").unwrap_or(match old {
+        "uncontrolled" => "no",
+        _ if old_crossing_kind(old) == Some("traffic_signals") => "yes",
+        _ => "",
+    });
+    let markings = ds.tag(p, "crossing:markings").unwrap_or(match old {
+        "zebra" => "zebra",
+        "marked" | "tiger" => "yes",
+        "unmarked" => "no",
+        _ => "",
+    });
+    (signals.to_string(), markings.to_string())
+}
+
+fn one(values: impl Iterator<Item = String>) -> String {
+    let mut v: Vec<String> = values.collect();
+    v.dedup();
+    if v.len() > 1 { "mixed".into() } else { v.pop().unwrap_or_default() }
+}
+
+pub fn described(ds: &DataSet, id: String, label: String, bearing: f32, node: Option<NodeIdx>, way: Option<WayIdx>) -> CrossingArm {
+    let prims: Vec<Prim> = node.map(Prim::Node).into_iter().chain(way.map(Prim::Way)).collect();
+    let crossing = prims.iter().find_map(|&p| kind_of(ds, p)).unwrap_or("unknown").to_string();
+    let says: Vec<(String, String)> = prims.iter().map(|&p| said(ds, p)).collect();
+    let signals = one(says.iter().map(|s| s.0.clone()).filter(|v| !v.is_empty()));
+    let markings = one(says.iter().map(|s| s.1.clone()).filter(|v| !v.is_empty()));
+    let ks = way.map(|w| kerbs(ds, w)).unwrap_or_default();
+    let of_kerbs = |k: &str| one(ks.iter().map(|&x| ds.tag(Prim::Node(x), k).unwrap_or("").to_string()));
+    CrossingArm { id, label, bearing, crossing, signals, markings, drawn: way.is_some(), kerbs: ks.len(), kerb: of_kerbs("kerb"), tactile: of_kerbs("tactile_paving"), ids: ds.id_strings(prims.iter().copied()), prims }
+}
+
 pub fn panel(ds: &DataSet, n: NodeIdx) -> Crossings {
     let arms = junction::arms(ds, n);
-    let node = ds.osm_id(Prim::Node(n)).to_string();
+    let node = Some(ds.osm_id(Prim::Node(n)).to_string());
     let arms = arms
         .iter()
         .filter(|a| crate::is_street(ds, a.way))
         .map(|a| {
-            let found = find(ds, n, a);
-            let (crossing, markings, drawn, kerb, tactile, prims) = match &found {
-                Some(f) => {
-                    let np = Prim::Node(f.node);
-                    let value = kind_of(ds, np).or_else(|| f.way.and_then(|w| kind_of(ds, Prim::Way(w)))).unwrap_or("unknown").to_string();
-                    let markings = ds.tag(np, "crossing:markings").or_else(|| f.way.and_then(|w| ds.tag(Prim::Way(w), "crossing:markings"))).unwrap_or("").to_string();
-                    let ks = f.way.map(|w| kerbs(ds, w)).unwrap_or_default();
-                    let first = |k: &str| ks.iter().find_map(|&x| ds.tag(Prim::Node(x), k)).unwrap_or("").to_string();
-                    let prims = f.prims();
-                    (value, markings, f.way.is_some(), first("kerb"), first("tactile_paving"), prims)
-                }
-                None => (String::new(), String::new(), false, String::new(), String::new(), vec![Prim::Way(a.way)]),
-            };
-            CrossingArm { id: a.id(ds), label: junction::label(ds, a.way), bearing: a.bearing as f32, crossing, markings, drawn, kerb, tactile, prims }
+            let (id, label, bearing) = (a.id(ds), junction::label(ds, a.way), a.bearing as f32);
+            match find(ds, n, a) {
+                Some(f) => described(ds, id, label, bearing, Some(f.node), f.way),
+                None => CrossingArm {
+                    id,
+                    label,
+                    bearing,
+                    crossing: String::new(),
+                    signals: String::new(),
+                    markings: String::new(),
+                    drawn: false,
+                    kerbs: 0,
+                    kerb: String::new(),
+                    tactile: String::new(),
+                    ids: vec![],
+                    prims: vec![Prim::Way(a.way)],
+                },
+            }
         })
         .collect();
     Crossings { node, arms, action: "tool.crossing_set".into(), pick: None }
@@ -154,7 +191,7 @@ impl Tool for SetCrossing {
             id: "crossing_set",
             icon: "footprints",
             name: "Set a crossing",
-            description: "Draw, change or remove the pedestrian crossing over a road at a junction (params: node, arm as \"w12/n34\", key: type (unmarked, marked, traffic_signals; null removes; said in crossing:markings and crossing:signals; a crossing=* already there is kept, changed only when it says otherwise), markings (crossing:markings: yes, no, zebra, lines, ladder…), kerb (lowered, raised, flush, rolled, no) or tactile (yes, no), value). With \"ids\" instead of node and arm, the type of those crossings (their nodes and ways), wherever they are",
+            description: "Draw, change or remove the pedestrian crossing over a road at a junction (params: node, arm as \"w12/n34\", key and value: crossing (yes draws it, null removes it), signals (crossing:signals: yes, no), markings (crossing:markings: yes, no, zebra, lines, ladder…), kerb (its curbs: lowered, raised, flush, rolled, no), tactile (its curbs: yes, no), or type, both at once (unmarked, marked, traffic_signals; draws it when there is none). Null clears what isn't known. A crossing=* already there is kept, changed only when it says otherwise). With \"ids\" instead of node and arm, those crossings (their nodes and ways), wherever they are",
             category: Category::Panel,
             shortcut: None,
             params: vec![],
@@ -167,15 +204,28 @@ impl Tool for SetCrossing {
 
     fn run(&self, ds: &mut DataSet, sel: &[Prim], params: &Value) -> Result<Output, String> {
         let key = mapache_tools::str_param(params, "key")?;
-        let value = params.get("value").and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+        let value = params.get("value").and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+        let allowed: &[&str] = match key {
+            "crossing" => &["yes"],
+            "type" => TYPES,
+            "signals" | "tactile" => &["yes", "no"],
+            "markings" => MARKINGS,
+            "kerb" => KERBS,
+            k => return Err(format!("unknown key {k}")),
+        };
+        if let Some(v) = value.filter(|v| !allowed.contains(v)) {
+            return Err(format!("{key} can't be {v}, only {}", allowed.join(", ")));
+        }
+        let mut cmd = Command::new("Set a crossing");
         if params.get("ids").is_some_and(|v| !v.is_null()) {
             let prims = mapache_tools::prims_param(ds, sel, params, "ids")?;
-            let v = value.filter(|v| key == "type" && TYPES.contains(&v.as_str())).ok_or("with ids, key must be type and value unmarked, marked or traffic_signals")?;
             if let Some(&p) = prims.iter().find(|&&p| !is_crossing(ds, p)) {
                 return Err(format!("{} isn't a crossing", ds.osm_id(p)));
             }
-            let mut cmd = Command::new("Set a crossing");
-            retag_crossing(ds, &mut cmd, prims, &v);
+            if key == "crossing" && value.is_some() {
+                return Err("Drawing a crossing takes node and arm, not ids".into());
+            }
+            change(ds, &mut cmd, &prims, key, value)?;
             return Ok(Output { command: cmd, select: None });
         }
         let n = mapache_tools::node_param(ds, sel, params, "node", "Select a junction node")?;
@@ -183,66 +233,125 @@ impl Tool for SetCrossing {
         let arm_id = mapache_tools::str_param(params, "arm")?;
         let arm = arm_by_id(ds, n, &arms, arm_id).ok_or_else(|| format!("no road {arm_id} at this junction"))?.clone();
         let found = find(ds, n, &arm);
+        let removes = matches!(key, "crossing" | "type") && value.is_none();
         let on_it = found.as_ref().is_some_and(|f| !sel.is_empty() && sel.iter().all(|&p| p == Prim::Node(f.node) || Some(p) == f.way.map(Prim::Way)));
-        let select = if on_it && !(key == "type" && value.is_none()) { None } else { Some(vec![Prim::Node(n)]) };
-        let mut cmd = Command::new("Set a crossing");
-        match key {
-            "type" => match (value, found) {
-                (None, Some(f)) => {
-                    remove(ds, &mut cmd, &f);
-                    cmd.name = "Remove a crossing".into();
+        let select = if on_it && !removes { None } else { Some(vec![Prim::Node(n)]) };
+        let why = match (key, value) {
+            ("crossing", Some(_)) => Some(Why::Asked),
+            ("type", Some(v)) => Some(Why::Kind(v)),
+            _ => None,
+        };
+        match found {
+            Some(f) => {
+                if key != "crossing" || removes {
+                    change(ds, &mut cmd, &f.prims(), key, value)?;
                 }
-                (None, None) => {}
-                (Some(v), _) if !TYPES.contains(&v.as_str()) => return Err(format!("type must be unmarked, marked or traffic_signals, not {v}")),
-                (Some(v), Some(f)) => {
-                    retag_crossing(ds, &mut cmd, f.prims(), &v);
-                    if f.way.is_none() {
-                        draw(ds, &mut cmd, n, &arms, &arm, Some(f.node), Some(&v), SETBACK, &crate::draw::Shape::default(), [None, None], [None, None]);
-                    }
-                }
-                (Some(v), None) => {
-                    draw(ds, &mut cmd, n, &arms, &arm, None, Some(&v), SETBACK, &crate::draw::Shape::default(), [None, None], [None, None]);
+                if let Some(why) = why.filter(|_| f.way.is_none()) {
+                    draw(ds, &mut cmd, n, &arms, &arm, Some(f.node), why, SETBACK, &crate::draw::Shape::default(), [None, None], [None, None]);
                     cmd.name = "Draw a crossing".into();
                 }
+            }
+            None => match why {
+                Some(why) => {
+                    draw(ds, &mut cmd, n, &arms, &arm, None, why, SETBACK, &crate::draw::Shape::default(), [None, None], [None, None]);
+                    cmd.name = "Draw a crossing".into();
+                }
+                None if removes => {}
+                None => return Err("Draw the crossing first".into()),
             },
-            "markings" => {
-                let Some(f) = found else { return Err("Draw the crossing first".into()) };
-                if let Some(v) = &value
-                    && !MARKINGS.contains(&v.as_str())
-                {
-                    return Err(format!("markings can't be {v}"));
-                }
-                for p in f.prims() {
-                    let kind = match value.as_deref() {
-                        Some(_) if kind_of(ds, p) == Some("traffic_signals") => None,
-                        None => None,
-                        Some("no") => Some("unmarked"),
-                        Some(_) => Some("marked"),
-                    };
-                    let old = kind.map_or_else(|| ds.tag(p, "crossing").map(str::to_string), |k| old_value(ds, p, k));
-                    let tags = ds.tags_with(p, [("crossing:markings", value.as_deref()), ("crossing", old.as_deref())]);
-                    cmd.push(Edit::Tags { prim: p, tags });
-                }
-                cmd.name = "Set a crossing's markings".into();
-            }
-            "kerb" | "tactile" => {
-                let Some(f) = found else { return Err("Draw the crossing first".into()) };
-                let Some(w) = f.way else { return Err("Draw the crossing first".into()) };
-                let (k, ok): (&str, &[&str]) = if key == "kerb" { ("kerb", KERBS) } else { ("tactile_paving", &["yes", "no"]) };
-                if let Some(v) = &value
-                    && !ok.contains(&v.as_str())
-                {
-                    return Err(format!("{key} can't be {v}"));
-                }
-                for kn in kerbs(ds, w) {
-                    let tags = ds.tags_with(Prim::Node(kn), [(k, value.as_deref())]);
-                    cmd.push(Edit::Tags { prim: Prim::Node(kn), tags });
-                }
-                cmd.name = "Set a crossing's curbs".into();
-            }
-            k => return Err(format!("unknown key {k}")),
         }
         Ok(Output { command: cmd, select })
+    }
+}
+
+fn change(ds: &mut DataSet, cmd: &mut Command, prims: &[Prim], key: &str, value: Option<&str>) -> Result<(), String> {
+    match (key, value) {
+        ("crossing" | "type", None) => {
+            for f in founds(ds, prims)? {
+                remove(ds, cmd, &f);
+            }
+            cmd.name = "Remove a crossing".into();
+        }
+        ("type", Some(v)) => retag_crossing(ds, cmd, prims, v),
+        ("signals", _) => {
+            say(ds, cmd, prims, "crossing:signals", value);
+            cmd.name = "Set a crossing's traffic lights".into();
+        }
+        ("markings", _) => {
+            say(ds, cmd, prims, "crossing:markings", value);
+            cmd.name = "Set a crossing's markings".into();
+        }
+        _ => {
+            let k = if key == "kerb" { "kerb" } else { "tactile_paving" };
+            let nodes: Vec<NodeIdx> = prims.iter().filter_map(|p| p.way()).flat_map(|w| kerbs(ds, w)).collect();
+            if nodes.is_empty() {
+                return Err("This crossing has no curb nodes".into());
+            }
+            for kn in nodes {
+                let tags = ds.tags_with(Prim::Node(kn), [(k, value)]);
+                cmd.push(Edit::Tags { prim: Prim::Node(kn), tags });
+            }
+            cmd.name = "Set a crossing's curbs".into();
+        }
+    }
+    Ok(())
+}
+
+fn founds(ds: &DataSet, prims: &[Prim]) -> Result<Vec<Found>, String> {
+    let mut out: Vec<Found> = Vec::new();
+    for &p in prims {
+        let f = match p {
+            Prim::Node(node) => Found { node, way: crossing_way_at(ds, node) },
+            Prim::Way(w) => Found { node: road_node(ds, w).ok_or_else(|| format!("{} crosses no street", ds.osm_id(p)))?, way: Some(w) },
+            _ => continue,
+        };
+        if !out.iter().any(|o| o.node == f.node && o.way == f.way) {
+            out.push(f);
+        }
+    }
+    Ok(out)
+}
+
+pub fn road_node(ds: &DataSet, w: WayIdx) -> Option<NodeIdx> {
+    ds.way(w).nodes.iter().copied().find(|&m| ds.parent_ways(m).into_iter().any(|o| crate::is_street(ds, o)))
+}
+
+fn say(ds: &mut DataSet, cmd: &mut Command, prims: &[Prim], key: &str, value: Option<&str>) {
+    for &p in prims {
+        let (mut signals, mut markings) = said(ds, p);
+        *(if key == "crossing:signals" { &mut signals } else { &mut markings }) = value.unwrap_or("").to_string();
+        let mut c = vec![(key, value)];
+        if ds.tag(p, "crossing").is_some_and(|old| !agrees(old, &signals, &markings)) {
+            let now = match (signals.as_str(), markings.as_str()) {
+                ("no", "") => Some("uncontrolled"),
+                ("" | "no", "no") => Some("unmarked"),
+                ("", "") => None,
+                ("" | "no", _) => Some("marked"),
+                _ => Some("traffic_signals"),
+            };
+            c.push(("crossing", now));
+            let other = if key == "crossing:signals" { ("crossing:markings", markings.as_str()) } else { ("crossing:signals", signals.as_str()) };
+            if !other.1.is_empty() {
+                c.push((other.0, Some(other.1)));
+            }
+        }
+        if value.is_some() && matches!(p, Prim::Node(_)) {
+            c.extend(node_highway(ds, p));
+        }
+        let tags = ds.tags_with(p, c.iter().copied());
+        cmd.push(Edit::Tags { prim: p, tags });
+    }
+}
+
+fn agrees(old: &str, signals: &str, markings: &str) -> bool {
+    match old {
+        "no" | "unknown" => signals.is_empty() && markings.is_empty(),
+        "marked" => !matches!(markings, "" | "no"),
+        "zebra" | "tiger" => markings == "yes" || markings.starts_with("zebra"),
+        "unmarked" => markings == "no",
+        "uncontrolled" => signals == "no" && markings != "no",
+        "informal" => matches!(signals, "" | "no") && matches!(markings, "" | "no"),
+        _ => old_crossing_kind(old) != Some("traffic_signals") || !matches!(signals, "" | "no"),
     }
 }
 
@@ -279,8 +388,8 @@ fn changes<'a>(t: &'a [(&'static str, Option<String>)]) -> Vec<(&'static str, Op
     t.iter().map(|(k, v)| (*k, v.as_deref())).collect()
 }
 
-fn retag_crossing(ds: &mut DataSet, cmd: &mut Command, prims: Vec<Prim>, v: &str) {
-    for p in prims {
+fn retag_crossing(ds: &mut DataSet, cmd: &mut Command, prims: &[Prim], v: &str) {
+    for &p in prims {
         let kind = kind_tags(ds, p, Some(v));
         let mut c = changes(&kind);
         if matches!(p, Prim::Node(_)) {
@@ -329,17 +438,17 @@ fn remove(ds: &mut DataSet, cmd: &mut Command, f: &Found) {
 }
 
 pub fn draw_unreviewed(ds: &mut DataSet, cmd: &mut Command, n: NodeIdx, arms: &[Arm], arm: &Arm, setback: f64, shape: &crate::draw::Shape) {
-    draw(ds, cmd, n, arms, arm, None, None, setback, shape, [None, None], [None, None]);
+    draw(ds, cmd, n, arms, arm, None, Why::Generated, setback, shape, [None, None], [None, None]);
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn draw_unreviewed_at(ds: &mut DataSet, cmd: &mut Command, n: NodeIdx, arms: &[Arm], arm: &Arm, setback: f64, shape: &crate::draw::Shape, ends: [Option<f64>; 2]) {
-    draw(ds, cmd, n, arms, arm, None, None, setback, shape, ends, [None, None]);
+    draw(ds, cmd, n, arms, arm, None, Why::Generated, setback, shape, ends, [None, None]);
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn draw_unreviewed_between(ds: &mut DataSet, cmd: &mut Command, n: NodeIdx, arms: &[Arm], arm: &Arm, setback: f64, shape: &crate::draw::Shape, ends: [Option<f64>; 2], across: [Option<f64>; 2]) {
-    draw(ds, cmd, n, arms, arm, None, None, setback, shape, ends, across);
+    draw(ds, cmd, n, arms, arm, None, Why::Generated, setback, shape, ends, across);
 }
 
 pub use mapache_core::geodesy::bearing;
@@ -410,9 +519,18 @@ fn layout(ds: &DataSet, n: NodeIdx, arm: &Arm, setback: f64, shape: &crate::draw
     Some(((tl + tr) / 2.0, (ua / l, un / l)))
 }
 
+#[derive(Clone, Copy)]
+enum Why<'a> {
+    Generated,
+    Asked,
+    Kind(&'a str),
+}
+
 #[allow(clippy::too_many_arguments)]
-fn draw(ds: &mut DataSet, cmd: &mut Command, n: NodeIdx, arms: &[Arm], arm: &Arm, at: Option<NodeIdx>, v: Option<&str>, setback: f64, shape: &crate::draw::Shape, ends: [Option<f64>; 2], across_at: [Option<f64>; 2]) {
+fn draw(ds: &mut DataSet, cmd: &mut Command, n: NodeIdx, arms: &[Arm], arm: &Arm, at: Option<NodeIdx>, why: Why, setback: f64, shape: &crate::draw::Shape, ends: [Option<f64>; 2], across_at: [Option<f64>; 2]) {
     let start = cmd.edits.len();
+    let generated = matches!(why, Why::Generated);
+    let v = if let Why::Kind(v) = why { Some(v) } else { None };
     let path = if at.is_some() { arm_path(ds, n, arm) } else { to_next_junction(ds, n, arm) };
     let lay = layout(ds, n, arm, setback, shape, ends);
     let others = arms.iter().filter(|o| o.way != arm.way && shape.cuts(ds, o.way)).map(|o| road_width(ds, o.way) / 2.0).fold(0.0f64, f64::max);
@@ -428,7 +546,7 @@ fn draw(ds: &mut DataSet, cmd: &mut Command, n: NodeIdx, arms: &[Arm], arm: &Arm
         }
         None => {
             let total = mapache_core::measure::path_length(ds, &path);
-            if v.is_none() && want > total * 0.5 {
+            if generated && want > total * 0.5 {
                 return;
             }
             let want = want.min(total * 0.5);
@@ -478,7 +596,7 @@ fn draw(ds: &mut DataSet, cmd: &mut Command, n: NodeIdx, arms: &[Arm], arm: &Arm
     let o = ds.coord(on_road);
     let half = road_width(ds, arm.way) / 2.0 / slant;
     let beyond = shape.beyond / slant;
-    if v.is_none() {
+    if generated {
         let k1 = offset(o, -across.0 * half, -across.1 * half);
         let k2 = offset(o, across.0 * half, across.1 * half);
         if crosses_a_street(ds, &[k1, k2], Some(arm.way)) {
@@ -506,8 +624,13 @@ fn draw(ds: &mut DataSet, cmd: &mut Command, n: NodeIdx, arms: &[Arm], arm: &Arm
     let mut list = vec![nodes[0].0, nodes[0].1, on_road, nodes[1].1, nodes[1].0];
     list.dedup();
     let way = cmd.add_way(ds, list);
-    let mut c: Vec<_> = changes(&kind).into_iter().filter(|(k, _)| *k != "crossing").collect();
-    c.extend([("highway", Some("footway")), ("footway", Some("crossing"))]);
+    let (signals, markings) = said(ds, Prim::Node(on_road));
+    let mut c = vec![("highway", Some("footway")), ("footway", Some("crossing"))];
+    if v.is_some() {
+        c.extend(changes(&kind).into_iter().filter(|(k, _)| *k != "crossing"));
+    } else {
+        c.extend([("crossing:signals", &signals), ("crossing:markings", &markings)].map(|(k, v)| (k, Some(v.as_str()).filter(|v| !v.is_empty()))));
+    }
     let tags = ds.tags_with(Prim::Way(way), &c);
     cmd.push(Edit::Tags { prim: Prim::Way(way), tags });
 }

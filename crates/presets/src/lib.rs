@@ -753,6 +753,10 @@ impl PresetIndex {
     fn best_match_as(&self, ds: &DataSet, p: Prim, same_geometry: bool, as_route: bool) -> Option<(f32, PresetRef)> {
         let geom = geometry_of(ds, p);
         let mut best: Option<(f32, PresetRef)> = None;
+        let added = |r: PresetRef| {
+            let preset = self.get(r);
+            preset.add_tags.iter().filter(|(k, v)| !preset.tags.contains_key(*k) && ds.tag(p, k) == Some(v.as_str())).count()
+        };
         let mut here: Option<Option<Here>> = None;
         let candidates = ds.tag_pairs(p).filter_map(|(k, _)| self.by_key.get(k)).flatten().copied();
         for r in candidates {
@@ -777,7 +781,14 @@ impl PresetIndex {
             }
             score *= preset.match_score;
             let known = matches!(here, Some(Some(_)));
-            if best.is_none_or(|(s, b)| score > s || (score == s && self.get(b).regional() != preset.regional() && preset.regional() == known)) {
+            let before = |b: PresetRef| {
+                if self.get(b).regional() != preset.regional() {
+                    preset.regional() == known
+                } else {
+                    added(r) > added(b)
+                }
+            };
+            if best.is_none_or(|(s, b)| score > s || (score == s && before(b))) {
                 best = Some((score, r));
             }
         }

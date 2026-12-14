@@ -1,6 +1,6 @@
-use crate::props::PanelCx;
+use crate::props::{key_issues, PanelCx};
 use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
-use mapache_editor::module::Crossings;
+use mapache_editor::module::{CrossingArm, Crossings};
 use mapache_editor::ActionCall;
 use serde_json::json;
 
@@ -9,11 +9,16 @@ use crate::icons;
 use crate::junction_ui::dir;
 
 pub fn show(ui: &mut egui::Ui, c: &Crossings, cx: &mut PanelCx) {
-    let (out, hover) = (&mut *cx.out, &mut *cx.hover);
     if c.arms.is_empty() {
         return;
     }
-    let key = egui::Id::unique(("crossings_pick", c.node.as_str(), c.pick.as_deref()));
+    let pick = if c.node.is_some() { diagram(ui, c, cx) } else { 0 };
+    rows(ui, c, &c.arms[pick], cx);
+}
+
+fn diagram(ui: &mut egui::Ui, c: &Crossings, cx: &mut PanelCx) -> usize {
+    let hover = &mut *cx.hover;
+    let key = egui::Id::unique(("crossings_pick", c.node.as_deref(), c.pick.as_deref()));
     let first = c.pick.as_ref().and_then(|p| c.arms.iter().position(|a| &a.id == p)).unwrap_or(0);
     let mut pick: usize = ui.data(|d| d.get_temp(key)).filter(|&i: &usize| i < c.arms.len()).unwrap_or(first);
     ui.label(crate::theme::hint(tr("Click a road's crossing (or its +) to say what crosses it.")));
@@ -102,28 +107,67 @@ pub fn show(ui: &mut egui::Ui, c: &Crossings, cx: &mut PanelCx) {
         }
     }
     ui.data_mut(|d| d.insert_temp(key, pick));
-
-    let a = &c.arms[pick];
-    let call = |k: &str, v: Option<&str>| ActionCall::new(&c.action, json!({ "node": c.node, "arm": a.id, "key": k, "value": v }));
     ui.add_space(crate::theme::space::S);
-    ui.label(crate::theme::strong(trf("Crossing over {road}", &[("road", &a.label)]), crate::theme::size::SECTION));
-    // TRANSLATORS: crossing type "None" (no pedestrian crossing here).
-    choices(ui, tr("Kind"), &[("", crate::i18n::trc("crossing", "None")), ("unmarked", tr("Unmarked")), ("marked", tr("Marked")), ("traffic_signals", tr("Traffic lights"))], a.crossing.as_str(), &mut |v| out.push(call("type", v)));
+    pick
+}
+
+fn rows(ui: &mut egui::Ui, c: &Crossings, a: &CrossingArm, cx: &mut PanelCx) {
+    let call = |key: &str, v: Option<&str>| {
+        ActionCall::new(
+            &c.action,
+            match &c.node {
+                Some(node) => json!({ "node": node, "arm": a.id, "key": key, "value": v }),
+                None => json!({ "ids": a.ids, "key": key, "value": v }),
+            },
+        )
+    };
+    if !a.label.is_empty() {
+        ui.label(crate::theme::strong(trf("Crossing over {road}", &[("road", &a.label)]), crate::theme::size::SECTION));
+    }
+    let draw = |ui: &mut egui::Ui, cx: &mut PanelCx| {
+        ui.add_space(crate::theme::space::S);
+        let b = ui.button(icons::with("pen-line", tr("Draw crossing")));
+        cx.offer(&b, call("crossing", Some("yes")));
+    };
     if a.crossing.is_empty() {
+        draw(ui, cx);
         return;
     }
-    choices(ui, tr("Markings"), &[("zebra", tr("Zebra")), ("lines", tr("Lines")), ("ladder", tr("Ladder")), ("yes", tr("Other kind")), ("no", tr("None")), ("", tr("Unknown"))], a.markings.as_str(), &mut |v| out.push(call("markings", v)));
-    if !a.drawn {
-        ui.label(crate::theme::hint(tr("Only a node on the road. Choosing a kind draws the crossing and its curbs.")));
-        return;
+    let yes_no = [("", tr("Unknown")), ("no", tr("No")), ("yes", tr("Yes"))];
+    choices(ui, tr("Traffic lights"), &yes_no, &a.signals, &mut |v| cx.out.push(call("signals", v)));
+    let markings = [("", tr("Unknown")), ("no", tr("None")), ("zebra", tr("Zebra")), ("lines", tr("Lines")), ("ladder", tr("Ladder")), ("dashes", tr("Dashes")), ("yes", tr("Marked"))];
+    choices(ui, tr("Markings"), &markings, &a.markings, &mut |v| cx.out.push(call("markings", v)));
+    if c.node.is_none() || c.pick.as_deref() == Some(a.id.as_str()) {
+        key_issues(ui, cx.issues, &["crossing:signals", "crossing:markings"], cx.out);
     }
-    choices(ui, tr("Curbs"), &[("lowered", tr("Lowered")), ("flush", tr("Flush")), ("raised", tr("Raised")), ("rolled", tr("Rolled")), ("no", tr("No curb")), ("", tr("Unknown"))], a.kerb.as_str(), &mut |v| out.push(call("kerb", v)));
-    choices(ui, tr("Tactile paving"), &[("yes", tr("Yes")), ("no", tr("No")), ("", tr("Unknown"))], a.tactile.as_str(), &mut |v| out.push(call("tactile", v)));
+    if a.kerbs > 0 {
+        let kerbs = [("", tr("Unknown")), ("no", tr("No curb")), ("flush", tr("Flush")), ("lowered", tr("Lowered")), ("rolled", tr("Rolled")), ("raised", tr("Raised"))];
+        choices(ui, tr("Curbs"), &kerbs, &a.kerb, &mut |v| cx.out.push(call("kerb", v)));
+        choices(ui, tr("Tactile paving at the curbs"), &yes_no, &a.tactile, &mut |v| cx.out.push(call("tactile", v)));
+    } else if a.drawn {
+        ui.add_space(crate::theme::space::S);
+        ui.label(crate::theme::hint(tr("No curb nodes")));
+    }
+    if !a.drawn && c.node.is_some() {
+        ui.add_space(crate::theme::space::S);
+        ui.label(crate::theme::hint(tr("Only a node on the road")));
+        draw(ui, cx);
+    }
+    if a.ids.iter().any(|i| i.starts_with('n')) {
+        ui.add_space(crate::theme::space::S);
+        if crate::ui::destructive_button(ui, icons::with("trash-2", tr("Remove crossing"))).clicked() {
+            cx.out.push(call("crossing", None));
+        }
+    }
 }
 
 fn choices(ui: &mut egui::Ui, title: &str, options: &[(&str, &str)], current: &str, pick: &mut dyn FnMut(Option<&str>)) {
+    let mut options = options.to_vec();
+    if !options.iter().any(|o| o.0 == current) {
+        options.push((current, if current == "mixed" { tr("Different") } else { current }));
+    }
     crate::ui::choice_group(ui, title, |ui| {
-        if let Some(v) = crate::ui::segmented_pick(ui, current, options) {
+        if let Some(v) = crate::ui::segmented_pick(ui, current, &options) {
             pick((!v.is_empty()).then_some(v));
         }
     });

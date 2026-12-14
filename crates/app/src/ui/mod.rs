@@ -20,7 +20,7 @@ pub use feedback::{ResponseExt, alert_card, empty_state, legend, loading_row, no
 #[allow(unused_imports)]
 pub use forms::{FormGrid, ValueCombo, form_grid, option_row, percent_slider, recent_menu};
 #[allow(unused_imports)]
-pub use headers::{collapsible, collapsible_with, group_gap, group_title, indent_marked, info, more, more_text, panel_title, section_after_rule, section_info_after_rule, section_title, section_title_info};
+pub use headers::{collapsible, collapsible_with, fold, group_gap, group_title, indent_marked, info, more, more_text, panel_title, section_after_rule, section_info_after_rule, section_title, section_title_info};
 #[allow(unused_imports)]
 pub use inputs::{Number, TextEdit, commit_field, copy_block, copy_button, ellipsize, flagged, search_field, unflagged, text_viewer};
 #[allow(unused_imports)]

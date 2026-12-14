@@ -778,7 +778,7 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.data_mut(|d| d.insert_temp(days(one), (1u8, 0usize)));
         for scope in [one, other] {
-            ctx.run_ui(Default::default(), |ui| show(ui, &f, &mut PanelCx { out: &mut Vec::new(), hover: &mut Vec::new(), preview: &mut None, scope })).textures_delta.clear();
+            ctx.run_ui(Default::default(), |ui| show(ui, &f, &mut PanelCx { out: &mut Vec::new(), hover: &mut Vec::new(), preview: &mut None, scope, issues: &[] })).textures_delta.clear();
         }
         let picked = |scope| ctx.data(|d| d.get_temp::<(u8, usize)>(days(scope))).map(|p| p.0);
         assert_eq!(picked(one), Some(1));
