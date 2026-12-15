@@ -132,6 +132,15 @@ fn colours_anywhere_with_the_hash_fix() {
 }
 
 #[test]
+fn any_css_colour_name_is_taken() {
+    let mut ds = DataSet::new();
+    let mut id = 0;
+    let w = square(&mut ds, &mut id, 0.0, 0.0, 0.0001, &[("building", "yes"), ("building:colour", "lightyellow"), ("roof:colour", "firebrick")]);
+    ds.finish_load();
+    assert!(!codes(&ds, Prim::Way(w)).contains(&"bld_colour"));
+}
+
+#[test]
 fn parts_and_their_building() {
     let mut ds = DataSet::new();
     let mut id = 0;
@@ -385,6 +394,9 @@ mod model_tests {
         assert_eq!((m.wall, m.roof_color), (model::material_colour("brick").unwrap(), model::material_colour("slate").unwrap()));
         assert_eq!(model::colour("#F00"), Some([255, 0, 0]));
         assert_eq!(model::colour("light_grey"), model::colour("lightgrey"));
+        assert_eq!(model::colour("moccasin"), Some([0xff, 0xe4, 0xb5]));
+        assert_eq!(model::colour("Dim Gray"), Some([0x69, 0x69, 0x69]));
+        assert_eq!(model::colour("white"), Some([0xf2, 0xf2, 0xf0]), "the softer shade first");
     }
 
     #[test]

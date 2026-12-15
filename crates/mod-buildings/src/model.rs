@@ -73,7 +73,10 @@ pub fn colour(v: &str) -> Option<[u8; 3]> {
         return mapache_core::colour::hex(&v).map(|[r, g, b, _]| [r, g, b]);
     }
     let v = v.replace([' ', '_', '-'], "");
-    COLOURS.iter().find(|c| c.0 == v).map(|c| c.1)
+    COLOURS.iter().find(|c| c.0 == v).map(|c| c.1).or_else(|| {
+        let &(_, rgb) = CSS_COLOURS.iter().find(|c| c.0 == v)?;
+        Some([(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8])
+    })
 }
 
 pub const COLOURS: &[(&str, [u8; 3])] = &[
@@ -125,6 +128,31 @@ pub const COLOURS: &[(&str, [u8; 3])] = &[
     ("peru", [0xc0, 0x84, 0x48]),
     ("terracotta", [0xc0, 0x60, 0x40]),
     ("ochre", [0xc8, 0x8c, 0x30]),
+];
+
+pub const CSS_COLOURS: &[(&str, u32)] = &[
+    ("aliceblue", 0xf0f8ff), ("antiquewhite", 0xfaebd7), ("aquamarine", 0x7fffd4), ("azure", 0xf0ffff), ("bisque", 0xffe4c4),
+    ("blanchedalmond", 0xffebcd), ("blueviolet", 0x8a2be2), ("burlywood", 0xdeb887), ("cadetblue", 0x5f9ea0), ("chartreuse", 0x7fff00),
+    ("cornflowerblue", 0x6495ed), ("cornsilk", 0xfff8dc), ("darkcyan", 0x008b8b), ("darkgoldenrod", 0xb8860b), ("darkkhaki", 0xbdb76b),
+    ("darkmagenta", 0x8b008b), ("darkolivegreen", 0x556b2f), ("darkorange", 0xff8c00), ("darkorchid", 0x9932cc), ("darksalmon", 0xe9967a),
+    ("darkseagreen", 0x8fbc8f), ("darkslateblue", 0x483d8b), ("darkslategray", 0x2f4f4f), ("darkslategrey", 0x2f4f4f),
+    ("darkturquoise", 0x00ced1), ("darkviolet", 0x9400d3), ("deeppink", 0xff1493), ("deepskyblue", 0x00bfff), ("dimgray", 0x696969),
+    ("dimgrey", 0x696969), ("dodgerblue", 0x1e90ff), ("firebrick", 0xb22222), ("floralwhite", 0xfffaf0), ("forestgreen", 0x228b22),
+    ("gainsboro", 0xdcdcdc), ("ghostwhite", 0xf8f8ff), ("goldenrod", 0xdaa520), ("greenyellow", 0xadff2f), ("honeydew", 0xf0fff0),
+    ("hotpink", 0xff69b4), ("indianred", 0xcd5c5c), ("indigo", 0x4b0082), ("lavender", 0xe6e6fa), ("lavenderblush", 0xfff0f5),
+    ("lawngreen", 0x7cfc00), ("lemonchiffon", 0xfffacd), ("lightcoral", 0xf08080), ("lightcyan", 0xe0ffff),
+    ("lightgoldenrodyellow", 0xfafad2), ("lightpink", 0xffb6c1), ("lightsalmon", 0xffa07a), ("lightseagreen", 0x20b2aa),
+    ("lightskyblue", 0x87cefa), ("lightslategray", 0x778899), ("lightslategrey", 0x778899), ("lightsteelblue", 0xb0c4de),
+    ("lightyellow", 0xffffe0), ("limegreen", 0x32cd32), ("linen", 0xfaf0e6), ("mediumaquamarine", 0x66cdaa), ("mediumblue", 0x0000cd),
+    ("mediumorchid", 0xba55d3), ("mediumpurple", 0x9370db), ("mediumseagreen", 0x3cb371), ("mediumslateblue", 0x7b68ee),
+    ("mediumspringgreen", 0x00fa9a), ("mediumturquoise", 0x48d1cc), ("mediumvioletred", 0xc71585), ("midnightblue", 0x191970),
+    ("mintcream", 0xf5fffa), ("mistyrose", 0xffe4e1), ("moccasin", 0xffe4b5), ("navajowhite", 0xffdead), ("oldlace", 0xfdf5e6),
+    ("olivedrab", 0x6b8e23), ("orangered", 0xff4500), ("orchid", 0xda70d6), ("palegoldenrod", 0xeee8aa), ("palegreen", 0x98fb98),
+    ("paleturquoise", 0xafeeee), ("palevioletred", 0xdb7093), ("papayawhip", 0xffefd5), ("peachpuff", 0xffdab9), ("plum", 0xdda0dd),
+    ("powderblue", 0xb0e0e6), ("rebeccapurple", 0x663399), ("rosybrown", 0xbc8f8f), ("royalblue", 0x4169e1), ("saddlebrown", 0x8b4513),
+    ("sandybrown", 0xf4a460), ("seagreen", 0x2e8b57), ("seashell", 0xfff5ee), ("skyblue", 0x87ceeb), ("slateblue", 0x6a5acd),
+    ("slategray", 0x708090), ("slategrey", 0x708090), ("snow", 0xfffafa), ("springgreen", 0x00ff7f), ("steelblue", 0x4682b4),
+    ("thistle", 0xd8bfd8), ("tomato", 0xff6347), ("whitesmoke", 0xf5f5f5), ("yellowgreen", 0x9acd32),
 ];
 
 pub fn material_colour(m: &str) -> Option<[u8; 3]> {
