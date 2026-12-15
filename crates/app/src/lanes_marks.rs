@@ -38,6 +38,10 @@ fn head(m: &mut LaneMesh, f: &Frame, tip: P, d: P, len: f64, width: f64, color: 
 }
 
 pub fn turn_arrow(m: &mut LaneMesh, f: &Frame, turns: &[&str], len: f64, lane: f64, color: [u8; 4]) {
+    turn_arrow_handed(m, f, turns, len, lane, color, false);
+}
+
+pub fn turn_arrow_handed(m: &mut LaneMesh, f: &Frame, turns: &[&str], len: f64, lane: f64, color: [u8; 4], left_hand: bool) {
     let width = lane * 0.3;
     let sw = width * 0.22;
     let (hl, hw) = (len * 0.24, width);
@@ -47,7 +51,9 @@ pub fn turn_arrow(m: &mut LaneMesh, f: &Frame, turns: &[&str], len: f64, lane: f
     if turns.is_empty() {
         return;
     }
-    if let Some(&t) = turns.iter().find(|t| t.starts_with("merge_to_")) {
+    if turns.len() == 1
+        && let Some(&t) = turns.iter().find(|t| t.starts_with("merge_to_"))
+    {
         let s = if t.ends_with("left") { -1.0 } else { 1.0 };
         let (from, to) = ([-s * width * 0.35, tail], [s * width * 0.35, len / 2.0]);
         let c = [-s * width * 0.35, 0.0];
@@ -57,7 +63,9 @@ pub fn turn_arrow(m: &mut LaneMesh, f: &Frame, turns: &[&str], len: f64, lane: f
         head(m, f, to, d, hl, hw, color);
         return;
     }
-    if let Some(&t) = turns.iter().find(|t| t.starts_with("slide_")) {
+    if turns.len() == 1
+        && let Some(&t) = turns.iter().find(|t| t.starts_with("slide_"))
+    {
         let s = if t.ends_with("left") { -1.0 } else { 1.0 };
         let x = s * width * 0.45;
         let pts = [[-x, tail], [-x, tail + len * 0.3], [x, tail + len * 0.55], [x, len / 2.0 - hl * 0.8]];
@@ -70,17 +78,33 @@ pub fn turn_arrow(m: &mut LaneMesh, f: &Frame, turns: &[&str], len: f64, lane: f
     let mut stem = fork;
     for t in &turns {
         if *t == "reverse" {
+            let dir_sign = if left_hand { 1.0 } else { -1.0 };
             let r = width * 0.4;
             let up = fork + len * 0.15;
             let mut pts = vec![[0.0, fork], [0.0, up]];
             for k in 1..=10 {
                 let a = std::f64::consts::PI * k as f64 / 10.0;
-                pts.push([-r + r * a.cos(), up + r * a.sin()]);
+                pts.push([dir_sign * (r - r * a.cos()), up + r * a.sin()]);
             }
-            let end = [-2.0 * r, up - len * 0.12];
+            let end = [dir_sign * 2.0 * r, up - len * 0.12];
             pts.push(end);
             stroke(m, f, &pts, sw, color);
             head(m, f, [end[0], end[1] - hl * 0.8], [0.0, -1.0], hl * 0.8, hw * 0.8, color);
+            continue;
+        }
+        if t.starts_with("merge_to_") || t.starts_with("slide_") {
+            let deg = if t.ends_with("left") { -35.0_f64 } else { 35.0_f64 };
+            let a = deg.to_radians();
+            let d = [a.sin(), a.cos()];
+            let bend = [0.0, side_at + len * 0.12];
+            let reach = (len * 0.38).min(lane * 0.42 / a.sin().abs().max(0.5));
+            let tip = add(bend, mul(d, reach));
+            let (hls, hws) = (hl.min(reach * 0.55), hw.min(reach * 0.8));
+            let base = add(tip, mul(d, -hls * 0.9));
+            let pts: Vec<P> = (0..=10).map(|k| bezier([0.0, side_at], bend, base, k as f64 / 10.0)).collect();
+            stroke(m, f, &pts, sw, color);
+            head(m, f, tip, d, hls, hws, color);
+            stem = stem.max(side_at);
             continue;
         }
         let Some(deg) = mapache_mod_lanes::tags::turn_angle(t) else { continue };
@@ -105,6 +129,41 @@ pub fn turn_arrow(m: &mut LaneMesh, f: &Frame, turns: &[&str], len: f64, lane: f
     stroke(m, f, &[[0.0, tail], [0.0, stem]], sw, color);
 }
 
+pub fn center_turn_arrows(m: &mut LaneMesh, f: &Frame, len: f64, lane: f64, color: [u8; 4], turn_right: bool) {
+    let turn = if turn_right { "right" } else { "left" };
+    let half_len = (len * 0.65).max(1.8);
+    let offset = len * 0.42;
+    let f1 = Frame { at: f.to(0.0, offset), up: f.up };
+    let f2 = Frame { at: f.to(0.0, -offset), up: [-f.up[0], -f.up[1]] };
+    turn_arrow(m, &f1, &[turn], half_len, lane * 0.9, color);
+    turn_arrow(m, &f2, &[turn], half_len, lane * 0.9, color);
+}
+
+pub fn direction_chevron(m: &mut LaneMesh, f: &Frame, lane: f64, color: [u8; 4]) {
+    let hw = (lane * 0.24).clamp(0.45, 0.9);
+    let hl = hw * 0.9;
+    let sw = (lane * 0.06).clamp(0.10, 0.18);
+    stroke(m, f, &[[-hw, -hl * 0.5], [0.0, hl * 0.5], [hw, -hl * 0.5]], sw, color);
+}
+
+pub fn hov_diamond(m: &mut LaneMesh, f: &Frame, lane: f64, color: [u8; 4]) {
+    let rx = (lane * 0.24).clamp(0.45, 0.85);
+    let ry = rx * 2.1;
+    let sw = (lane * 0.07).clamp(0.12, 0.22);
+    stroke(m, f, &[[0.0, ry], [rx, 0.0], [0.0, -ry], [-rx, 0.0], [0.0, ry]], sw, color);
+}
+
+pub fn sharrow(m: &mut LaneMesh, f: &Frame, lane: f64, color: [u8; 4]) {
+    let size = (lane * 0.45).clamp(0.9, 1.5);
+    let bike_frame = Frame { at: f.to(0.0, -size * 0.35), up: f.up };
+    bike(m, &bike_frame, size, color);
+    let hw = size * 0.42;
+    let sw = size * 0.10;
+    for y in [size * 0.45, size * 0.85] {
+        stroke(m, f, &[[-hw, y - hw * 0.6], [0.0, y], [hw, y - hw * 0.6]], sw, color);
+    }
+}
+
 pub fn both_ways(m: &mut LaneMesh, f: &Frame, len: f64, lane: f64, color: [u8; 4]) {
     let width = lane * 0.3;
     let (hl, sw) = (len * 0.24, width * 0.22);
@@ -120,13 +179,22 @@ fn unit(a: P) -> P {
 }
 
 fn glyph(c: char) -> Vec<Vec<P>> {
-    match c {
+    match c.to_ascii_uppercase() {
+        'A' => vec![vec![[0.0, 0.0], [0.3, 1.0], [0.6, 0.0]], vec![[0.12, 0.35], [0.48, 0.35]]],
         'B' => vec![
             vec![[0.0, 0.0], [0.0, 1.0], [0.4, 1.0], [0.55, 0.9], [0.55, 0.6], [0.4, 0.5], [0.0, 0.5]],
             vec![[0.4, 0.5], [0.6, 0.4], [0.6, 0.1], [0.45, 0.0], [0.0, 0.0]],
         ],
-        'U' => vec![vec![[0.0, 1.0], [0.0, 0.2], [0.12, 0.03], [0.3, 0.0], [0.48, 0.03], [0.6, 0.2], [0.6, 1.0]]],
+        'G' => vec![vec![[0.6, 0.85], [0.45, 1.0], [0.15, 1.0], [0.0, 0.82], [0.0, 0.18], [0.15, 0.0], [0.45, 0.0], [0.6, 0.18], [0.6, 0.48], [0.32, 0.48]]],
+        'H' => vec![vec![[0.0, 0.0], [0.0, 1.0]], vec![[0.6, 0.0], [0.6, 1.0]], vec![[0.0, 0.5], [0.6, 0.5]]],
+        'I' => vec![vec![[0.3, 0.0], [0.3, 1.0]], vec![[0.1, 1.0], [0.5, 1.0]], vec![[0.1, 0.0], [0.5, 0.0]]],
+        'M' => vec![vec![[0.0, 0.0], [0.0, 1.0], [0.3, 0.45], [0.6, 1.0], [0.6, 0.0]]],
+        'O' => vec![vec![[0.15, 0.0], [0.0, 0.18], [0.0, 0.82], [0.15, 1.0], [0.45, 1.0], [0.6, 0.82], [0.6, 0.18], [0.45, 0.0], [0.15, 0.0]]],
         'S' => vec![vec![[0.6, 0.85], [0.45, 1.0], [0.15, 1.0], [0.0, 0.85], [0.0, 0.62], [0.15, 0.52], [0.45, 0.48], [0.6, 0.38], [0.6, 0.15], [0.45, 0.0], [0.15, 0.0], [0.0, 0.15]]],
+        'T' => vec![vec![[0.0, 1.0], [0.6, 1.0]], vec![[0.3, 1.0], [0.3, 0.0]]],
+        'U' => vec![vec![[0.0, 1.0], [0.0, 0.2], [0.12, 0.03], [0.3, 0.0], [0.48, 0.03], [0.6, 0.2], [0.6, 1.0]]],
+        'V' => vec![vec![[0.0, 1.0], [0.3, 0.0], [0.6, 1.0]]],
+        'X' => vec![vec![[0.0, 1.0], [0.6, 0.0]], vec![[0.0, 0.0], [0.6, 1.0]]],
         _ => vec![],
     }
 }

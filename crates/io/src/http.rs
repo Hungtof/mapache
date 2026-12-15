@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -29,6 +30,31 @@ pub fn slow_status_agent() -> &'static ureq::Agent {
 pub fn status_agent() -> &'static ureq::Agent {
     static A: OnceLock<ureq::Agent> = OnceLock::new();
     A.get_or_init(|| config(READ).http_status_as_error(false).build().into())
+}
+
+pub fn counted<'a>(url: &str, limit: u64, progress: &'a dyn Fn(u64, Option<u64>)) -> Result<impl Read + 'a, String> {
+    let resp = agent().get(url).call().map_err(|e| format!("download failed: {e}"))?;
+    let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse().ok());
+    Ok(Counting { inner: resp.into_body().into_with_config().limit(limit).reader(), n: 0, total, progress })
+}
+
+struct Counting<'a, R> {
+    inner: R,
+    n: u64,
+    total: Option<u64>,
+    progress: &'a dyn Fn(u64, Option<u64>),
+}
+
+impl<R: Read> Read for Counting<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let k = self.inner.read(buf)?;
+        let before = self.n >> 20;
+        self.n += k as u64;
+        if self.n >> 20 != before {
+            (self.progress)(self.n, self.total);
+        }
+        Ok(k)
+    }
 }
 
 pub fn status_body(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>, limit: u64, what: &str) -> Result<(u16, String), String> {

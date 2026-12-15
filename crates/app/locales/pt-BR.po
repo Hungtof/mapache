@@ -528,6 +528,10 @@ msgstr "Adicionar dados"
 msgid "Add imagery"
 msgstr "Adicionar imagens"
 
+#: crates/app/src/props.rs
+msgid "Add it. The old tag stays until you fill in {keys} too"
+msgstr ""
+
 #: crates/app/src/lanes_ui.rs
 msgid "Add lanes"
 msgstr ""
@@ -1482,6 +1486,10 @@ msgstr "Faixa central, nos dois sentidos"
 msgid "Center line"
 msgstr ""
 
+#: crates/app/src/settings_ui.rs
+msgid "Center lines"
+msgstr ""
+
 #: crates/app/src/lanes_ui.rs
 msgid "Center turn lane"
 msgstr "Faixa central de conversão"
@@ -1899,6 +1907,10 @@ msgstr "Código de conduta"
 msgid "Color"
 msgstr "Cor"
 
+#: crates/app/src/settings_ui.rs
+msgid "Color of the place"
+msgstr ""
+
 #: crates/app/src/outliner.rs
 msgid "Color sidewalks by surface"
 msgstr "Colorir calçadas por superfície"
@@ -2307,6 +2319,11 @@ msgstr "Escuro ou claro conforme o computador, mudando junto"
 msgctxt "centre line"
 msgid "Dashed"
 msgstr "Tracejada"
+
+#: crates/app/src/lanes_ui.rs
+msgctxt "centre line"
+msgid "Dashed / solid"
+msgstr ""
 
 #: crates/app/src/crossings_ui.rs
 msgid "Dashes"
@@ -3253,6 +3270,10 @@ msgstr[1] "Preencher {n} lacunas da rota"
 #: crates/mod-transit/src/checks.rs crates/mod-transit/src/lib.rs
 msgid "Fill gaps"
 msgstr "Preencher lacunas"
+
+#: crates/app/src/props.rs
+msgid "Fill it in, then the old tag can be replaced"
+msgstr ""
 
 #: crates/mod-transit/src/edit.rs crates/mod-transit/src/tools.rs
 msgid "Fill route gaps"
@@ -5761,6 +5782,10 @@ msgstr "Nenhum caminho por essa rua e de volta à rota antes da próxima parada"
 msgid "No path to there over the downloaded streets"
 msgstr "Nenhum caminho até lá pelas ruas baixadas"
 
+#: crates/app/src/lanes_ui.rs
+msgid "No placement tag is set; the way defaults to the middle of the road."
+msgstr ""
+
 #: crates/app/src/palette.rs
 msgid "No places found for “{q}”"
 msgstr "Nenhum lugar encontrado para “{q}”"
@@ -6164,6 +6189,10 @@ msgstr "Objetos com suas classes (GeoJSON)"
 msgctxt "month"
 msgid "Oct"
 msgstr "Out"
+
+#: crates/app/src/lanes_ui.rs
+msgid "Odd lane count without directional split"
+msgstr ""
 
 #: crates/tools/src/geometry/align.rs
 msgid "Of two ways selected, the first stays and the second turns to stand square to it (around the node they share, else its end nearest the first)"
@@ -8883,6 +8912,14 @@ msgstr "Não deve ser usado em relações"
 msgid "Should not be used on ways"
 msgstr "Não deve ser usado em vias"
 
+#: crates/app/src/lanes_ui.rs
+msgid "Shoulder on the left"
+msgstr ""
+
+#: crates/app/src/lanes_ui.rs
+msgid "Shoulder on the right"
+msgstr ""
+
 #: crates/app/src/outliner.rs crates/app/src/review.rs
 msgid "Show"
 msgstr "Mostrar"
@@ -9233,6 +9270,11 @@ msgstr "Painéis solares"
 msgctxt "centre line"
 msgid "Solid"
 msgstr "Contínua"
+
+#: crates/app/src/lanes_ui.rs
+msgctxt "centre line"
+msgid "Solid / dashed"
+msgstr ""
 
 #: crates/app/src/outliner.rs
 msgid "Solid arrows along one-way streets, in each street's color, pointing where traffic goes."
@@ -10511,6 +10553,10 @@ msgstr "Bonde"
 msgid "Transform"
 msgstr "Transformar"
 
+#: crates/app/src/lanes_ui.rs
+msgid "Transition"
+msgstr ""
+
 #: crates/app/src/poi.rs
 msgid "Transport"
 msgstr "Transporte"
@@ -11254,6 +11300,11 @@ msgstr "Ao desenhar uma via, F segue a via em que estão os dois últimos nós, 
 msgid "White"
 msgstr "Branco"
 
+#: crates/app/src/settings_ui.rs
+msgctxt "centre line"
+msgid "White"
+msgstr ""
+
 #: crates/app/src/lanes_ui.rs
 msgid "Who"
 msgstr "Quem"
@@ -11438,6 +11489,11 @@ msgstr "Funções erradas na área de parada"
 #: crates/app/src/building_ui.rs
 msgid "Yellow"
 msgstr "Amarelo"
+
+#: crates/app/src/settings_ui.rs
+msgctxt "centre line"
+msgid "Yellow"
+msgstr ""
 
 #: crates/app/src/crossings_ui.rs crates/app/src/lanes_ui.rs crates/app/src/props.rs
 msgid "Yes"
@@ -12636,6 +12692,10 @@ msgstr "não está no servidor (novo, ou de outro servidor)"
 msgid "not set"
 msgstr "não definido"
 
+#: crates/app/src/lanes_ui.rs
+msgid "not tagged"
+msgstr ""
+
 #: crates/app/src/main.rs crates/app/src/outliner.rs
 msgid "not {query}"
 msgstr "não {query}"
@@ -12743,8 +12803,8 @@ msgid "place search isn't available on the server in use, because it has no Nomi
 msgstr "a busca de lugares não está disponível no servidor em uso, porque ele não tem Nominatim"
 
 #: crates/mod-lanes/src/tools.rs
-msgid "placement must be left_of, middle_of or right_of, not {v}"
-msgstr "placement deve ser left_of, middle_of ou right_of, não {v}"
+msgid "placement must be left_of, middle_of, right_of or transition, not {v}"
+msgstr ""
 
 #: crates/core/src/highway.rs
 msgid "platform"

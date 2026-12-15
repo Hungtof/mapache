@@ -5414,6 +5414,7 @@ impl eframe::App for App {
                 remote_error: self.remote_error.as_deref(),
                 road_widths: &self.settings.sidewalk_road_widths,
                 driving_side: &self.settings.driving_side,
+                centre_colour: &self.settings.lanes_centre_colour,
                 lanes: settings_ui::LanesOptions {
                     zoom: self.settings.lanes_zoom.clone(),
                     repeat_arrows: !self.settings.lanes_one_arrow,
@@ -5592,6 +5593,14 @@ impl eframe::App for App {
                         self.settings.driving_side = side;
                         self.editor.apply_settings(&self.settings);
                         self.props.refresh_inspectors();
+                        self.map.lanes_read_again();
+                        self.settings_unsaved = true;
+                    }
+                    settings_ui::Out::SetCentreColour(colour) => {
+                        self.settings.lanes_centre_colour = colour;
+                        self.editor.apply_settings(&self.settings);
+                        self.props.refresh_inspectors();
+                        self.map.lanes_read_again();
                         self.settings_unsaved = true;
                     }
                     settings_ui::Out::SetRoadWidths(w) => {

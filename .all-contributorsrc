@@ -218,6 +218,15 @@
       "contributions": [
         "ideas"
       ]
+    },
+    {
+      "login": "hanming5",
+      "name": "Han Ming",
+      "avatar_url": "https://avatars.githubusercontent.com/u/249250047?v=4",
+      "profile": "https://github.com/hanming5",
+      "contributions": [
+        "bug"
+      ]
     }
   ]
 }

@@ -355,8 +355,13 @@ fn about(ui: &mut egui::Ui, w: &TagWiki, images: &crate::cache::Recent<String, O
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Use instead:")).color(crate::theme::error(ui)));
             for t in &w.replaced_by {
-                if ui.link(RichText::new(t).monospace()).clicked() {
-                    *go = Some(split_tag(t));
+                for (i, t) in t.split(" + ").enumerate() {
+                    if i > 0 {
+                        ui.label("+");
+                    }
+                    if ui.link(RichText::new(t).monospace()).clicked() {
+                        *go = Some(split_tag(t));
+                    }
                 }
             }
         });

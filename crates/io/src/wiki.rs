@@ -89,7 +89,7 @@ pub fn link_url(target: &str) -> String {
 
 use crate::wikidata::values as claims;
 
-fn page_languages(lang: &str) -> Vec<String> {
+pub(crate) fn page_languages(lang: &str) -> Vec<String> {
     let code = lang.to_lowercase();
     let base = code.split('-').next().unwrap_or("").to_string();
     let script = match code.as_str() {

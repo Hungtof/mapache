@@ -34,6 +34,14 @@ pub struct Lane {
     pub uncounted: bool,
     pub no_cars: bool,
     pub cycle: bool,
+    pub bus_conditional: bool,
+    pub conditional: bool,
+    pub hov: bool,
+    pub taxi: bool,
+    pub motorcycle: bool,
+    pub hgv_designated: bool,
+    pub hgv_no: bool,
+    pub closed_gore: bool,
 }
 
 pub const BIKE_M: f32 = 1.5;
@@ -82,8 +90,19 @@ impl Lane {
         let bikes = painted || is("bicycle", &["designated", "official"]);
         let motorcycles = is("motorcycle", &["designated"]);
         let ridden = bikes || is("bicycle", &["yes"]);
+        let hov = is("hov", &["designated", "only"]);
+        let taxi = is("taxi", &["designated", "only"]);
+        let hgv_designated = is("hgv", &["designated", "only"]);
+        let hgv_no = is("hgv", &["no"]);
+        let closed_gore = !open && !ridden && !motorcycles && (is("access", &["no"]) || is("vehicle", &["no"]));
         self.no_cars = !open && (barred || bikes);
         self.cycle = !open && !motorcycles && (painted || barred && ridden);
+        self.hov = hov;
+        self.taxi = taxi;
+        self.motorcycle = motorcycles;
+        self.hgv_designated = hgv_designated;
+        self.hgv_no = hgv_no;
+        self.closed_gore = closed_gore;
     }
 
     fn plain(&self) -> bool {
@@ -167,6 +186,7 @@ pub struct Parking {
     pub fee: Option<String>,
     pub maxstay: Option<String>,
     pub access: Option<String>,
+    pub width: Option<f32>,
 }
 
 const PARKING_DETAILS: [&str; 5] = ["orientation", "restriction", "fee", "maxstay", "access"];
@@ -197,7 +217,7 @@ impl Parking {
         matches!(self.kind.as_deref(), Some("lane" | "street_side" | "on_kerb" | "half_on_kerb" | "shoulder" | "yes"))
     }
     pub fn depth(&self) -> f32 {
-        parking_depth(self.orientation.as_deref())
+        self.width.filter(|&w| w > 0.5 && w < 10.0).unwrap_or_else(|| parking_depth(self.orientation.as_deref()))
     }
 }
 
@@ -217,6 +237,7 @@ pub fn read_parking(ds: &DataSet, p: Prim) -> [Parking; 2] {
             for k in PARKING_DETAILS {
                 *park.detail_mut(k) = get(&format!(":{k}"));
             }
+            park.width = get(":width").and_then(|v| mapache_core::measure::metres(&v.replace(',', "."))).map(|m| m as f32).filter(|&m| m > 0.5 && m < 10.0);
             return park;
         }
         let mut park = read_old_parking(ds, p, s);
@@ -315,6 +336,15 @@ pub struct Lanes {
     pub parking: [Parking; 2],
     pub left_hand: bool,
     pub placement: Option<Placement>,
+    pub placement_transition: bool,
+    pub yellow_centre: bool,
+    pub cycle_width: [Option<f32>; 2],
+    pub cycle_advisory: [bool; 2],
+    pub cycle_protected_by_parking: [bool; 2],
+    pub shoulder: [bool; 2],
+    pub shoulder_width: [Option<f32>; 2],
+    pub reversible: bool,
+    pub embedded_rails: bool,
     pub divider: Option<String>,
     pub markings: Option<bool>,
     pub other_keys: Vec<String>,
@@ -349,9 +379,9 @@ pub fn set_count(lanes: &mut Vec<Lane>, n: usize) {
     }
 }
 
-pub const PAINTED_DIVIDERS: &[&str] = &["dashed_line", "solid_line", "double_solid_line"];
+pub const PAINTED_DIVIDERS: &[&str] = &["dashed_line", "solid_line", "double_solid_line", "solid_dashed", "dashed_solid"];
 
-pub const DIVIDERS: &[&str] = &["no", "dashed_line", "solid_line", "double_solid_line"];
+pub const DIVIDERS: &[&str] = &["no", "dashed_line", "solid_line", "double_solid_line", "solid_dashed", "dashed_solid"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placement {
@@ -639,12 +669,110 @@ pub fn join_access(lanes: &[Lane], m: usize) -> Option<String> {
     join_by(lanes, |l| &l.access[m], "")
 }
 
+pub fn read_cycle_width(ds: &DataSet, p: Prim) -> [Option<f32>; 2] {
+    let parse = |v: &str| mapache_core::measure::metres(&v.replace(',', ".")).map(|m| m as f32).filter(|m| (0.5..=6.0).contains(m));
+    let fallback = ds.tag(p, "cycleway:both:width").or(ds.tag(p, "cycleway:width")).and_then(parse);
+    ["left", "right"].map(|s| ds.tag(p, &format!("cycleway:{s}:width")).and_then(parse).or(fallback))
+}
+
+pub fn read_cycle_advisory(ds: &DataSet, p: Prim) -> [bool; 2] {
+    let fallback = ds.tag(p, "cycleway:both:lane").or(ds.tag(p, "cycleway:lane")) == Some("advisory");
+    ["left", "right"].map(|s| match ds.tag(p, &format!("cycleway:{s}:lane")) {
+        Some(v) => v == "advisory",
+        None => fallback,
+    })
+}
+
+pub fn read_cycle_protected_by_parking(ds: &DataSet, p: Prim) -> [bool; 2] {
+    let has_parking = |v: &str| v.split(';').any(|x| matches!(x.trim(), "parking_lane" | "parked_cars"));
+    let plain = ds.tag(p, "cycleway:separation").is_some_and(has_parking);
+    [0, 1].map(|i| {
+        let s = ["left", "right"][i];
+        let traffic_side = if i == 0 { "right" } else { "left" };
+        [
+            format!("cycleway:{s}:separation:{traffic_side}"),
+            format!("cycleway:{s}:separation"),
+            format!("cycleway:both:separation:{traffic_side}"),
+            "cycleway:both:separation".to_string(),
+        ]
+        .iter()
+        .any(|k| ds.tag(p, k).is_some_and(has_parking))
+            || plain
+    })
+}
+
+pub fn read_shoulder(ds: &DataSet, p: Prim, oneway: i8, left_hand: bool) -> ([bool; 2], [Option<f32>; 2]) {
+    let base = match ds.tag(p, "shoulder") {
+        Some("both") => [true, true],
+        Some("left") => [true, false],
+        Some("right") => [false, true],
+        Some("yes") => {
+            if oneway == 0 {
+                [true, true]
+            } else {
+                let kerb = usize::from((oneway > 0) != left_hand);
+                [kerb == 0, kerb == 1]
+            }
+        }
+        _ => [false, false],
+    };
+    let both = ds.tag(p, "shoulder:both");
+    let present = [0, 1].map(|i| {
+        let s = ["left", "right"][i];
+        match ds.tag(p, &format!("shoulder:{s}")).or(both) {
+            Some("yes") => true,
+            Some("no") => false,
+            _ => base[i],
+        }
+    });
+    let parse_w = |v: &str| mapache_core::measure::metres(&v.replace(',', ".")).map(|m| m as f32).filter(|m| (0.4..=5.0).contains(m));
+    let fallback_w = ds.tag(p, "shoulder:both:width").or(ds.tag(p, "shoulder:width")).and_then(parse_w);
+    let widths = ["left", "right"].map(|s| ds.tag(p, &format!("shoulder:{s}:width")).and_then(parse_w).or(fallback_w));
+    (present, widths)
+}
+
+fn apply_conditionals(ds: &DataSet, p: Prim, dirs: &[&str], lanes: &mut [Lane]) {
+    if lanes.is_empty() {
+        return;
+    }
+    let n_all = lanes.len();
+    let n_counted = counted(lanes);
+    for d in dirs {
+        let suffix = if d.is_empty() { ":lanes:conditional".to_string() } else { format!(":lanes:{d}:conditional") };
+        for (k, raw) in ds.tag_pairs(p) {
+            let Some(prefix) = k.strip_suffix(&suffix).filter(|q| !q.is_empty() && !not_its_lanes(q)) else { continue };
+            let is_bus_key = matches!(prefix, "bus" | "psv");
+            for rule in raw.split(';') {
+                let Some((val_part, _)) = rule.split_once('@') else { continue };
+                let parts: Vec<&str> = val_part.split('|').map(str::trim).collect();
+                let spread = parts.len() == n_counted && n_counted < n_all;
+                if parts.len() != n_all && !spread {
+                    continue;
+                }
+                let mut iter = lanes.iter_mut().filter(|l| !spread || !l.uncounted);
+                for slot in parts {
+                    let Some(lane) = iter.next() else { break };
+                    if is_bus_key {
+                        if matches!(slot, "designated" | "only") {
+                            lane.bus_conditional = true;
+                            lane.conditional = true;
+                        }
+                    } else if !slot.is_empty() && slot != "none" && slot != "yes" {
+                        lane.conditional = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn read(ds: &DataSet, w: WayIdx) -> Lanes {
     let p = Prim::Way(w);
     let oneway = oneway(ds, w);
     let total = count(ds, p, "lanes");
     let bk = bus_key(ds, p);
     let lh = crate::side::left_hand(ds, w);
+    let yc = crate::side::yellow_centre(ds, w);
     let markings = match ds.tag(p, "lane_markings") {
         Some("yes") => Some(true),
         Some("no") => Some(false),
@@ -652,7 +780,30 @@ pub fn read(ds: &DataSet, w: WayIdx) -> Lanes {
     };
     let cycle = read_cycle(ds, p, oneway, lh);
     let bike = |s: usize| matches!(cycle[s].as_deref(), Some("lane" | "track"));
-    let mut l = Lanes { oneway, bus_key: bk, cycle: cycle.clone(), cycle_oneway: read_cycle_oneway(ds, p, oneway, lh), parking: read_parking(ds, p), left_hand: lh, markings, divider: ds.tag(p, "divider").map(str::to_string), ..Default::default() };
+    let (shoulder, shoulder_width) = read_shoulder(ds, p, oneway, lh);
+    let placement_transition = ["placement", "placement:forward", "placement:backward"].iter().any(|k| ds.tag(p, k) == Some("transition"));
+    let reversible = matches!(ds.tag(p, "oneway"), Some("reversible" | "alternating"));
+    let embedded_rails = ds.tag(p, "embedded_rails").is_some_and(|v| v != "no" && !v.is_empty());
+    let mut l = Lanes {
+        oneway,
+        bus_key: bk,
+        cycle: cycle.clone(),
+        cycle_oneway: read_cycle_oneway(ds, p, oneway, lh),
+        parking: read_parking(ds, p),
+        left_hand: lh,
+        placement_transition,
+        yellow_centre: yc,
+        cycle_width: read_cycle_width(ds, p),
+        cycle_advisory: read_cycle_advisory(ds, p),
+        cycle_protected_by_parking: read_cycle_protected_by_parking(ds, p),
+        shoulder,
+        shoulder_width,
+        reversible,
+        embedded_rails,
+        markings,
+        divider: ds.tag(p, "divider").map(str::to_string),
+        ..Default::default()
+    };
     if oneway != 0 && !contraflow(ds, w) {
         let dir = if oneway > 0 { "forward" } else { "backward" };
         let said = Said::new(ds, p, &["", dir], bk);
@@ -660,6 +811,7 @@ pub fn read(ds: &DataSet, w: WayIdx) -> Lanes {
         l.tagged = n.is_some();
         let beside = if oneway > 0 { [bike(0), bike(1)] } else { [bike(1), bike(0)] };
         (*l.dir_mut(dir), l.other_keys) = said.lanes(n.unwrap_or(1), beside, count(ds, p, &format!("lanes:{bk}")), lh);
+        apply_conditionals(ds, p, &["", dir], l.dir_mut(dir));
         l.placement = read_placement(ds, p, oneway, (l.forward.len(), l.backward.len()));
         return l;
     }
@@ -689,6 +841,8 @@ pub fn read(ds: &DataSet, w: WayIdx) -> Lanes {
     let (kf, kb);
     (l.forward, kf) = said_f.lanes(f.unwrap_or(unsaid), along, buses("forward"), lh);
     (l.backward, kb) = said_b.lanes(b.unwrap_or(unsaid), against, buses("backward"), lh);
+    apply_conditionals(ds, p, &["forward"], &mut l.forward);
+    apply_conditionals(ds, p, &["backward"], &mut l.backward);
     l.other_keys = [kf, kb].concat();
     l.both_ways = both as u32;
     l.sum_off = total.map_or(0, |t| t as i32 - l.counted() as i32);

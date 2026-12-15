@@ -98,6 +98,8 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub driving_side: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lanes_centre_colour: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lanes_zoom: String,
     #[serde(default)]
     pub lanes_one_arrow: bool,
@@ -627,11 +629,13 @@ mod file_tests {
         let s: Settings = serde_json::from_str(r#"{"driving_side": "left"}"#).unwrap();
         assert!(s.lanes_zoom.is_empty() && !s.lanes_one_arrow && !s.lanes_no_sign_lines && s.lanes_arrow_every.is_none());
         assert_eq!((s.lanes_bus_colour, s.lanes_bike_colour), (None, None));
-        let s = Settings { lanes_zoom: "farther".into(), lanes_bus_colour: Some([200, 40, 30]), ..s };
+        assert!(s.lanes_centre_colour.is_empty() && !serde_json::to_string(&s).unwrap().contains("lanes_centre_colour"));
+        let s = Settings { lanes_zoom: "farther".into(), lanes_bus_colour: Some([200, 40, 30]), lanes_centre_colour: "white".into(), ..s };
         let text = serde_json::to_string(&s).unwrap();
         assert!(text.contains(r#""lanes_bus_colour":[200,40,30]"#) && !text.contains("lanes_bike_colour"));
         let back: Settings = serde_json::from_str(&text).unwrap();
         assert_eq!((back.lanes_zoom.as_str(), back.lanes_bus_colour), ("farther", Some([200, 40, 30])));
+        assert_eq!(back.lanes_centre_colour, "white");
     }
 
     #[test]

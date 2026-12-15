@@ -229,6 +229,11 @@ impl Tool for SetLanes {
             }
             "markings" => return markings(ds, w, &l, value),
             "placement" => {
+                if value == Some("transition") {
+                    let want = vec![("placement".to_string(), Some("transition".to_string())), ("placement:forward".to_string(), None), ("placement:backward".to_string(), None)];
+                    let changes = tags::changed(ds, Prim::Way(w), want);
+                    return Ok(lanes_output(ds, w, &changes));
+                }
                 let placement = match value {
                     None => None,
                     Some(v) => {
@@ -236,7 +241,7 @@ impl Tool for SetLanes {
                             "left_of" => -1,
                             "middle_of" => 0,
                             "right_of" => 1,
-                            v => return Err(format!("placement must be left_of, middle_of or right_of, not {v}")),
+                            v => return Err(format!("placement must be left_of, middle_of, right_of or transition, not {v}")),
                         };
                         if dir == "both_ways" {
                             return Err("The way runs along lanes forward or backward".into());
@@ -248,7 +253,10 @@ impl Tool for SetLanes {
                         Some(tags::Placement { dir: if dir == "backward" { "backward" } else { "forward" }, lane: i, at })
                     }
                 };
-                let changes = tags::write_placement(ds, w, &l, placement);
+                let mut changes = tags::write_placement(ds, w, &l, placement);
+                if placement.is_none() && ds.tag(Prim::Way(w), "placement") == Some("transition") {
+                    changes.push(("placement".to_string(), None));
+                }
                 return Ok(lanes_output(ds, w, &changes));
             }
             "cycle" | "cycle_oneway" => {
@@ -432,18 +440,15 @@ fn oneway(ds: &mut DataSet, w: mapache_core::WayIdx, mut l: tags::Lanes, value: 
 }
 
 pub fn road_width(ds: &DataSet, w: mapache_core::WayIdx, l: &tags::Lanes) -> f64 {
-    let usual = crate::lane_width(ds, w, l.total()) as f64;
+    let usual = crate::lane_width_for(ds, w, l) as f64;
     let lanes: f64 = l.forward.iter().chain(&l.backward).map(|x| x.metres().map_or(usual, f64::from)).sum::<f64>() + l.both_ways as f64 * usual;
-    let bikes = l.cycle_beside().iter().filter(|c| matches!(c.as_deref(), Some("lane" | "track"))).count() as f64 * f64::from(tags::BIKE_M);
-    lanes + bikes + l.parking.iter().map(|p| parking_width(p) as f64).sum::<f64>()
+    let bikes = f64::from(crate::carriageway_bike_width(l, 0) + crate::carriageway_bike_width(l, 1));
+    let parks = f64::from(crate::carriageway_parking_width(&l.parking[0]) + crate::carriageway_parking_width(&l.parking[1]));
+    lanes + bikes + parks
 }
 
 pub fn parking_width(p: &tags::Parking) -> f32 {
-    match p.kind.as_deref() {
-        Some("lane" | "shoulder" | "yes") => p.depth(),
-        Some("half_on_kerb") => p.depth() / 2.0,
-        _ => 0.0,
-    }
+    crate::carriageway_parking_width(p)
 }
 
 pub use mapache_core::highway::crossings_at;

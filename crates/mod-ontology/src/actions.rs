@@ -157,12 +157,12 @@ pub fn run(id: &str, p: &Value, cx: &ActionContext) -> Result<ActionOutput, Stri
             }
         }
         "ontology.generate" => {
-            let pack = match str_param(p, "source")? {
+            let (pack, report) = match str_param(p, "source")? {
                 "wiki" => generate::from_wiki(&mapache_editor::config::load_wiki_pack().ok_or("Download the OSM wiki for offline use first")?),
-                "presets" => generate::from_presets(cx.presets),
+                "presets" => (generate::from_presets(cx.presets), Vec::new()),
                 s => return Err(format!("unknown source \"{s}\" (use \"wiki\" or \"presets\")")),
             };
-            let done = mapache_packs::manage::install_made(&pack, &format!("generated:{}", str_param(p, "source")?))?;
+            let done = mapache_packs::manage::install_made(&pack, &format!("generated:{}", str_param(p, "source")?), report)?;
             Ok(if done.refresh { ActionOutput::refresh(done.value) } else { ActionOutput::value(done.value) })
         }
         "ontology.classify" => classify_action(p, cx).map(ActionOutput::value),

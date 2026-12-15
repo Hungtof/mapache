@@ -17,6 +17,11 @@ fn taginfo_wiki_db() {
     let res = p.lookup("highway", Some("residential"), "es").unwrap();
     assert_eq!(res.status.as_deref(), Some("de facto"));
     assert!(res.page.contains("ES:Tag:highway"), "{res:?}");
+    for lang in mapache_io::wiki_pack::LANGS.iter().filter(|l| **l != "en") {
+        let own = p.entries.keys().filter(|id| !id.contains('=')).filter_map(|k| p.lookup(k, None, lang)).filter(|w| w.page_lang != "en").count();
+        eprintln!("{lang}: {own} keys with a page");
+        assert!(own > 20, "{lang}");
+    }
     let n = p.entries.values().filter(|e| outdated(e.status.as_deref())).count();
     let with = p.entries.values().filter(|e| outdated(e.status.as_deref()) && !e.replaced_by.is_empty()).count();
     eprintln!("{n} outdated, {with} with a replacement");

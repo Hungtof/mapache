@@ -182,3 +182,8 @@ En **Ajustes → Módulos → Carriles** también puedes configurar:
   paso (las líneas de entrada a intersecciones siempre se dibujan).
 - **Colores de carriles bus y bici**, para adaptarlos a la señalización
   local.
+- **Líneas centrales**: **Según el lugar** (amarillas en casi toda
+  América, Noruega y parte de Asia; blancas en el resto; donde el
+  amarillo indica que no se puede rebasar, como en Japón, Australia o
+  Argentina, amarillas en las vías con `overtaking=no`), o **Blanca** o
+  **Amarilla** en todas partes.

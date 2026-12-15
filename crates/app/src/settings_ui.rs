@@ -84,6 +84,7 @@ pub enum Out {
     SetModule(String, bool),
     SetRoadWidths(std::collections::BTreeMap<String, f64>),
     SetDrivingSide(String),
+    SetCentreColour(String),
     SetLanes(LanesOptions),
     Validator(ActionCall),
     SetMyRules(Vec<mapache_packs::pack::Rule>),
@@ -172,6 +173,7 @@ pub struct State<'a> {
     pub check_updates: bool,
     pub road_widths: &'a std::collections::BTreeMap<String, f64>,
     pub driving_side: &'a str,
+    pub centre_colour: &'a str,
     pub lanes: LanesOptions,
     pub agents: crate::agents_ui::State,
 }
@@ -1423,6 +1425,7 @@ fn module_page(ui: &mut egui::Ui, id: &str, st: &State, out: &mut Vec<Out>) {
         }
         "lanes" => {
             driving_side(ui, st, out);
+            centre_colour(ui, st, out);
             lanes_drawing(ui, st, out);
         }
         _ => {}
@@ -1721,6 +1724,15 @@ fn driving_side(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
         ui.label(tr("Traffic drives on"));
         if let Some(v) = crate::ui::segmented_pick(ui, st.driving_side, &[("", tr("Side of the place")), ("right", tr("Right")), ("left", tr("Left"))]) {
             out.push(Out::SetDrivingSide(v.to_string()));
+        }
+    });
+}
+
+fn centre_colour(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
+    ui.horizontal(|ui| {
+        ui.label(tr("Center lines"));
+        if let Some(v) = crate::ui::segmented_pick(ui, st.centre_colour, &[("", tr("Color of the place")), ("white", crate::i18n::trc("centre line", "White")), ("yellow", crate::i18n::trc("centre line", "Yellow"))]) {
+            out.push(Out::SetCentreColour(v.to_string()));
         }
     });
 }

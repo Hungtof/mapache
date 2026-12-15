@@ -23,6 +23,7 @@ impl Module for Lanes {
     }
     fn apply_settings(&self, s: &mapache_editor::config::Settings) {
         side::set_driving_side(&s.driving_side);
+        side::set_centre_colour(&s.lanes_centre_colour);
     }
 
     fn tools(&self) -> Vec<Box<dyn mapache_tools::Tool>> {
@@ -47,11 +48,78 @@ impl Module for Lanes {
 }
 
 fn panel(lanes: &[tags::Lane]) -> Vec<PanelLane> {
-    lanes.iter().map(|l| PanelLane { turns: l.turns.clone(), bus: l.is_bus(), width: l.said_metres(), change: l.change.clone(), access: l.access.to_vec(), cycle: l.cycle, uncounted: l.uncounted, no_cars: l.no_cars }).collect()
+    lanes
+        .iter()
+        .map(|l| PanelLane {
+            turns: l.turns.clone(),
+            bus: l.is_bus(),
+            bus_conditional: l.bus_conditional,
+            conditional: l.conditional,
+            hov: l.hov,
+            taxi: l.taxi,
+            motorcycle: l.motorcycle,
+            hgv_designated: l.hgv_designated,
+            hgv_no: l.hgv_no,
+            closed_gore: l.closed_gore,
+            width: l.said_metres(),
+            change: l.change.clone(),
+            access: l.access.to_vec(),
+            cycle: l.cycle,
+            uncounted: l.uncounted,
+            no_cars: l.no_cars,
+        })
+        .collect()
+}
+
+fn parse_road_width(ds: &DataSet, w: WayIdx, key: &str) -> Option<f32> {
+    ds.tag(Prim::Way(w), key)
+        .and_then(|v| mapache_core::measure::metres(&v.replace(',', ".")))
+        .filter(|v| *v > 1.0 && *v < 60.0)
+        .map(|v| v as f32)
+}
+
+pub fn carriageway_bike_width(l: &tags::Lanes, side: usize) -> f32 {
+    if l.cycle_beside()[side].as_deref() == Some("lane") {
+        l.cycle_width[side].unwrap_or(tags::BIKE_M)
+    } else {
+        0.0
+    }
+}
+
+pub fn carriageway_parking_width(p: &tags::Parking) -> f32 {
+    match p.kind.as_deref() {
+        Some("lane" | "yes") => p.depth(),
+        Some("half_on_kerb") => p.depth() / 2.0,
+        _ => 0.0,
+    }
+}
+
+pub fn lane_width_for(ds: &DataSet, w: WayIdx, l: &tags::Lanes) -> f32 {
+    let default_w = mapache_core::highway::LANE_WIDTH as f32;
+    let all_dir = l.forward.iter().chain(&l.backward);
+    let unmeasured_cars = all_dir.clone().filter(|x| !x.cycle && x.said_metres().is_none()).count() + l.both_ways as usize;
+    if let Some(eff) = parse_road_width(ds, w, "width:effective") {
+        let fixed_cars: f32 = all_dir.clone().filter(|x| !x.cycle).filter_map(tags::Lane::said_metres).sum();
+        if unmeasured_cars > 0 {
+            return ((eff - fixed_cars) / unmeasured_cars as f32).clamp(2.2, 5.0);
+        }
+        return (eff / l.total().max(1) as f32).clamp(2.2, 5.0);
+    }
+    let cw = parse_road_width(ds, w, "width:carriageway").or_else(|| parse_road_width(ds, w, "width"));
+    let Some(cw) = cw else {
+        return default_w;
+    };
+    let fixed_in_lanes: f32 = all_dir.filter_map(tags::Lane::metres).sum();
+    let fixed_sides = carriageway_bike_width(l, 0) + carriageway_bike_width(l, 1) + carriageway_parking_width(&l.parking[0]) + carriageway_parking_width(&l.parking[1]);
+    if unmeasured_cars > 0 {
+        ((cw - fixed_in_lanes - fixed_sides) / unmeasured_cars as f32).clamp(2.2, 5.0)
+    } else {
+        ((cw - fixed_sides) / l.total().max(1) as f32).clamp(2.2, 5.0)
+    }
 }
 
 pub fn lane_width(ds: &DataSet, w: WayIdx, lanes: usize) -> f32 {
-    let width = mapache_core::highway::width_tag(ds, w).map(|m| m as f32);
+    let width = parse_road_width(ds, w, "width:carriageway").or_else(|| parse_road_width(ds, w, "width"));
     width.map_or(mapache_core::highway::LANE_WIDTH as f32, |m| (m / lanes.max(1) as f32).clamp(2.2, 5.0))
 }
 
@@ -103,7 +171,7 @@ pub fn inspect(ds: &DataSet, w: WayIdx) -> Inspector {
     } else {
         format!("{} lanes: {} + {}", l.counted(), tags::counted(&l.forward), tags::counted(&l.backward))
     };
-    let lane_width = lane_width(ds, w, l.total());
+    let lane_width = lane_width_for(ds, w, &l);
     Inspector {
         title: "Lanes".into(),
         summary,
@@ -128,7 +196,35 @@ pub fn inspect(ds: &DataSet, w: WayIdx) -> Inspector {
             once: true,
             }]
         },
-        lanes: Some(LanesPanel { way: ds.osm_id(p).to_string(), label, oneway: l.oneway, forward: panel(&l.forward), backward: panel(&l.backward), both_ways: l.both_ways, tagged: l.tagged, cycle_beside: l.cycle_beside(), cycle: l.cycle, cycle_oneway: l.cycle_oneway, parking: l.parking.clone().map(|p| mapache_editor::module::PanelParking { kind: p.kind, orientation: p.orientation, restriction: p.restriction, fee: p.fee, maxstay: p.maxstay, access: p.access }), left_hand: l.left_hand, lane_width, placement: l.placement.map(|p| (p.dir.to_string(), p.lane, p.at)), divider: l.divider.clone(), markings: l.markings, lanes_zero: ds.tag(p, "lanes") == Some("0"), action: "tool.lanes_set".into() }),
+        lanes: Some(LanesPanel {
+            way: ds.osm_id(p).to_string(),
+            label,
+            oneway: l.oneway,
+            forward: panel(&l.forward),
+            backward: panel(&l.backward),
+            both_ways: l.both_ways,
+            tagged: l.tagged,
+            split_guessed: l.split_guessed,
+            cycle_beside: l.cycle_beside(),
+            cycle: l.cycle,
+            cycle_width: l.cycle_width,
+            cycle_advisory: l.cycle_advisory,
+            cycle_protected_by_parking: l.cycle_protected_by_parking,
+            cycle_oneway: l.cycle_oneway,
+            parking: l.parking.clone().map(|p| mapache_editor::module::PanelParking { kind: p.kind, orientation: p.orientation, restriction: p.restriction, fee: p.fee, maxstay: p.maxstay, access: p.access, width: p.width }),
+            shoulder: l.shoulder,
+            shoulder_width: l.shoulder_width,
+            left_hand: l.left_hand,
+            yellow_centre: l.yellow_centre,
+            reversible: l.reversible,
+            lane_width,
+            placement: l.placement.map(|p| (p.dir.to_string(), p.lane, p.at)),
+            placement_transition: l.placement_transition,
+            divider: l.divider.clone(),
+            markings: l.markings,
+            lanes_zero: ds.tag(p, "lanes") == Some("0"),
+            action: "tool.lanes_set".into(),
+        }),
         ..Default::default()
     }
 }

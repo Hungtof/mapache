@@ -532,6 +532,12 @@ mod tests {
     }
 
     #[test]
+    fn the_offline_wiki_keeps_every_language() {
+        let ours: BTreeSet<&str> = languages().iter().map(|l| l.code.as_str()).collect();
+        assert_eq!(ours, mapache_io::wiki_pack::LANGS.iter().copied().collect(), "a new language goes in wiki_pack::LANGS too (and its VERSION up)");
+    }
+
+    #[test]
     fn the_systems_language_only_when_mostly_translated() {
         let sys = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let de = &languages()[find("de").unwrap()];

@@ -95,7 +95,8 @@ como JOSM podría ofrecer subirlo al servidor que tenga configurado.
   de Wikidata (su campo actúa como texto simple), las fotos a pie de
   calle, el relieve de la vista 3D (el terreno se dibuja plano) y las
   imágenes terrestres. Se circula por la derecha salvo que una vía
-  indique `driving_side` o lo fijes en **Ajustes → Módulos → Carriles**.
+  indique `driving_side` o lo fijes en **Ajustes → Módulos → Carriles**,
+  y las líneas centrales son blancas salvo que ahí elijas amarillas.
 - **Registro OAuth**: iniciar sesión requiere que la compilación incluya
   un ID de cliente OAuth para OpenGeofiction (las versiones oficiales lo
   incluyen; las compilaciones propias avisan si falta).

@@ -90,7 +90,8 @@ upload it to whatever server it is configured for.
   field acts as plain text), street-level photos, 3D terrain elevation
   (the ground renders flat), and Earth imagery. Traffic drives on the
   right unless a road sets `driving_side` or **Settings → Modules →
-  Lanes** overrides it.
+  Lanes** overrides it, and center lines are white unless that page
+  says yellow.
 - **OAuth registration**: signing in requires the build to include an
   OpenGeofiction OAuth client ID (official releases do; custom builds
   say so if missing).

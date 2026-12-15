@@ -1,0 +1,464 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="mapache-lanes-synthetic">
+  <node id="1000" version="1" lat="40.4200000" lon="-3.7004720"/>
+  <node id="1001" version="1" lat="40.4200000" lon="-3.7000000">
+    <tag k="highway" v="crossing"/>
+    <tag k="crossing:markings" v="zebra"/>
+  </node>
+  <node id="1002" version="1" lat="40.4200000" lon="-3.6995280"/>
+  <node id="1003" version="1" lat="40.4200674" lon="-3.7000000">
+    <tag k="barrier" v="kerb"/>
+  </node>
+  <node id="1004" version="1" lat="40.4199326" lon="-3.7000000">
+    <tag k="barrier" v="kerb"/>
+  </node>
+  <node id="1005" version="1" lat="40.4200000" lon="-3.6991150"/>
+  <node id="1006" version="1" lat="40.4200000" lon="-3.6985841"/>
+  <node id="1007" version="1" lat="40.4200000" lon="-3.6980531"/>
+  <node id="1008" version="1" lat="40.4200000" lon="-3.6976401"/>
+  <node id="1009" version="1" lat="40.4200000" lon="-3.6966961"/>
+  <node id="1010" version="1" lat="40.4208983" lon="-3.7005310"/>
+  <node id="1011" version="1" lat="40.4208983" lon="-3.7001770"/>
+  <node id="1012" version="1" lat="40.4208983" lon="-3.6998230"/>
+  <node id="1013" version="1" lat="40.4208983" lon="-3.6994690"/>
+  <node id="1014" version="1" lat="40.4208983" lon="-3.6991150"/>
+  <node id="1015" version="1" lat="40.4208983" lon="-3.6987610"/>
+  <node id="1016" version="1" lat="40.4208983" lon="-3.6984071"/>
+  <node id="1017" version="1" lat="40.4208983" lon="-3.6980531"/>
+  <node id="1018" version="1" lat="40.4210061" lon="-3.6976401"/>
+  <node id="1019" version="1" lat="40.4210061" lon="-3.6966961"/>
+  <node id="1020" version="1" lat="40.4208983" lon="-3.6976401"/>
+  <node id="1021" version="1" lat="40.4208983" lon="-3.6966961"/>
+  <node id="1022" version="1" lat="40.4207905" lon="-3.6976401"/>
+  <node id="1023" version="1" lat="40.4207905" lon="-3.6966961"/>
+  <node id="1024" version="1" lat="40.4220302" lon="-3.7005310"/>
+  <node id="1025" version="1" lat="40.4220302" lon="-3.7000000">
+    <tag k="highway" v="traffic_signals"/>
+  </node>
+  <node id="1026" version="1" lat="40.4220302" lon="-3.6994690"/>
+  <node id="1027" version="1" lat="40.4219224" lon="-3.7005310"/>
+  <node id="1028" version="1" lat="40.4219224" lon="-3.7000000">
+    <tag k="highway" v="traffic_signals"/>
+  </node>
+  <node id="1029" version="1" lat="40.4219224" lon="-3.6994690"/>
+  <node id="1030" version="1" lat="40.4223805" lon="-3.7000000"/>
+  <node id="1031" version="1" lat="40.4215721" lon="-3.7000000"/>
+  <node id="1032" version="1" lat="40.4219763" lon="-3.6990560"/>
+  <node id="1033" version="1" lat="40.4219763" lon="-3.6984661"/>
+  <node id="1034" version="1" lat="40.4220302" lon="-3.6978171"/>
+  <node id="1035" version="1" lat="40.4218685" lon="-3.6978171"/>
+  <node id="1036" version="1" lat="40.4219763" lon="-3.6968849"/>
+  <node id="1037" version="1" lat="40.4220244" lon="-3.6968975"/>
+  <node id="1038" version="1" lat="40.4220652" lon="-3.6969333"/>
+  <node id="1039" version="1" lat="40.4220925" lon="-3.6969869"/>
+  <node id="1040" version="1" lat="40.4221021" lon="-3.6970501"/>
+  <node id="1041" version="1" lat="40.4220925" lon="-3.6971133"/>
+  <node id="1042" version="1" lat="40.4220652" lon="-3.6971669"/>
+  <node id="1043" version="1" lat="40.4220244" lon="-3.6972027"/>
+  <node id="1044" version="1" lat="40.4219763" lon="-3.6972153"/>
+  <node id="1045" version="1" lat="40.4219282" lon="-3.6972027"/>
+  <node id="1046" version="1" lat="40.4218874" lon="-3.6971669"/>
+  <node id="1047" version="1" lat="40.4218601" lon="-3.6971133"/>
+  <node id="1048" version="1" lat="40.4218505" lon="-3.6970501"/>
+  <node id="1049" version="1" lat="40.4218601" lon="-3.6969869"/>
+  <node id="1050" version="1" lat="40.4218874" lon="-3.6969333"/>
+  <node id="1051" version="1" lat="40.4219282" lon="-3.6968975"/>
+  <node id="1052" version="1" lat="40.4219763" lon="-3.6965191"/>
+  <node id="1053" version="1" lat="40.4219763" lon="-3.6975811"/>
+  <node id="1054" version="1" lat="40.4214822" lon="-3.6973451"/>
+  <node id="1055" version="1" lat="40.4214822" lon="-3.6970501"/>
+  <node id="1056" version="1" lat="40.4215182" lon="-3.6970029"/>
+  <node id="1057" version="1" lat="40.4217068" lon="-3.6970029"/>
+  <node id="1058" version="1" lat="40.4229644" lon="-3.7005310"/>
+  <node id="1059" version="1" lat="40.4229644" lon="-3.6994690"/>
+  <node id="1060" version="1" lat="40.4229644" lon="-3.6990560"/>
+  <node id="1061" version="1" lat="40.4229644" lon="-3.6985841"/>
+  <node id="1062" version="1" lat="40.4229644" lon="-3.6981121"/>
+  <node id="1063" version="1" lat="40.4226051" lon="-3.6985841"/>
+  <node id="1064" version="1" lat="40.4229644" lon="-3.6976401"/>
+  <node id="1065" version="1" lat="40.4229644" lon="-3.6971681"/>
+  <node id="1066" version="1" lat="40.4229644" lon="-3.6966961"/>
+  <node id="1067" version="1" lat="40.4226500" lon="-3.6971681"/>
+  <node id="1068" version="1" lat="40.4232789" lon="-3.6971681"/>
+  <node id="1069" version="1" lat="40.4236831" lon="-3.6975221"/>
+  <node id="1070" version="1" lat="40.4236831" lon="-3.6971681"/>
+  <node id="1071" version="1" lat="40.4236831" lon="-3.6968141"/>
+  <node id="1072" version="1" lat="40.4234136" lon="-3.6971681"/>
+  <node id="1073" version="1" lat="40.4239526" lon="-3.6971681"/>
+  <node id="1074" version="1" lat="19.4300000" lon="-99.1304287"/>
+  <node id="1075" version="1" lat="19.4300000" lon="-99.1295713"/>
+  <node id="1076" version="1" lat="51.5074000" lon="-0.1284495"/>
+  <node id="1077" version="1" lat="51.5074000" lon="-0.1271505"/>
+  <way id="10000" version="1">
+    <nd ref="1000"/>
+    <nd ref="1001"/>
+    <nd ref="1002"/>
+    <tag k="name" v="S01 Presupuesto anchura"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="width" v="11"/>
+    <tag k="cycleway:right" v="lane"/>
+    <tag k="parking:both" v="lane"/>
+    <tag k="parking:both:orientation" v="parallel"/>
+  </way>
+  <way id="10001" version="1">
+    <nd ref="1003"/>
+    <nd ref="1001"/>
+    <nd ref="1004"/>
+    <tag k="highway" v="footway"/>
+    <tag k="footway" v="crossing"/>
+  </way>
+  <way id="10002" version="1">
+    <nd ref="1005"/>
+    <nd ref="1006"/>
+    <tag k="name" v="S02 Tramo base"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10003" version="1">
+    <nd ref="1006"/>
+    <nd ref="1007"/>
+    <tag k="name" v="S02 Protegida unilateral"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="cycleway:right" v="track"/>
+    <tag k="cycleway:right:separation:left" v="parking_lane"/>
+    <tag k="parking:right" v="street_side"/>
+    <tag k="parking:right:orientation" v="parallel"/>
+  </way>
+  <way id="10004" version="1">
+    <nd ref="1008"/>
+    <nd ref="1009"/>
+    <tag k="name" v="S03 Prohibido parar sin parking"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="2"/>
+    <tag k="parking:right" v="no"/>
+    <tag k="parking:right:restriction" v="no_stopping"/>
+    <tag k="parking:left" v="no"/>
+    <tag k="parking:left:restriction" v="no_parking"/>
+  </way>
+  <way id="10005" version="1">
+    <nd ref="1010"/>
+    <nd ref="1011"/>
+    <tag k="name" v="S04 Sin placement 2"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10006" version="1">
+    <nd ref="1011"/>
+    <nd ref="1012"/>
+    <tag k="name" v="S04 Sin placement 3"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+  </way>
+  <way id="10007" version="1">
+    <nd ref="1012"/>
+    <nd ref="1013"/>
+    <tag k="name" v="S04 Sin placement 2b"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10008" version="1">
+    <nd ref="1014"/>
+    <nd ref="1015"/>
+    <tag k="name" v="S05 Antes transicion"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10009" version="1">
+    <nd ref="1015"/>
+    <nd ref="1016"/>
+    <tag k="name" v="S05 Transicion explicita"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="placement" v="transition"/>
+    <tag k="turn:lanes" v="none|none|right"/>
+  </way>
+  <way id="10010" version="1">
+    <nd ref="1016"/>
+    <nd ref="1017"/>
+    <tag k="name" v="S05 Despues transicion"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="placement" v="right_of:1"/>
+    <tag k="turn:lanes" v="through|through|right"/>
+  </way>
+  <way id="10011" version="1">
+    <nd ref="1018"/>
+    <nd ref="1019"/>
+    <tag k="name" v="S06 Tres carriles ambiguo"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="3"/>
+  </way>
+  <way id="10012" version="1">
+    <nd ref="1020"/>
+    <nd ref="1021"/>
+    <tag k="name" v="S06 Reversible"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="oneway" v="reversible"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10013" version="1">
+    <nd ref="1022"/>
+    <nd ref="1023"/>
+    <tag k="name" v="S06 Sin marcas"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+    <tag k="lane_markings" v="no"/>
+  </way>
+  <way id="10014" version="1">
+    <nd ref="1026"/>
+    <nd ref="1025"/>
+    <tag k="name" v="S07 Avenida Norte"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="bus:lanes" v="yes|yes|designated"/>
+    <tag k="turn:lanes" v="left|through|through;right"/>
+  </way>
+  <way id="10015" version="1">
+    <nd ref="1025"/>
+    <nd ref="1024"/>
+    <tag k="name" v="S07 Avenida Norte"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="bus:lanes" v="yes|yes|designated"/>
+  </way>
+  <way id="10016" version="1">
+    <nd ref="1027"/>
+    <nd ref="1028"/>
+    <tag k="name" v="S07 Avenida Sur"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="bus:lanes" v="yes|yes|designated"/>
+    <tag k="turn:lanes" v="left|through|through;right"/>
+  </way>
+  <way id="10017" version="1">
+    <nd ref="1028"/>
+    <nd ref="1029"/>
+    <tag k="name" v="S07 Avenida Sur"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="bus:lanes" v="yes|yes|designated"/>
+  </way>
+  <way id="10018" version="1">
+    <nd ref="1030"/>
+    <nd ref="1025"/>
+    <tag k="name" v="S07 Transversal"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="3"/>
+    <tag k="lanes:forward" v="2"/>
+    <tag k="lanes:backward" v="1"/>
+    <tag k="turn:lanes:forward" v="left|through;right"/>
+  </way>
+  <way id="10019" version="1">
+    <nd ref="1025"/>
+    <nd ref="1028"/>
+    <tag k="name" v="S07 Transversal"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="3"/>
+    <tag k="lanes:forward" v="2"/>
+    <tag k="lanes:backward" v="1"/>
+  </way>
+  <way id="10020" version="1">
+    <nd ref="1028"/>
+    <nd ref="1031"/>
+    <tag k="name" v="S07 Transversal"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="3"/>
+    <tag k="lanes:forward" v="2"/>
+    <tag k="lanes:backward" v="1"/>
+  </way>
+  <way id="10021" version="1">
+    <nd ref="1032"/>
+    <nd ref="1033"/>
+    <tag k="name" v="S08 Tronco 3"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="shoulder" v="right"/>
+    <tag k="turn:lanes" v="through|through;slight_right|slight_right"/>
+  </way>
+  <way id="10022" version="1">
+    <nd ref="1033"/>
+    <nd ref="1034"/>
+    <tag k="name" v="S08 Tronco 2"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="2"/>
+    <tag k="shoulder" v="right"/>
+  </way>
+  <way id="10023" version="1">
+    <nd ref="1033"/>
+    <nd ref="1035"/>
+    <tag k="name" v="S08 Enlace 2"/>
+    <tag k="highway" v="motorway_link"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10024" version="1">
+    <nd ref="1036"/>
+    <nd ref="1037"/>
+    <nd ref="1038"/>
+    <nd ref="1039"/>
+    <nd ref="1040"/>
+    <nd ref="1041"/>
+    <nd ref="1042"/>
+    <nd ref="1043"/>
+    <nd ref="1044"/>
+    <nd ref="1045"/>
+    <nd ref="1046"/>
+    <nd ref="1047"/>
+    <nd ref="1048"/>
+    <nd ref="1049"/>
+    <nd ref="1050"/>
+    <nd ref="1051"/>
+    <nd ref="1036"/>
+    <tag k="name" v="S09 Rotonda"/>
+    <tag k="highway" v="primary"/>
+    <tag k="junction" v="roundabout"/>
+    <tag k="lanes" v="2"/>
+    <tag k="change:lanes" v="not_right|yes"/>
+  </way>
+  <way id="10025" version="1">
+    <nd ref="1052"/>
+    <nd ref="1036"/>
+    <tag k="name" v="S09 Acceso Este"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10026" version="1">
+    <nd ref="1053"/>
+    <nd ref="1044"/>
+    <tag k="name" v="S09 Acceso Oeste"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10027" version="1">
+    <nd ref="1054"/>
+    <nd ref="1055"/>
+    <nd ref="1056"/>
+    <nd ref="1057"/>
+    <tag k="name" v="S09 Curva cerrada"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="4"/>
+  </way>
+  <way id="10028" version="1">
+    <nd ref="1058"/>
+    <nd ref="1059"/>
+    <tag k="name" v="S10 Especializados y condicionales"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="4"/>
+    <tag k="hov:lanes" v="designated|||"/>
+    <tag k="taxi:lanes" v="|designated||"/>
+    <tag k="bus:lanes:conditional" v="|||designated @ (Mo-Fr 07:00-21:00)"/>
+    <tag k="embedded_rails" v="tram"/>
+    <tag k="cycleway:left" v="shared_lane"/>
+    <tag k="cycleway:right" v="share_busway"/>
+  </way>
+  <way id="10029" version="1">
+    <nd ref="1060"/>
+    <nd ref="1061"/>
+    <tag k="name" v="S10 Entrada bici intercalada"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="turn:lanes" v="left|through|through|right"/>
+    <tag k="vehicle:lanes" v="yes|yes|no|yes"/>
+    <tag k="bicycle:lanes" v="yes|no|designated|yes"/>
+    <tag k="cycleway:lanes" v="no|no|lane|no"/>
+  </way>
+  <way id="10030" version="1">
+    <nd ref="1061"/>
+    <nd ref="1062"/>
+    <tag k="name" v="S10 Salida recta"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10031" version="1">
+    <nd ref="1061"/>
+    <nd ref="1063"/>
+    <tag k="name" v="S10 Salida con bus"/>
+    <tag k="highway" v="primary"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="lanes" v="3"/>
+    <tag k="bus:lanes" v="yes|yes|designated"/>
+  </way>
+  <way id="10032" version="1">
+    <nd ref="1064"/>
+    <nd ref="1065"/>
+    <nd ref="1066"/>
+    <tag k="name" v="S11 Avenida con acera"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="lanes" v="4"/>
+    <tag k="sidewalk:both" v="yes"/>
+  </way>
+  <way id="10033" version="1">
+    <nd ref="1065"/>
+    <nd ref="1067"/>
+    <tag k="name" v="S11 Calle sin lanes"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="10034" version="1">
+    <nd ref="1065"/>
+    <nd ref="1068"/>
+    <tag k="name" v="S11 Acceso sin lanes"/>
+    <tag k="highway" v="service"/>
+  </way>
+  <way id="10035" version="1">
+    <nd ref="1069"/>
+    <nd ref="1070"/>
+    <nd ref="1071"/>
+    <tag k="name" v="S11 Residencial EW"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10036" version="1">
+    <nd ref="1072"/>
+    <nd ref="1070"/>
+    <nd ref="1073"/>
+    <tag k="name" v="S11 Residencial NS"/>
+    <tag k="highway" v="residential"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="10037" version="1">
+    <nd ref="1074"/>
+    <nd ref="1075"/>
+    <tag k="name" v="S12 Avenida America TWLTL"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="5"/>
+    <tag k="lanes:forward" v="2"/>
+    <tag k="lanes:backward" v="2"/>
+    <tag k="lanes:both_ways" v="1"/>
+    <tag k="turn:lanes:both_ways" v="left"/>
+  </way>
+  <way id="10038" version="1">
+    <nd ref="1076"/>
+    <nd ref="1077"/>
+    <tag k="name" v="S13 Avenida Reino Unido LHT"/>
+    <tag k="highway" v="primary"/>
+    <tag k="lanes" v="4"/>
+    <tag k="lanes:forward" v="2"/>
+    <tag k="lanes:backward" v="2"/>
+    <tag k="lanes:bus:forward" v="1"/>
+    <tag k="turn:lanes:forward" v="through|reverse;right"/>
+  </way>
+  <relation id="100000" version="1">
+    <member type="way" ref="10018" role="from"/>
+    <member type="way" ref="10019" role="via"/>
+    <member type="way" ref="10017" role="to"/>
+    <tag k="type" v="connectivity"/>
+    <tag k="connectivity" v="1:1"/>
+  </relation>
+</osm>

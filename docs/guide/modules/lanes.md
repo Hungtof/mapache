@@ -169,3 +169,7 @@ In **Settings → Modules → Lanes**, you can also configure:
 - **Mid-block stop lines** at traffic signals, stop signs, and give-way
   signs (junction stop lines are always shown).
 - **Bus and bike lane colors**, to match local road markings.
+- **Center lines**: the color of the place (yellow in most of the
+  Americas, Norway, and parts of Asia; white elsewhere; where yellow
+  marks no overtaking, as in Japan, Australia, or Argentina, yellow on
+  roads with `overtaking=no`), or **White** or **Yellow** everywhere.

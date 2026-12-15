@@ -2726,6 +2726,7 @@ name = "mapache-io"
 version = "2026.12.13"
 dependencies = [
  "bzip2",
+ "flate2",
  "getrandom 0.3.4",
  "mapache-core",
  "osmpbf",

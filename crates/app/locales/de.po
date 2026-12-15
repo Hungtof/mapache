@@ -535,6 +535,10 @@ msgstr "Daten hinzufügen"
 msgid "Add imagery"
 msgstr "Hintergrund hinzufügen"
 
+#: crates/app/src/props.rs
+msgid "Add it. The old tag stays until you fill in {keys} too"
+msgstr ""
+
 #: crates/app/src/lanes_ui.rs
 msgid "Add lanes"
 msgstr ""
@@ -1489,6 +1493,10 @@ msgstr ""
 msgid "Center line"
 msgstr ""
 
+#: crates/app/src/settings_ui.rs
+msgid "Center lines"
+msgstr ""
+
 #: crates/app/src/lanes_ui.rs
 msgid "Center turn lane"
 msgstr ""
@@ -1906,6 +1914,10 @@ msgstr "Verhaltenskodex"
 msgid "Color"
 msgstr "Farbe"
 
+#: crates/app/src/settings_ui.rs
+msgid "Color of the place"
+msgstr ""
+
 #: crates/app/src/outliner.rs
 msgid "Color sidewalks by surface"
 msgstr "Gehsteige nach Oberfläche einfärben"
@@ -2313,6 +2325,11 @@ msgstr ""
 #: crates/app/src/lanes_ui.rs
 msgctxt "centre line"
 msgid "Dashed"
+msgstr ""
+
+#: crates/app/src/lanes_ui.rs
+msgctxt "centre line"
+msgid "Dashed / solid"
 msgstr ""
 
 #: crates/app/src/crossings_ui.rs
@@ -3260,6 +3277,10 @@ msgstr[1] "{n} Lücken in Route füllen"
 #: crates/mod-transit/src/checks.rs crates/mod-transit/src/lib.rs
 msgid "Fill gaps"
 msgstr "Lücken schließen"
+
+#: crates/app/src/props.rs
+msgid "Fill it in, then the old tag can be replaced"
+msgstr ""
 
 #: crates/mod-transit/src/edit.rs crates/mod-transit/src/tools.rs
 msgid "Fill route gaps"
@@ -5757,6 +5778,10 @@ msgstr ""
 msgid "No path to there over the downloaded streets"
 msgstr ""
 
+#: crates/app/src/lanes_ui.rs
+msgid "No placement tag is set; the way defaults to the middle of the road."
+msgstr ""
+
 #: crates/app/src/palette.rs
 msgid "No places found for “{q}”"
 msgstr ""
@@ -6160,6 +6185,10 @@ msgstr ""
 msgctxt "month"
 msgid "Oct"
 msgstr "Okt"
+
+#: crates/app/src/lanes_ui.rs
+msgid "Odd lane count without directional split"
+msgstr ""
 
 #: crates/tools/src/geometry/align.rs
 msgid "Of two ways selected, the first stays and the second turns to stand square to it (around the node they share, else its end nearest the first)"
@@ -8879,6 +8908,14 @@ msgstr ""
 msgid "Should not be used on ways"
 msgstr ""
 
+#: crates/app/src/lanes_ui.rs
+msgid "Shoulder on the left"
+msgstr ""
+
+#: crates/app/src/lanes_ui.rs
+msgid "Shoulder on the right"
+msgstr ""
+
 #: crates/app/src/outliner.rs crates/app/src/review.rs
 msgid "Show"
 msgstr "Anzeigen"
@@ -9228,6 +9265,11 @@ msgstr "Solarmodule"
 #: crates/app/src/lanes_ui.rs
 msgctxt "centre line"
 msgid "Solid"
+msgstr ""
+
+#: crates/app/src/lanes_ui.rs
+msgctxt "centre line"
+msgid "Solid / dashed"
 msgstr ""
 
 #: crates/app/src/outliner.rs
@@ -10507,6 +10549,10 @@ msgstr "Straßenbahn"
 msgid "Transform"
 msgstr ""
 
+#: crates/app/src/lanes_ui.rs
+msgid "Transition"
+msgstr ""
+
 #: crates/app/src/poi.rs
 msgid "Transport"
 msgstr "Verkehr"
@@ -11250,6 +11296,11 @@ msgstr ""
 msgid "White"
 msgstr "Weiss"
 
+#: crates/app/src/settings_ui.rs
+msgctxt "centre line"
+msgid "White"
+msgstr ""
+
 #: crates/app/src/lanes_ui.rs
 msgid "Who"
 msgstr "Wer"
@@ -11434,6 +11485,11 @@ msgstr ""
 #: crates/app/src/building_ui.rs
 msgid "Yellow"
 msgstr "Gelb"
+
+#: crates/app/src/settings_ui.rs
+msgctxt "centre line"
+msgid "Yellow"
+msgstr ""
 
 #: crates/app/src/crossings_ui.rs crates/app/src/lanes_ui.rs crates/app/src/props.rs
 msgid "Yes"
@@ -12630,6 +12686,10 @@ msgstr ""
 msgid "not set"
 msgstr ""
 
+#: crates/app/src/lanes_ui.rs
+msgid "not tagged"
+msgstr ""
+
 #: crates/app/src/main.rs crates/app/src/outliner.rs
 msgid "not {query}"
 msgstr ""
@@ -12737,7 +12797,7 @@ msgid "place search isn't available on the server in use, because it has no Nomi
 msgstr ""
 
 #: crates/mod-lanes/src/tools.rs
-msgid "placement must be left_of, middle_of or right_of, not {v}"
+msgid "placement must be left_of, middle_of, right_of or transition, not {v}"
 msgstr ""
 
 #: crates/core/src/highway.rs

@@ -400,6 +400,15 @@ mod model_tests {
     }
 
     #[test]
+    fn colour_names_once_and_as_looked_up() {
+        let mut seen = std::collections::HashSet::new();
+        for &(name, _) in model::COLOURS {
+            assert!(seen.insert(name), "{name} twice: only the first is ever used");
+            assert!(name.chars().all(|c| c.is_ascii_lowercase()), "{name}: colour() looks up lower case without separators");
+        }
+    }
+
+    #[test]
     fn edges_of_a_gabled_house() {
         let mut tris = Vec::new();
         let mut edges = Vec::new();

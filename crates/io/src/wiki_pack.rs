@@ -1,15 +1,14 @@
 use std::collections::{BTreeMap, HashMap};
-use std::io::Read;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::wiki::{Outdated, TagWiki};
 
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 const SOURCE: &str = "https://taginfo.openstreetmap.org/download/taginfo-wiki.db.bz2";
-const LANGS: &[&str] = &["en", "es"];
+pub const LANGS: &[&str] = &["en", "es", "de", "fr", "it", "pt-BR", "zh-CN", "zh-HK", "zh-TW"];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Entry {
@@ -39,9 +38,25 @@ pub struct Pack {
     pub version: u32,
     pub data_until: String,
     pub entries: HashMap<String, Entry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub requires: BTreeMap<String, Vec<String>>,
 }
 
 use crate::wiki::is_outdated as outdated_status;
+
+fn pick(texts: &BTreeMap<String, String>, lang: &str) -> Option<(String, String)> {
+    crate::wiki::page_languages(lang).into_iter().find_map(|l| texts.get(&l).cloned().map(|t| (l, t)))
+}
+
+impl Entry {
+    pub fn description(&self, lang: &str) -> Option<String> {
+        pick(&self.desc, lang).map(|(_, d)| d)
+    }
+
+    fn serves(&self, lang: &str) -> bool {
+        self.status.is_some() || pick(&self.desc, lang).is_some() || pick(&self.page, lang).is_some()
+    }
+}
 
 impl Pack {
     pub fn load(path: &Path) -> Result<Pack, String> {
@@ -65,21 +80,20 @@ impl Pack {
     }
 
     pub fn lookup(&self, key: &str, value: Option<&str>, lang: &str) -> Option<TagWiki> {
-        let tag = value.and_then(|v| self.get(key, Some(v)));
+        let tag = value.and_then(|v| self.get(key, Some(v))).filter(|e| e.serves(lang));
         let from_key = value.is_some() && tag.is_none();
-        let e = tag.or_else(|| self.get(key, None))?;
-        let pick = |m: &BTreeMap<String, String>| m.get(lang).map(|t| (lang, t.clone())).or_else(|| m.get("en").map(|t| ("en", t.clone())));
-        let (page_lang, title) = pick(&e.page).unwrap_or(("en", match value { Some(v) if !from_key => format!("Tag:{key}={v}"), _ => format!("Key:{key}") }));
+        let e = tag.or_else(|| self.get(key, None).filter(|e| e.serves(lang)))?;
+        let (page_lang, title) = pick(&e.page, lang).unwrap_or(("en".into(), match value { Some(v) if !from_key => format!("Tag:{key}={v}"), _ => format!("Key:{key}") }));
         Some(TagWiki {
             key: key.into(),
             value: value.map(str::to_string),
-            description: pick(&e.desc).map(|(_, d)| d),
+            description: e.description(lang),
             from_key,
             status: e.status.clone(),
             replaced_by: e.replaced_by.clone(),
             image: e.image.as_deref().map(crate::wiki::image_url),
             page: crate::wiki::page_url(&title),
-            page_lang: page_lang.to_string(),
+            page_lang,
             on: e.on,
             implies: e.implies.clone(),
             combination: e.combination.clone(),
@@ -113,42 +127,22 @@ pub fn build(work_dir: &Path, progress: &dyn Fn(u64, Option<u64>)) -> Result<Pac
     std::fs::create_dir_all(work_dir).map_err(|e| e.to_string())?;
     let db = work_dir.join("taginfo-wiki.db");
     let r = (|| {
-        let resp = crate::http::agent().get(SOURCE).call().map_err(|e| format!("download failed: {e}"))?;
-        let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse().ok());
-        let mut body = resp.into_body();
-        let mut reader = Counting { inner: body.with_config().limit(200 << 20).reader(), n: 0, total, progress };
-        let mut bz = bzip2::read::MultiBzDecoder::new(&mut reader);
+        let mut bz = bzip2::read::MultiBzDecoder::new(crate::http::counted(SOURCE, 200 << 20, progress)?);
         crate::atomic::write(&db, crate::atomic::Keep::Cache, |w| std::io::copy(&mut bz, w).map(drop).map_err(|e| format!("download failed: {e}")))?;
         read_db(&db)
     })();
     let _ = std::fs::remove_file(&db);
-    r
-}
-
-struct Counting<'a, R> {
-    inner: R,
-    n: u64,
-    total: Option<u64>,
-    progress: &'a dyn Fn(u64, Option<u64>),
-}
-
-impl<R: Read> Read for Counting<'_, R> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let k = self.inner.read(buf)?;
-        let before = self.n >> 20;
-        self.n += k as u64;
-        if self.n >> 20 != before {
-            (self.progress)(self.n, self.total);
-        }
-        Ok(k)
-    }
+    let mut pack = r?;
+    pack.requires = crate::wiki_items::download_requires(progress).unwrap_or_default();
+    Ok(pack)
 }
 
 pub fn read_db(path: &Path) -> Result<Pack, String> {
     let c = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| format!("bad wiki database: {e}"))?;
     let err = |e: rusqlite::Error| format!("bad wiki database: {e}");
     let data_until: String = c.query_row("SELECT data_until FROM source LIMIT 1", [], |r| r.get(0)).unwrap_or_default();
-    let mut pack = Pack { version: VERSION, data_until, entries: HashMap::new() };
+    let langs: std::collections::HashSet<String> = LANGS.iter().flat_map(|l| crate::wiki::page_languages(l)).collect();
+    let mut pack = Pack { version: VERSION, data_until, entries: HashMap::new(), requires: BTreeMap::new() };
     let mut prefixes: std::collections::HashSet<String> = Default::default();
     let mut q = c
         .prepare(
@@ -196,7 +190,7 @@ pub fn read_db(path: &Path) -> Result<Pack, String> {
         if let Some(prefix) = key_of(&id_text).strip_suffix(":*") {
             prefixes.insert(prefix.to_string());
         }
-        if LANGS.contains(&lang.as_str()) {
+        if langs.contains(&lang) {
             if let Some(d) = get(4) {
                 e.desc.insert(lang.clone(), d);
             }
@@ -411,10 +405,10 @@ fn tag_refs(text: &str) -> Vec<String> {
         i = end;
     }
     let mut pos = 0;
-    for word in text.split(|c: char| c.is_whitespace() || c == '[' || c == ']' || c == '|' || c == '"' || c == '\'') {
+    for word in text.split(|c: char| c.is_whitespace() || matches!(c, '[' | ']' | '|' | '"' | '\'' | '+')) {
         let at = pos + text[pos..].find(word).unwrap_or(0);
         pos = at + word.len();
-        let w = word.trim_end_matches(['.', ',', ';', ')']);
+        let w = word.split('#').next().unwrap_or(word).trim_end_matches(['.', ',', ';', ')']);
         let wl = w.to_lowercase();
         let r = if wl.starts_with("key:") || (wl.starts_with("tag:") && w.contains('=')) { Some(w[4..].to_string()) } else { None };
         if let Some(r) = r {
@@ -475,6 +469,9 @@ mod tests {
         assert!(deprecation_for(src, "Source", None).is_some());
         let turkish = "İİİİ İstanbul\n{{Deprecated|oldkey=a|newkey=b}}";
         assert_eq!(deprecation_for(turkish, "a", None), Some(("deprecated".into(), vec!["b".into()])));
+        let tight = "{{deprecated|oldkey=crossing|oldvalue=traffic_signals|newtext=key:crossing:markings+tag:crossing:signals=yes\n|status=deprecated}}";
+        assert_eq!(deprecation(tight).unwrap().1, ["crossing:markings + crossing:signals=yes"]);
+        assert_eq!(deprecation("{{deprecated|newtext=[[Key:building#Values]]}}").unwrap().1, ["building"]);
         let either = "{{Deprecated feature|Use {{Tag|landuse|orchard}}, {{Tag|landuse|forest}} or {{Tag|landuse|farmland}}}}";
         assert_eq!(deprecation(either).unwrap().1, ["landuse=orchard", "landuse=forest", "landuse=farmland"]);
     }
@@ -511,6 +508,18 @@ mod tests {
         let w = p.lookup("highway", Some("nope"), "es").unwrap();
         assert!(w.from_key && w.description.as_deref() == Some("Roads") && w.page.ends_with("Key:highway"), "{w:?}");
         assert!(p.lookup("nokey", None, "en").is_none());
+        let texts = |of: &[(&str, &str)]| -> BTreeMap<String, String> { of.iter().map(|(l, t)| (l.to_string(), t.to_string())).collect() };
+        p.entries.insert("shop".into(), Entry { desc: texts(&[("en", "Shops"), ("pt", "Lojas"), ("zh-hans", "商店"), ("zh-hant", "店舖")]), page: texts(&[("en", "Key:shop"), ("pt", "Pt:Key:shop")]), ..Default::default() });
+        p.entries.insert("shop=kiosk_de".into(), Entry { desc: texts(&[("de", "Büdchen")]), page: texts(&[("de", "DE:Tag:shop=kiosk_de")]), ..Default::default() });
+        let w = p.lookup("shop", None, "pt-BR").unwrap();
+        assert_eq!((w.description.as_deref(), w.page_lang.as_str()), (Some("Lojas"), "pt"));
+        for (lang, text) in [("zh-CN", "商店"), ("zh-TW", "店舖"), ("zh-HK", "店舖"), ("fr", "Shops")] {
+            assert_eq!(p.lookup("shop", None, lang).unwrap().description.as_deref(), Some(text), "{lang}");
+        }
+        let w = p.lookup("shop", Some("kiosk_de"), "de").unwrap();
+        assert!(!w.from_key && w.description.as_deref() == Some("Büdchen") && w.page_lang == "de", "{w:?}");
+        let w = p.lookup("shop", Some("kiosk_de"), "es").unwrap();
+        assert!(w.from_key && w.description.as_deref() == Some("Shops"), "{w:?}");
         p.entries.get_mut("highway").unwrap().on = Some([true, true, true, false]);
         p.entries.insert("highway=motorway".into(), Entry { on: Some([false, true, false, false]), implies: vec!["oneway=yes".into()], combination: vec!["ref".into()], ..Default::default() });
         assert_eq!(p.geometry("highway", Some("motorway")), Some([false, true, false, false]));

@@ -48,7 +48,7 @@ sources in `crates/app/assets/poi/LICENSES.md`.
 | OpenStreetMap data | downloads, Overpass, notes, history | ODbL 1.0 — © OpenStreetMap contributors |
 | JOSM validator rules | Settings → Validation → Get JOSM's rules | GPL (JOSM) |
 | JOSM map paint styles | Settings → Map → Get JOSM styles… | each style's author's license |
-| OSM wiki and taginfo | tag wiki cards, value suggestions, outdated tags, Settings → Interface → Download the wiki for offline use (taginfo-wiki.db, kept as `wiki-pack.json`) | wiki: CC BY-SA 2.0; taginfo: its data is ODbL |
+| OSM wiki and taginfo | tag wiki cards, value suggestions, outdated tags, Settings → Interface → Download the wiki for offline use (taginfo-wiki.db and the wiki's data items, kept as `wiki-pack.json`) | wiki: CC BY-SA 2.0, its data items CC0; taginfo: its data is ODbL |
 | OpenSidewalks Schema 0.3 | Settings → Modules → Ontologies → Install (after accepting its licence); converted on the user's computer, the conversion never shared | CC BY-ND 4.0 — Taskar Center for Accessible Technology, University of Washington |
 | Ontologies installed from an address | Settings → Modules → Ontologies | each one's own |
 | Background imagery and the editor-layer-index | Layers → Imagery | each source's terms (shown as attribution) |

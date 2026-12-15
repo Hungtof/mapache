@@ -184,7 +184,39 @@ fn wiki_relations(p: &mapache_io::wiki_pack::Pack, tags: &BTreeMap<String, Optio
     (implied, often)
 }
 
-fn outdated_note(ui: &mut egui::Ui, key: &str, value: Option<&str>, o: &mapache_io::wiki::Outdated) -> Option<Map<String, Value>> {
+fn replacement(key: &str, value: &str, whole_key: bool, with: &str, tags: &BTreeMap<String, Option<String>>) -> Option<(Map<String, Value>, Vec<String>)> {
+    let parts: Vec<(&str, Option<&str>)> = with.split(" + ").map(str::trim).map(|t| t.split_once('=').map_or((t, None), |(k, v)| (k, Some(v)))).collect();
+    let name = |t: &str| !t.is_empty() && !t.contains(['*', '+', '#']);
+    if !parts.iter().all(|(k, v)| name(k) && !k.contains(char::is_whitespace) && v.is_none_or(name)) {
+        return None;
+    }
+    let bare = parts.iter().filter(|(_, v)| v.is_none()).count();
+    let mut add = Map::new();
+    let mut left = Vec::new();
+    for (k, v) in &parts {
+        let has = tags.get(*k).filter(|_| *k != key);
+        match v {
+            Some(v) => drop(add.insert(k.to_string(), json!(v))),
+            None if whole_key && bare == 1 => {
+                if has.is_some_and(|x| x.as_deref() != Some(value)) {
+                    return None;
+                }
+                add.insert(k.to_string(), json!(value));
+            }
+            None if has.is_some_and(Option::is_some) => {}
+            None => left.push(k.to_string()),
+        }
+    }
+    if left.is_empty() {
+        add.entry(key.to_string()).or_insert(Value::Null);
+        return Some((add, left));
+    }
+    let overwrites = add.contains_key(key);
+    add.retain(|k, v| tags.get(k).and_then(Option::as_deref) != v.as_str());
+    (!overwrites).then_some((add, left))
+}
+
+fn outdated_note(ui: &mut egui::Ui, key: &str, value: Option<&str>, o: &mapache_io::wiki::Outdated, tags: &BTreeMap<String, Option<String>>) -> Option<Map<String, Value>> {
     let mut picked = None;
     let status = tr(&o.status);
     let text = if o.whole_key {
@@ -199,19 +231,25 @@ fn outdated_note(ui: &mut egui::Ui, key: &str, value: Option<&str>, o: &mapache_
     ui.horizontal_wrapped(|ui| {
         ui.label(crate::theme::hint(tr("Use instead:")));
         for r in o.replaced_by.iter().take(4) {
-            let parts: Vec<(&str, Option<&str>)> = r.split(" + ").map(|t| t.trim()).map(|t| t.split_once('=').map_or((t, None), |(k, v)| (k, Some(v)))).collect();
-            let doable = value.is_some() && parts.iter().all(|(_, v)| v.is_some() || o.whole_key);
-            if !doable {
+            let Some((changes, left)) = value.and_then(|v| replacement(key, v, o.whole_key, r, tags)) else {
                 ui.label(RichText::new(r).monospace().weak());
                 continue;
+            };
+            if changes.is_empty() {
+                ui.label(RichText::new(left.join(" + ")).monospace().weak()).on_hover_text(tr("Fill it in, then the old tag can be replaced"));
+                continue;
             }
-            if ui.small_button(RichText::new(r).monospace()).on_hover_text(tr("Replace it")).clicked() {
-                let mut c = Map::new();
-                c.insert(key.to_string(), Value::Null);
-                for (nk, nv) in &parts {
-                    c.insert(nk.to_string(), json!(nv.or(value)));
-                }
-                picked = Some(c);
+            let (text, tip) = if left.is_empty() {
+                (r.clone(), tr("Replace it").to_string())
+            } else {
+                let adds = changes.iter().map(|(k, v)| format!("{k}={}", v.as_str().unwrap_or_default())).collect::<Vec<_>>().join(" + ");
+                (adds, trf("Add it. The old tag stays until you fill in {keys} too", &[("keys", &left.join(", "))]))
+            };
+            if ui.small_button(RichText::new(text).monospace()).on_hover_text(tip).clicked() {
+                picked = Some(changes);
+            }
+            if !left.is_empty() {
+                ui.label(RichText::new(format!("+ {}", left.join(" + "))).monospace().weak());
             }
         }
     });
@@ -491,7 +529,7 @@ impl Props {
                 continue;
             }
             if let Some(o) = wiki[i].as_ref().filter(|_| !covered.contains(&k.as_str()))
-                && let Some(c) = outdated_note(ui, k, v.as_deref(), o)
+                && let Some(c) = outdated_note(ui, k, v.as_deref(), o, tags)
             {
                 changes.extend(c);
                 continue;
@@ -4003,6 +4041,33 @@ mod tests {
         let one = common_tags(&ds, &[Prim::Node(a)]);
         assert_eq!(one.get("material"), Some(&Some("wood".to_string())));
         assert!(common_tags(&ds, &[]).is_empty());
+    }
+
+    #[test]
+    fn what_replaces_an_outdated_tag() {
+        let on = |tags: &[(&str, &str)]| -> BTreeMap<String, Option<String>> { tags.iter().map(|(k, v)| (k.to_string(), Some(v.to_string()))).collect() };
+        let got = |key: &str, value: &str, whole: bool, with: &str, tags: &[(&str, &str)]| replacement(key, value, whole, with, &on(tags)).map(|(c, left)| (Value::Object(c), left.join(",")));
+        let full = |c: Value| Some((c, String::new()));
+        assert_eq!(got("power", "busbar", false, "power=line + line=busbar", &[("power", "busbar")]), full(json!({"power": "line", "line": "busbar"})));
+        assert_eq!(got("barrier", "wood_fence", false, "barrier=fence + material=wood", &[]), full(json!({"barrier": "fence", "material": "wood"})));
+        assert_eq!(got("highway", "ford", false, "ford=yes", &[]), full(json!({"highway": null, "ford": "yes"})));
+        let signals = "crossing:markings + crossing:signals=yes";
+        let old = ("crossing", "traffic_signals");
+        assert_eq!(got(old.0, old.1, false, signals, &[old]), Some((json!({"crossing:signals": "yes"}), "crossing:markings".into())));
+        assert_eq!(got(old.0, old.1, false, signals, &[old, ("crossing:signals", "yes")]), Some((json!({}), "crossing:markings".into())));
+        let unmarked = [("crossing", "unmarked"), ("crossing:markings", "no")];
+        let with = "crossing:markings=no + crossing:signals";
+        assert_eq!(got("crossing", "unmarked", false, with, &unmarked), Some((json!({}), "crossing:signals".into())));
+        assert_eq!(got("crossing", "unmarked", false, with, &[unmarked[0], unmarked[1], ("crossing:signals", "no")]), full(json!({"crossing": null, "crossing:markings": "no"})));
+        assert_eq!(got(old.0, old.1, false, signals, &[old, ("crossing:markings", "zebra")]), full(json!({"crossing": null, "crossing:signals": "yes"})));
+        assert_eq!(got("natural", "riverbed", false, "natural=water + water=river + intermittent", &[("natural", "riverbed")]), None);
+        assert_eq!(got("altitude", "12", true, "ele", &[("altitude", "12")]), full(json!({"altitude": null, "ele": "12"})));
+        assert_eq!(got("altitude", "12", true, "ele", &[("altitude", "12"), ("ele", "15")]), None);
+        assert_eq!(got("busway:right", "lane", true, "bus:lanes + access:lanes", &[]), Some((json!({}), "bus:lanes,access:lanes".into())));
+        assert_eq!(got("demolished", "yes", true, "demolished:*", &[]), None);
+        assert_eq!(got("destroyed", "yes", false, "destroyed:*=yes", &[]), None);
+        assert_eq!(got(old.0, old.1, false, "crossing:markings+tag:crossing:signals=yes", &[old]), None);
+        assert_eq!(got("crossing", "unmarked", false, "crossing:markings=no+key:crossing:signals", &[]), None);
     }
 
     #[test]

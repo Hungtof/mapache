@@ -13,6 +13,7 @@ quick-xml.workspace = true
 serde_json.workspace = true
 serde.workspace = true
 bzip2.workspace = true
+flate2 = "1.1"
 osmpbf = "0.3.8"
 rayon = "1.12.0"
 ureq = "3.5.2"

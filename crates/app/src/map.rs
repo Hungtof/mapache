@@ -2558,12 +2558,25 @@ impl MapView {
             if pts.len() < 2 {
                 continue;
             }
+            let lane_edges = if self.show_lanes && self.scale <= self.lanes_scale {
+                self.lanes_of(ds, w).map(|(l, dm, _, _)| {
+                    let (_, edges) = crate::lanes_ui::laid(&l, dm);
+                    let shift = crate::lanes_ui::centre_shift(&l, dm);
+                    let lat = ds.way(w).nodes.first().map_or(0.0, |&n| ds.coord(n).lat());
+                    let k = 1.0 / (self.scale * mapache_core::geo::ground_scale(lat));
+                    let left_m = (-(edges.first().copied().unwrap_or(0.0) + shift) as f64).max(0.0) + 1.0;
+                    let right_m = ((edges.last().copied().unwrap_or(0.0) + shift) as f64).max(0.0) + 1.0;
+                    [(left_m * k) as f32, (right_m * k) as f32]
+                })
+            } else {
+                None
+            };
             for (i, s) in sides.iter().enumerate() {
                 if s.presence != Presence::Yes {
                     continue;
                 }
                 let sign = if i == 0 { 1.0 } else { -1.0 };
-                let off = 7.0 * sign;
+                let off = lane_edges.map_or(7.0, |e| e[i].max(7.0)) * sign;
                 let line: Vec<Pos2> = (0..pts.len())
                     .map(|k| {
                         let a = pts[k.saturating_sub(1)];
@@ -2579,6 +2592,10 @@ impl MapView {
             }
         }
         painter.extend(shapes);
+    }
+
+    pub fn lanes_read_again(&mut self) {
+        self.lanes_cache = None;
     }
 
     fn draw_lanes_gpu(&mut self, painter: &egui::Painter, uid: u64, ds: &DataSet, selection: &[Prim], format: egui_wgpu::wgpu::TextureFormat) {
@@ -2719,15 +2736,20 @@ impl MapView {
 
     fn lanes_of(&self, ds: &DataSet, w: WayIdx) -> Option<(mapache_mod_lanes::tags::Lanes, f32, f32, f32)> {
         let p = Prim::Way(w);
-        if !mapache_mod_lanes::is_road(ds, w) || !ds.tag_pairs(p).any(|(k, _)| k.contains("lanes") || k.starts_with("cycleway") || k.starts_with("parking:")) {
+        if !mapache_mod_lanes::is_road(ds, w)
+            || !ds.tag_pairs(p).any(|(k, _)| k.contains("lanes") || k.starts_with("cycleway") || k.starts_with("parking:") || k.starts_with("shoulder"))
+        {
             return None;
         }
         let fade = self.filter_fade(ds, p)?;
         let l = mapache_mod_lanes::tags::read(ds, w);
-        if !l.tagged && !l.cycle.iter().any(|c| matches!(c.as_deref(), Some("lane" | "track"))) && !l.parking.iter().any(|p| p.parks()) {
+        let has_side_feat = l.cycle.iter().any(|c| matches!(c.as_deref(), Some("lane" | "track" | "shared_lane" | "share_busway")))
+            || l.parking.iter().any(|p| p.parks() || p.restriction.is_some())
+            || l.shoulder.iter().any(|&s| s);
+        if !l.tagged && !has_side_feat {
             return None;
         }
-        let default_m = mapache_mod_lanes::lane_width(ds, w, l.total());
+        let default_m = mapache_mod_lanes::lane_width_for(ds, w, &l);
         Some((l, default_m, default_m / self.scale as f32, fade))
     }
 

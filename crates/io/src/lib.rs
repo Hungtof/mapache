@@ -24,6 +24,7 @@ pub mod taginfo;
 pub mod traces;
 pub mod wiki;
 pub mod wikidata;
+pub mod wiki_items;
 pub mod wiki_pack;
 pub mod conflicts;
 pub mod exif;

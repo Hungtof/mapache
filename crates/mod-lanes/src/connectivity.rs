@@ -155,18 +155,41 @@ pub fn find(ds: &DataSet, from: WayIdx, n: NodeIdx, to: WayIdx) -> Option<RelIdx
     })
 }
 
-pub fn at(ds: &DataSet, n: NodeIdx) -> Vec<(WayIdx, WayIdx, String)> {
-    ds.relations_of(Prim::Node(n))
-        .iter()
-        .filter(|&&r| ds.is_live(Prim::Relation(r)) && is_connectivity(ds, r))
-        .filter_map(|&r| {
-            let (f, v, t) = members(ds, r);
-            match (f.as_slice(), v.as_slice(), t.as_slice()) {
-                ([Prim::Way(a)], [Prim::Node(x)], [Prim::Way(b)]) if *x == n => Some((*a, *b, ds.tag(Prim::Relation(r), "connectivity").unwrap_or("").to_string())),
-                _ => None,
+pub fn at_cluster(ds: &DataSet, nodes: &[NodeIdx]) -> Vec<(WayIdx, WayIdx, String)> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for &n in nodes {
+        for &r in ds.relations_of(Prim::Node(n)) {
+            if !seen.insert(r) || !ds.is_live(Prim::Relation(r)) || !is_connectivity(ds, r) {
+                continue;
             }
-        })
-        .collect()
+            let (f, v, t) = members(ds, r);
+            if let ([Prim::Way(a)], [Prim::Node(x)], [Prim::Way(b)]) = (f.as_slice(), v.as_slice(), t.as_slice())
+                && nodes.contains(x)
+            {
+                out.push((*a, *b, ds.tag(Prim::Relation(r), "connectivity").unwrap_or("").to_string()));
+            }
+        }
+        for w in ds.parent_ways(n) {
+            for &r in ds.relations_of(Prim::Way(w)) {
+                if !seen.insert(r) || !ds.is_live(Prim::Relation(r)) || !is_connectivity(ds, r) {
+                    continue;
+                }
+                let (f, v, t) = members(ds, r);
+                if let ([Prim::Way(a)], [Prim::Way(b)]) = (f.as_slice(), t.as_slice())
+                    && !v.is_empty()
+                    && v.iter().all(|m| matches!(m, Prim::Way(vw) if ds.way(*vw).nodes.iter().all(|vn| nodes.contains(vn))))
+                {
+                    out.push((*a, *b, ds.tag(Prim::Relation(r), "connectivity").unwrap_or("").to_string()));
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn at(ds: &DataSet, n: NodeIdx) -> Vec<(WayIdx, WayIdx, String)> {
+    at_cluster(ds, &[n])
 }
 
 #[derive(Clone, Debug)]
@@ -198,7 +221,7 @@ pub fn placed(ds: &DataSet, n: NodeIdx, stop: &dyn Fn(WayIdx) -> f64) -> Vec<Pla
         if i as usize > l.dir(dir).len() {
             return None;
         }
-        let x = l.lane_x(dir, i as usize - 1) as f64 * crate::lane_width(ds, w, l.total()) as f64;
+        let x = l.lane_x(dir, i as usize - 1) as f64 * crate::lane_width_for(ds, w, &l) as f64;
         Some((away, (right.0 * x, right.1 * x)))
     };
     let point = |(away, side): ((f64, f64), (f64, f64)), m: f64| {

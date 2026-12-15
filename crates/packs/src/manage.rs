@@ -614,8 +614,8 @@ fn install_now(p: &Value) -> Result<Done, String> {
     Ok(Done { value: v, refresh: on })
 }
 
-pub fn install_made(pack: &Pack, source: &str) -> Result<Done, String> {
-    let on = keep_made(pack, source, Vec::new(), false, true)?;
+pub fn install_made(pack: &Pack, source: &str, report: Vec<String>) -> Result<Done, String> {
+    let on = keep_made(pack, source, report, false, true)?;
     Ok(Done { value: json!({ "id": pack.id, "classes": pack.classes.len(), "enabled": on }), refresh: on })
 }
 
@@ -1228,7 +1228,7 @@ mod tests {
         let mut pack = Pack::parse(r#"{"format":"mapache-pack/1","id":"made","name":"Made","version":"1","licence":"CC0-1.0",
           "classes":[{"id":"bench","match":["amenity=bench"]},{"id":"amenity/shelter","match":["amenity=shelter"]}]}"#).unwrap();
         pack.mapcss = vec![crate::pack::MapcssFile { file: "mapcss/m.mapcss".into(), rules: vec!["r1".into()], text: "node[x] { throwWarning: \"x\"; }".into(), ..Default::default() }];
-        install_made(&pack, "generated:test").unwrap();
+        install_made(&pack, "generated:test", Vec::new()).unwrap();
         let d = root.join("packs/made");
         assert!(d.join("pack.json").is_file() && d.join("mapcss/m.mapcss").is_file() && !d.join("classes").exists());
         let back = installed_packs().unwrap().into_iter().find(|p| p.id == "made").unwrap();

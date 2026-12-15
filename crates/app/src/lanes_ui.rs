@@ -63,7 +63,10 @@ pub(crate) enum Strip {
     Lane(&'static str, usize),
     Bike(usize, bool),
     Park(usize, u8, u8),
+    Shoulder(usize),
 }
+
+pub(crate) const SHOULDER_M: f32 = 1.5;
 
 pub(crate) fn park_code(kind: Option<&str>, orientation: Option<&str>) -> Option<(u8, u8)> {
     let place = match kind? {
@@ -92,11 +95,12 @@ pub(crate) fn park_depth(how: u8) -> f32 {
 pub(crate) use mapache_mod_lanes::tags::BIKE_M;
 
 impl Strip {
-    pub(crate) fn width(self, metres_of: &dyn Fn(&str, usize) -> Option<f32>, default_m: f32) -> f32 {
+    pub(crate) fn width_m(self, metres_of: &dyn Fn(&str, usize) -> Option<f32>, cycle_w: [Option<f32>; 2], park_w: [Option<f32>; 2], shoulder_w: [Option<f32>; 2], default_m: f32) -> f32 {
         match self {
-            Strip::Lane(d, i) => metres_of(d, i).map_or(1.0, |m| m / default_m),
-            Strip::Bike(..) => BIKE_M / default_m,
-            Strip::Park(_, _, how) => park_depth(how) / default_m,
+            Strip::Lane(d, i) => metres_of(d, i).unwrap_or(default_m),
+            Strip::Bike(s, _) => cycle_w[s].unwrap_or(BIKE_M),
+            Strip::Park(s, _, how) => park_w[s].unwrap_or_else(|| park_depth(how)),
+            Strip::Shoulder(s) => shoulder_w[s].unwrap_or(SHOULDER_M),
         }
     }
     fn dir(self) -> &'static str {
@@ -104,11 +108,23 @@ impl Strip {
             Strip::Lane(d, _) => d,
             Strip::Bike(..) => "bike",
             Strip::Park(..) => "park",
+            Strip::Shoulder(..) => "shoulder",
         }
     }
 }
 
-pub(crate) fn strips(oneway: i8, forward: usize, backward: usize, both_ways: u32, cycle: &[Option<String>; 2], park: [Option<(u8, u8)>; 2], left_hand: bool) -> Vec<Strip> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn strips(
+    oneway: i8,
+    forward: usize,
+    backward: usize,
+    both_ways: u32,
+    cycle: &[Option<String>; 2],
+    park: [Option<(u8, u8)>; 2],
+    protected: [bool; 2],
+    shoulder: [bool; 2],
+    left_hand: bool,
+) -> Vec<Strip> {
     let bike = |s: usize| match cycle[s].as_deref() {
         Some("lane") => Some(Strip::Bike(s, false)),
         Some("track") => Some(Strip::Bike(s, true)),
@@ -118,8 +134,16 @@ pub(crate) fn strips(oneway: i8, forward: usize, backward: usize, both_ways: u32
     let along: Vec<Strip> = if oneway >= 0 { (0..forward).map(|i| Strip::Lane("forward", i)).collect() } else { vec![] };
     let centre = (0..both_ways).map(|_| Strip::Lane("both_ways", 0));
     let mut v: Vec<Strip> = Vec::new();
-    v.extend(park[0].map(|(p, h)| Strip::Park(0, p, h)));
-    v.extend(bike(0));
+    if shoulder[0] {
+        v.push(Strip::Shoulder(0));
+    }
+    if protected[0] {
+        v.extend(bike(0));
+        v.extend(park[0].map(|(p, h)| Strip::Park(0, p, h)));
+    } else {
+        v.extend(park[0].map(|(p, h)| Strip::Park(0, p, h)));
+        v.extend(bike(0));
+    }
     if left_hand {
         v.extend(along);
         v.extend(centre);
@@ -129,11 +153,20 @@ pub(crate) fn strips(oneway: i8, forward: usize, backward: usize, both_ways: u32
         v.extend(centre);
         v.extend(along);
     }
-    v.extend(bike(1));
-    v.extend(park[1].map(|(p, h)| Strip::Park(1, p, h)));
+    if protected[1] {
+        v.extend(park[1].map(|(p, h)| Strip::Park(1, p, h)));
+        v.extend(bike(1));
+    } else {
+        v.extend(bike(1));
+        v.extend(park[1].map(|(p, h)| Strip::Park(1, p, h)));
+    }
+    if shoulder[1] {
+        v.push(Strip::Shoulder(1));
+    }
     v
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mark {
     None,
     Dashed,
@@ -144,6 +177,8 @@ pub(crate) enum Mark {
 pub(crate) fn mark(a: Option<Strip>, b: Option<Strip>) -> Mark {
     match (a, b) {
         (None, Some(Strip::Park(_, p, _))) | (Some(Strip::Park(_, p, _)), None) if p >= 2 => Mark::None,
+        (None, Some(Strip::Shoulder(..))) | (Some(Strip::Shoulder(..)), None) => Mark::None,
+        (Some(Strip::Shoulder(..)), _) | (_, Some(Strip::Shoulder(..))) => Mark::White,
         (Some(Strip::Park(..)), _) | (_, Some(Strip::Park(..))) => Mark::White,
         (Some(Strip::Bike(_, true)), Some(_)) | (Some(_), Some(Strip::Bike(_, true))) => Mark::None,
         (None, _) | (_, None) | (Some(Strip::Bike(..)), _) | (_, Some(Strip::Bike(..))) => Mark::White,
@@ -152,11 +187,16 @@ pub(crate) fn mark(a: Option<Strip>, b: Option<Strip>) -> Mark {
     }
 }
 
-pub(crate) fn divider_lines(divider: Option<&str>, centre_lane: bool) -> Vec<(f32, bool)> {
-    match divider.filter(|_| !centre_lane) {
+pub(crate) fn divider_lines(divider: Option<&str>, centre_lane: bool, left_of_centre: bool) -> Vec<(f32, bool)> {
+    if centre_lane {
+        return if left_of_centre { vec![(-1.1, false), (1.1, true)] } else { vec![(-1.1, true), (1.1, false)] };
+    }
+    match divider {
         Some("no") => vec![],
         Some("dashed_line") => vec![(0.0, true)],
         Some("double_solid_line") => vec![(-1.1, false), (1.1, false)],
+        Some("solid_dashed") => vec![(-1.1, false), (1.1, true)],
+        Some("dashed_solid") => vec![(-1.1, true), (1.1, false)],
         _ => vec![(0.0, false)],
     }
 }
@@ -219,13 +259,38 @@ pub fn centre_shift(l: &mapache_mod_lanes::tags::Lanes, default_m: f32) -> f32 {
 }
 
 pub(crate) fn laid(l: &mapache_mod_lanes::tags::Lanes, default_m: f32) -> (Vec<Strip>, Vec<f32>) {
-    let strips = strips(l.oneway, l.forward.len(), l.backward.len(), l.both_ways, &l.cycle_beside(), parks_of(l), l.left_hand);
+    let strips = strips(l.oneway, l.forward.len(), l.backward.len(), l.both_ways, &l.cycle_beside(), parks_of(l), l.cycle_protected_by_parking, l.shoulder, l.left_hand);
     let m = metres_in(l);
-    let widths: Vec<f32> = strips.iter().map(|s| s.width(&m, default_m) * default_m).collect();
-    let mut edges = vec![-widths.iter().sum::<f32>() / 2.0];
+    let park_w = [l.parking[0].width, l.parking[1].width];
+    let widths: Vec<f32> = strips.iter().map(|s| s.width_m(&m, l.cycle_width, park_w, l.shoulder_width, default_m)).collect();
+    let mut raw = vec![0.0f32];
     for w in &widths {
-        edges.push(edges.last().unwrap() + w);
+        raw.push(raw.last().unwrap() + w);
     }
+    let mut cw_lo = f32::MAX;
+    let mut cw_hi = f32::MIN;
+    for (i, s) in strips.iter().enumerate() {
+        let (a, b) = (raw[i], raw[i + 1]);
+        match *s {
+            Strip::Lane(..) | Strip::Bike(_, false) | Strip::Park(_, 0, _) => {
+                cw_lo = cw_lo.min(a);
+                cw_hi = cw_hi.max(b);
+            }
+            Strip::Park(side, 1, _) => {
+                let mid = (a + b) / 2.0;
+                if side == 0 {
+                    cw_lo = cw_lo.min(mid);
+                    cw_hi = cw_hi.max(b);
+                } else {
+                    cw_lo = cw_lo.min(a);
+                    cw_hi = cw_hi.max(mid);
+                }
+            }
+            _ => {}
+        }
+    }
+    let centre = if cw_lo < cw_hi { (cw_lo + cw_hi) / 2.0 } else { raw.last().copied().unwrap_or(0.0) / 2.0 };
+    let edges: Vec<f32> = raw.into_iter().map(|e| e - centre).collect();
     (strips, edges)
 }
 
@@ -267,7 +332,7 @@ fn straight_centre(ds: &mapache_core::DataSet, way: &str) -> Option<(&'static st
     use mapache_core::Prim;
     let w = ds.find_way(way.trim_start_matches('w').parse().ok()?)?;
     let mine = mapache_mod_lanes::tags::read(ds, w);
-    let my_m = mapache_mod_lanes::lane_width(ds, w, mine.total());
+    let my_m = mapache_mod_lanes::lane_width_for(ds, w, &mine);
     let now = centre_line(&mine, my_m)?;
     let nodes = &ds.way(w).nodes;
     for (end, first) in [(nodes[0], true), (*nodes.last()?, false)] {
@@ -277,7 +342,7 @@ fn straight_centre(ds: &mapache_core::DataSet, way: &str) -> Option<(&'static st
         if !theirs.tagged {
             continue;
         }
-        let Some(c) = centre_line(&theirs, mapache_mod_lanes::lane_width(ds, o, theirs.total())) else { continue };
+        let Some(c) = centre_line(&theirs, mapache_mod_lanes::lane_width_for(ds, o, &theirs)) else { continue };
         let on = &ds.way(o).nodes;
         let same = if first { on.last() == Some(&end) } else { on.first() == Some(&end) };
         let target = if same { c } else { -c };
@@ -346,7 +411,8 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
     let (cf, cb) = (counted(&p.forward), counted(&p.backward));
     let shared = p.tagged && p.oneway == 0 && nf + nb == 0 && nc == 1;
     let park = [0, 1].map(|i| park_code(p.parking[i].kind.as_deref(), p.parking[i].orientation.as_deref()));
-    let strips = strips(p.oneway, nf, nb, nc, &p.cycle_beside, park, p.left_hand);
+    let park_w = [p.parking[0].width, p.parking[1].width];
+    let strips = strips(p.oneway, nf, nb, nc, &p.cycle_beside, park, p.cycle_protected_by_parking, p.shoulder, p.left_hand);
     if p.left_hand {
         ui.label(crate::theme::hint(tr("Traffic drives on the left here.")));
     }
@@ -356,6 +422,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         None => tr("Middle of the road").to_string(),
         Some((d, i, at)) => format!("{}{} · {}", icons::icon(if d == "backward" { "arrow-down" } else { "arrow-up" }), i + 1, ats.iter().find(|a| a.0 == *at).map_or("", |a| a.2)),
     };
+    let selected_place_text = if p.placement_transition && now.is_none() { tr("Transition").to_string() } else { name(&now) };
     let put_place = |v: &Option<(String, usize, i8)>| {
         let value = v.as_ref().map(|(_, _, at)| ats.iter().find(|a| a.0 == *at).map_or("middle_of", |a| a.1).to_string());
         let (d, i) = v.as_ref().map_or(("forward".to_string(), None), |(d, i, _)| (d.clone(), Some(*i)));
@@ -365,9 +432,17 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
     if any_lane {
         ui.horizontal(|ui| {
             ui.label(tr("The way runs along")).on_hover_text("placement");
+            let mut pick_trans = p.placement_transition && now.is_none();
             let mut pick = now.clone();
-            egui::ComboBox::from_id_salt(("lanes_placement", p.way.as_str())).selected_text(name(&now)).show_ui(ui, |ui| {
-                ui.selectable_value(&mut pick, None, name(&None));
+            egui::ComboBox::from_id_salt(("lanes_placement", p.way.as_str())).selected_text(selected_place_text).show_ui(ui, |ui| {
+                if ui.selectable_label(!pick_trans && pick.is_none(), name(&None)).clicked() {
+                    pick_trans = false;
+                    pick = None;
+                }
+                if ui.selectable_label(pick_trans, tr("Transition")).clicked() {
+                    pick_trans = true;
+                    pick = None;
+                }
                 let dirs: &[&str] = match p.oneway {
                     0 => &["forward", "backward"],
                     1 => &["forward"],
@@ -378,13 +453,22 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                         for at in [-1i8, 0, 1] {
                             let v = Some((d.to_string(), i, at));
                             let label = name(&v);
-                            ui.selectable_value(&mut pick, v, label);
+                            if ui.selectable_label(!pick_trans && pick == v, label).clicked() {
+                                pick_trans = false;
+                                pick = v;
+                            }
                         }
                     }
                 }
             });
-            if pick != now {
+            if pick_trans && !(p.placement_transition && now.is_none()) {
+                out.push(call("forward", "placement", None, Some("transition".into())));
+            } else if !pick_trans && (pick != now || p.placement_transition) {
                 out.push(put_place(&pick));
+            }
+            if !p.placement_transition && now.is_none() {
+                ui.label(egui::RichText::new(tr("not tagged")).weak())
+                    .on_hover_text(tr("No placement tag is set; the way defaults to the middle of the road."));
             }
         });
         if let Some((d, i, at)) = straight_centre(ds, &p.way) {
@@ -398,11 +482,12 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
     let w = ui.available_width();
     let metres_of = |d: &str, i: usize| lane_of(p, d, i).and_then(|l| l.width.or(l.cycle.then_some(BIKE_M)));
     if any_lane {
-        let unit = w / strips.iter().map(|s| s.width(&metres_of, p.lane_width)).sum::<f32>().max(1.0);
+        let total_w: f32 = strips.iter().map(|s| s.width_m(&metres_of, p.cycle_width, park_w, p.shoulder_width, p.lane_width)).sum::<f32>().max(1.0);
+        let unit = w / total_w;
         let mut x = ui.available_rect_before_wrap().left();
         let mut lanes: Vec<(&str, usize, f32, f32)> = Vec::new();
         for s in &strips {
-            let sw = unit * s.width(&metres_of, p.lane_width);
+            let sw = unit * s.width_m(&metres_of, p.cycle_width, park_w, p.shoulder_width, p.lane_width);
             if let Strip::Lane(d, i) = *s {
                 lanes.push((d, i, x, x + sw));
             }
@@ -475,12 +560,14 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
             x += step;
         }
     }
-    let unit = rect.width() / strips.iter().map(|s| s.width(&metres_of, p.lane_width)).sum::<f32>().max(1.0);
+    let total_w: f32 = strips.iter().map(|s| s.width_m(&metres_of, p.cycle_width, park_w, p.shoulder_width, p.lane_width)).sum::<f32>().max(1.0);
+    let unit = rect.width() / total_w;
     let white = crate::ui::diagram::marking_white();
     let yellow = crate::ui::diagram::marking_yellow();
+    let centre_ink = if p.yellow_centre { yellow } else { white };
     let mut x = rect.left();
     for (k, strip) in strips.iter().enumerate() {
-        let r = egui::Rect::from_min_size(egui::pos2(x, rect.top()), Vec2::new(unit * strip.width(&metres_of, p.lane_width), h));
+        let r = egui::Rect::from_min_size(egui::pos2(x, rect.top()), Vec2::new(unit * strip.width_m(&metres_of, p.cycle_width, park_w, p.shoulder_width, p.lane_width), h));
         x = r.right();
         let line = [egui::pos2(r.left(), r.top() + 4.0), egui::pos2(r.left(), r.bottom() - 4.0)];
         match mark(k.checked_sub(1).map(|j| strips[j]), Some(*strip)) {
@@ -497,19 +584,38 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                 }
             }
             Mark::White => {
-                painter.line_segment(line, Stroke::new(1.5, white));
+                let bike_side = match (k.checked_sub(1).map(|j| strips[j]), *strip) {
+                    (Some(Strip::Bike(s, false)), _) | (_, Strip::Bike(s, false)) => Some(s),
+                    _ => None,
+                };
+                if bike_side.is_some_and(|s| p.cycle_advisory[s]) {
+                    painter.extend(Shape::dashed_line(&line, Stroke::new(1.5, white), 6.0, 6.0));
+                } else {
+                    painter.line_segment(line, Stroke::new(1.5, white));
+                }
             }
             Mark::Yellow => {
-                for (dx, dashed) in divider_lines(p.divider.as_deref(), p.both_ways > 0) {
-                    let line = line.map(|q| q + Vec2::new(dx * 2.0, 0.0));
-                    if dashed {
-                        painter.extend(Shape::dashed_line(&line, Stroke::new(2.0, yellow), 8.0, 6.0));
-                    } else {
-                        painter.line_segment(line, Stroke::new(2.0, yellow));
+                if p.split_guessed {
+                    painter.extend(Shape::dashed_line(&line, Stroke::new(1.5, centre_ink.gamma_multiply(0.55)), 4.0, 4.0));
+                } else {
+                    let left_of_centre = matches!(*strip, Strip::Lane("both_ways", _));
+                    for (dx, dashed) in divider_lines(p.divider.as_deref(), p.both_ways > 0, left_of_centre) {
+                        let line = line.map(|q| q + Vec2::new(dx * 2.0, 0.0));
+                        if dashed {
+                            painter.extend(Shape::dashed_line(&line, Stroke::new(2.0, centre_ink), 8.0, 6.0));
+                        } else {
+                            painter.line_segment(line, Stroke::new(2.0, centre_ink));
+                        }
                     }
                 }
             }
             Mark::None => {}
+        }
+        if let Strip::Shoulder(side) = *strip {
+            painter.rect_filled(r, 0.0, Color32::from_rgb(72, 74, 80));
+            let tip = if side == 0 { tr("Shoulder on the left") } else { tr("Shoulder on the right") };
+            ui.interact(r, ui.scope_id().with(("shoulder", k)), Sense::hover()).on_hover_text(tip);
+            continue;
         }
         if let Strip::Park(side, place, how) = *strip {
             painter.rect_filled(r, 0.0, if place == 3 { Color32::from_gray(88) } else { Color32::from_gray(70) });
@@ -542,7 +648,18 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         let lane = lane_of(p, dir, index);
         if lane.is_some_and(|l| l.bus) {
             painter.rect_filled(r.shrink2(Vec2::new(1.0, 0.0)), 0.0, colours().0.gamma_multiply(0.8));
-            painter.text(egui::pos2(r.center().x, r.top() + 10.0), egui::Align2::CENTER_CENTER, "BUS", egui::FontId::proportional(10.0), white);
+            painter.text(egui::pos2(r.center().x, r.top() + 10.0), egui::Align2::CENTER_CENTER, "Bus", egui::FontId::proportional(10.0), white);
+        } else if lane.is_some_and(|l| l.bus_conditional) {
+            let tint = colours().0.gamma_multiply(0.55);
+            painter.rect_filled(egui::Rect::from_min_max(r.min, egui::pos2(r.left() + 4.0, r.bottom())), 0.0, tint);
+            painter.rect_filled(egui::Rect::from_min_max(egui::pos2(r.right() - 4.0, r.top()), r.max), 0.0, tint);
+            painter.text(egui::pos2(r.center().x, r.top() + 10.0), egui::Align2::CENTER_CENTER, "Bus", egui::FontId::proportional(10.0), white);
+        } else if lane.is_some_and(|l| l.hov) {
+            painter.rect_filled(r.shrink2(Vec2::new(1.0, 0.0)), 0.0, Color32::from_rgb(53, 92, 133).gamma_multiply(0.75));
+            painter.text(egui::pos2(r.center().x, r.top() + 10.0), egui::Align2::CENTER_CENTER, icons::icon("diamond"), egui::FontId::proportional(10.0), white);
+        } else if lane.is_some_and(|l| l.taxi) {
+            painter.rect_filled(r.shrink2(Vec2::new(1.0, 0.0)), 0.0, Color32::from_rgb(160, 128, 42).gamma_multiply(0.75));
+            painter.text(egui::pos2(r.center().x, r.top() + 10.0), egui::Align2::CENTER_CENTER, "Taxi", egui::FontId::proportional(10.0), white);
         }
         let cycle = lane.is_some_and(|l| l.cycle);
         if cycle {
@@ -578,7 +695,9 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         } else if names.is_empty() {
             painter.circle_filled(r.center(), 2.0, Color32::from_white_alpha(90));
         }
-        if lane.is_some_and(|l| l.access.iter().any(|v| !v.is_empty())) {
+        if lane.is_some_and(|l| l.conditional) {
+            painter.text(egui::pos2(r.center().x, r.bottom() - 10.0), egui::Align2::CENTER_CENTER, icons::icon("clock"), egui::FontId::proportional(12.0), white);
+        } else if lane.is_some_and(|l| l.access.iter().any(|v| !v.is_empty())) {
             painter.text(egui::pos2(r.center().x, r.bottom() - 10.0), egui::Align2::CENTER_CENTER, icons::icon("shield-alert"), egui::FontId::proportional(12.0), white);
         }
         let tip = match dir {
@@ -685,6 +804,20 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                 });
             }
         }
+        if p.split_guessed && p.tagged && p.oneway == 0 {
+            ui.horizontal_wrapped(|ui| {
+                crate::ui::notice(ui, crate::ui::Status::Warning, tr("Odd lane count without directional split"));
+                if ui.button(format!("{cf} + {cb}")).clicked() {
+                    out.push(call("forward", "count", None, Some(cf.to_string())));
+                }
+                if ui.button(format!("{cb} + {cf}")).clicked() {
+                    out.push(call("forward", "count", None, Some(cb.to_string())));
+                }
+                if p.both_ways == 0 && cf + cb >= 3 && ui.button(tr("Center turn lane")).clicked() {
+                    out.push(call("both_ways", "count", None, Some("1".into())));
+                }
+            });
+        }
         for (dir, lanes, n, way) in [("forward", &p.forward, cf, "lanes:forward"), ("backward", &p.backward, cb, "lanes:backward")] {
             let all = lanes.iter().filter(|l| !l.no_cars || !l.uncounted).count();
             if p.tagged && all > n {
@@ -762,7 +895,14 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
             ui.end_row();
             if !undividable && (!centre || p.divider.is_some()) {
                 ui.label(tr("Center line")).on_hover_text("divider");
-                let names = [("no", tr("None").into()), ("dashed_line", trc("centre line", "Dashed").into()), ("solid_line", trc("centre line", "Solid").into()), ("double_solid_line", trc("centre line", "Double solid").into())];
+                let names = [
+                    ("no", tr("None").into()),
+                    ("dashed_line", trc("centre line", "Dashed").into()),
+                    ("solid_line", trc("centre line", "Solid").into()),
+                    ("double_solid_line", trc("centre line", "Double solid").into()),
+                    ("solid_dashed", trc("centre line", "Solid / dashed").into()),
+                    ("dashed_solid", trc("centre line", "Dashed / solid").into()),
+                ];
                 if let Some(pick) = crate::ui::ValueCombo::new(("lanes_divider", p.way.as_str()), p.divider.as_deref()).blank().show(ui, &names) {
                     out.push(call("forward", "divider", None, pick));
                 }
