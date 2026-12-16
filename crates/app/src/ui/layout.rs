@@ -16,21 +16,20 @@ impl<R> ScrollOutputExt for egui::scroll_area::ScrollAreaOutput<R> {
 #[allow(dead_code)]
 pub struct Scroll {
     area: egui::ScrollArea,
-    vertical_shades: bool,
 }
 
 #[allow(dead_code)]
 impl Scroll {
     pub fn vertical() -> Self {
-        Self { area: egui::ScrollArea::vertical().auto_shrink([false, true]), vertical_shades: true }
+        Self { area: egui::ScrollArea::vertical().auto_shrink([false, true]) }
     }
 
     pub fn horizontal() -> Self {
-        Self { area: egui::ScrollArea::horizontal().auto_shrink([true, false]), vertical_shades: false }
+        Self { area: egui::ScrollArea::horizontal().auto_shrink([true, false]) }
     }
 
     pub fn both() -> Self {
-        Self { area: egui::ScrollArea::both().auto_shrink([false, false]), vertical_shades: true }
+        Self { area: egui::ScrollArea::both().auto_shrink([false, false]) }
     }
 
     pub fn id_salt(mut self, id: impl egui::AsIdSalt) -> Self {
@@ -66,47 +65,16 @@ impl Scroll {
     }
 
     pub fn show<R>(self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::scroll_area::ScrollAreaOutput<R> {
-        let out = self.area.show(ui, add);
-        if self.vertical_shades {
-            paint_vertical_shades(ui, out.inner_rect, out.state.clamped_offset().y, out.content_size.y);
-        }
-        out
+        self.area.show(ui, add)
     }
 
     pub fn show_rows<R>(self, ui: &mut egui::Ui, row_height: f32, total_rows: usize, add: impl FnOnce(&mut egui::Ui, std::ops::Range<usize>) -> R) -> egui::scroll_area::ScrollAreaOutput<R> {
-        let out = self.area.show_rows(ui, row_height, total_rows, add);
-        if self.vertical_shades {
-            paint_vertical_shades(ui, out.inner_rect, out.state.clamped_offset().y, out.content_size.y);
-        }
-        out
-    }
-}
-
-fn paint_vertical_shades(ui: &egui::Ui, r: egui::Rect, y: f32, content_h: f32) {
-    let c = Color32::from_black_alpha(if ui.visuals().dark_mode { 140 } else { 40 });
-    let painter = ui.painter_at(r);
-    if y > 0.5 {
-        shade(&painter, egui::Rect::from_min_size(r.min, egui::vec2(r.width(), space::M)), c, true);
-    }
-    if y + r.height() < content_h - 0.5 {
-        shade(&painter, egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom() - space::M), r.max), c, false);
+        self.area.show_rows(ui, row_height, total_rows, add)
     }
 }
 
 pub fn scroll<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     Scroll::vertical().show(ui, add).inner
-}
-
-fn shade(painter: &egui::Painter, r: egui::Rect, c: Color32, down: bool) {
-    let (a, b) = if down { (c, Color32::TRANSPARENT) } else { (Color32::TRANSPARENT, c) };
-    let mut m = egui::Mesh::default();
-    m.colored_vertex(r.left_top(), a);
-    m.colored_vertex(r.right_top(), a);
-    m.colored_vertex(r.right_bottom(), b);
-    m.colored_vertex(r.left_bottom(), b);
-    m.add_triangle(0, 1, 2);
-    m.add_triangle(0, 2, 3);
-    painter.add(m);
 }
 
 pub fn virtual_rows(ui: &mut egui::Ui, row_h: f32, n: usize, row: impl FnMut(&mut egui::Ui, usize)) {

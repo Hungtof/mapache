@@ -458,13 +458,17 @@ msgctxt "account"
 msgid "Active"
 msgstr "Ativa"
 
-#: crates/app/src/hours_ui.rs crates/app/src/imagery.rs crates/app/src/props.rs crates/app/src/shapes_ui.rs
+#: crates/app/src/hours_ui.rs crates/app/src/imagery.rs crates/app/src/props.rs
 msgid "Add"
 msgstr "Adicionar"
 
 #: crates/app/src/settings_ui.rs
 msgid "Add a file…"
 msgstr "Adicionar um arquivo…"
+
+#: crates/app/src/props.rs
+msgid "Add a language"
+msgstr ""
 
 #: crates/app/src/remote.rs
 msgid "Add a node"
@@ -475,12 +479,20 @@ msgid "Add a node with {tags}"
 msgstr "Adicionar um nó com {tags}"
 
 #: crates/app/src/shapes_ui.rs
+msgid "Add a rectangle"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
 msgid "Add a rectangle or a polygon above, or draw a shape"
 msgstr "Adicione um retângulo ou polígono acima, ou desenhe uma forma"
 
 #: crates/app/src/outliner.rs
 msgid "Add a reference layer"
 msgstr "Adicionar uma camada de referência"
+
+#: crates/app/src/shapes_ui.rs
+msgid "Add a regular polygon"
+msgstr ""
 
 #: crates/mod-buildings/src/parts.rs
 msgid "Add a round part"
@@ -665,6 +677,10 @@ msgid "Add {n} way to the multipolygon"
 msgid_plural "Add {n} ways to the multipolygon"
 msgstr[0] "Adicionar {n} via ao multipolígono"
 msgstr[1] "Adicionar {n} vias ao multipolígono"
+
+#: crates/app/src/props.rs
+msgid "Add “{value}”"
+msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Added in this session"
@@ -1706,10 +1722,6 @@ msgstr "Clique na travessia de uma via (ou no + dela) para dizer o que a atraves
 msgid "Click a street"
 msgstr "Clique em uma rua"
 
-#: crates/app/src/shapes_ui.rs
-msgid "Click a vertex to set it by numbers; {shift} adds to the selection; double-click a side for a new vertex; right drag moves the plane"
-msgstr "Clique em um vértice para defini-lo por números; {shift} adiciona à seleção; clique duas vezes em um lado para um novo vértice; arraste com o botão direito move o plano"
-
 #: crates/app/src/props.rs
 msgid "Click a warning to go to its mark. Click a mark to see it on the map and fix it"
 msgstr "Clique em um aviso para ir à sua marca. Clique em uma marca para vê-la no mapa e corrigi-la"
@@ -1735,8 +1747,8 @@ msgid "Click inside the building where to cut it in two, across its long side (�
 msgstr "Clique dentro da edificação onde cortá-la em duas, atravessando seu lado comprido (⇧ corta ao longo dele)"
 
 #: crates/app/src/shapes_ui.rs
-msgid "Click on the plane to add its corners, then Done drawing"
-msgstr "Clique no plano para adicionar seus cantos, depois em Terminar desenho"
+msgid "Click on the plane to add its corners, then Esc"
+msgstr ""
 
 #: crates/app/src/lanes_ui.rs
 msgid "Click one of its lanes to connect it."
@@ -1771,8 +1783,8 @@ msgid "Click the second point (B)"
 msgstr "Clique no segundo ponto (B)"
 
 #: crates/app/src/shapes_ui.rs
-msgid "Click to add corners · Done drawing when finished"
-msgstr "Clique para adicionar cantos · Termine o desenho quando acabar"
+msgid "Click to add corners · Esc when finished"
+msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Click to go to it, in the list and on the map"
@@ -2545,10 +2557,6 @@ msgstr "Não perguntar de novo para {client} (com este acesso)"
 msgid "Don't copy anything from OpenStreetMap or the real world."
 msgstr "Não copie nada do OpenStreetMap ou do mundo real."
 
-#: crates/app/src/shapes_ui.rs
-msgid "Done drawing"
-msgstr "Terminar desenho"
-
 #: crates/app/src/review.rs
 msgid "Done with the task? Mark it as mapped in the Tasking Manager."
 msgstr "Terminou a tarefa? Marque-a como mapeada no Tasking Manager."
@@ -3219,10 +3227,6 @@ msgstr "Longe do seu item do Wikidata"
 msgid "Farther"
 msgstr "Mais longe"
 
-#: crates/app/src/view3d.rs
-msgid "Farther means more to make and to draw; a big area of dense data needs a good GPU"
-msgstr "Mais longe significa mais para montar e desenhar; uma área grande de dados densos precisa de uma GPU boa"
-
 #: crates/app/src/props.rs
 msgid "Favorites"
 msgstr "Favoritos"
@@ -3486,8 +3490,8 @@ msgid "For Mapillary, paste a client token (mapillary.com → Developers → reg
 msgstr "Para o Mapillary, cole um token de cliente (mapillary.com → Developers → registre um aplicativo)."
 
 #: crates/app/src/shapes_ui.rs
-msgid "For a hole in the shape picked, click its corners inside it, then Done drawing"
-msgstr "Para um buraco na forma escolhida, clique nos cantos dentro dela, depois em Terminar desenho"
+msgid "For a hole in the shape picked, click its corners inside it, then Esc"
+msgstr ""
 
 #: crates/app/src/analysis_ui.rs
 msgid "For each ontology class, its objects, those that don't fit the pack (a warning or an error), those without every key they should carry, and the keys at fault."
@@ -3738,6 +3742,10 @@ msgid "Grid"
 msgstr "Grade"
 
 #: crates/app/src/shapes_ui.rs
+msgid "Grid and symmetry"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
 msgid "Grid {g} m"
 msgstr "Grade de {g} m"
 
@@ -3777,7 +3785,7 @@ msgstr "Tem a chave"
 msgid "Heatmap"
 msgstr "Mapa de calor"
 
-#: crates/app/src/building_ui.rs
+#: crates/app/src/building_ui.rs crates/app/src/shapes_ui.rs
 msgid "Height"
 msgstr "Altura"
 
@@ -3807,7 +3815,7 @@ msgctxt "notes"
 msgid "Hidden"
 msgstr ""
 
-#: crates/app/src/notes_ui.rs crates/app/src/outliner.rs
+#: crates/app/src/notes_ui.rs crates/app/src/outliner.rs crates/app/src/shapes_ui.rs
 msgid "Hide"
 msgstr "Ocultar"
 
@@ -3914,10 +3922,6 @@ msgstr "Qual é a distância real entre A e B?"
 #: crates/app/src/view3d.rs
 msgid "How far the view reaches"
 msgstr "Até onde a vista alcança"
-
-#: crates/app/src/view3d.rs
-msgid "How far the view reaches around where it looks"
-msgstr "Até onde a vista alcança ao redor de onde ela olha"
 
 #: crates/mod-analysis/src/lib.rs
 msgid "How good the loaded data is, from the issues counted, how complete objects are by the ontology packs' classes, how old it is and how many edited it. Read-only; needs the Ontologies module for completeness"
@@ -4574,7 +4578,7 @@ msgstr "Faixas ainda não mapeadas"
 msgid "Lanes said by direction on a one-way road"
 msgstr "Faixas indicadas por sentido numa via de mão única"
 
-#: crates/app/src/props.rs crates/app/src/settings_ui.rs
+#: crates/app/src/settings_ui.rs
 msgid "Language"
 msgstr "Idioma"
 
@@ -5236,10 +5240,6 @@ msgstr "Minimizar"
 msgid "Minor road"
 msgstr "Via secundária"
 
-#: crates/app/src/shapes_ui.rs
-msgid "Mirror"
-msgstr "Espelhar"
-
 #: crates/app/src/building_ui.rs
 msgid "Mirror glass"
 msgstr "Vidro espelhado"
@@ -5251,6 +5251,14 @@ msgstr "Espelhar na horizontal"
 #: crates/app/src/tips.rs
 msgid "Mirror horizontally and Mirror vertically flip the selection around its middle, each with its own button."
 msgstr "Espelhar na horizontal e Espelhar na vertical invertem a seleção em torno do meio dela, cada um com seu botão."
+
+#: crates/app/src/shapes_ui.rs
+msgid "Mirror left–right"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
+msgid "Mirror top–bottom"
+msgstr ""
 
 #: crates/tools/src/transform.rs
 msgid "Mirror vertically"
@@ -5565,6 +5573,10 @@ msgstr "Nova regra"
 #: crates/app/src/main.rs
 msgid "New session"
 msgstr "Nova sessão"
+
+#: crates/app/src/shapes_ui.rs
+msgid "New shape"
+msgstr ""
 
 #: crates/app/src/analysis_ui.rs
 msgid "Next"
@@ -6652,6 +6664,12 @@ msgid "Orthogonalize"
 msgstr "Ortogonalizar"
 
 #: crates/tools/src/geometry/shape.rs
+msgid "Orthogonalize {n} node"
+msgid_plural "Orthogonalize {n} nodes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tools/src/geometry/shape.rs
 msgid "Orthogonalize {n} way"
 msgid_plural "Orthogonalize {n} ways"
 msgstr[0] "Ortogonalizar {n} via"
@@ -6679,7 +6697,7 @@ msgstr "Outros pacotes"
 msgid "Other roads"
 msgstr "Outras vias"
 
-#: crates/app/src/props.rs crates/app/src/settings_ui.rs
+#: crates/app/src/settings_ui.rs
 msgid "Other…"
 msgstr "Outro…"
 
@@ -7125,7 +7143,7 @@ msgstr "Pontos primeiro, depois as vias ponta a ponta, e então as relações"
 msgid "Points show their preset's icon. Give some points another icon (or none). The first rule that matches wins."
 msgstr "Os pontos mostram o ícone da sua predefinição. Dê a alguns pontos outro ícone (ou nenhum). A primeira regra que corresponde vence."
 
-#: crates/app/src/shapes_ui.rs
+#: crates/app/src/imagery.rs
 msgid "Polygon"
 msgstr "Polígono"
 
@@ -7410,7 +7428,7 @@ msgstr "Retângulo"
 msgid "Red"
 msgstr "Vermelho"
 
-#: crates/app/src/history_list.rs crates/app/src/main.rs crates/app/src/menus.rs
+#: crates/app/src/history_list.rs crates/app/src/main.rs crates/app/src/menus.rs crates/app/src/shapes_ui.rs
 msgid "Redo"
 msgstr "Refazer"
 
@@ -7441,6 +7459,10 @@ msgstr "Atualizar"
 #: crates/app/src/main.rs
 msgid "Refuse"
 msgstr "Recusar"
+
+#: crates/app/src/shapes_ui.rs
+msgid "Regular polygon"
+msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Relation"
@@ -8211,7 +8233,7 @@ msgstr "Férias escolares"
 msgid "Scrolling"
 msgstr "Rolagem"
 
-#: crates/app/src/imagery.rs
+#: crates/app/src/imagery.rs crates/app/src/props.rs
 msgid "Search"
 msgstr "Buscar"
 
@@ -8262,6 +8284,10 @@ msgstr "Sintaxe de busca: chave, chave=valor, -chave, chave!=a|b, chave~texto, c
 #: crates/app/src/settings_ui.rs
 msgid "Search syntax: key, key=value, -key, key~text, a | b"
 msgstr "Sintaxe de busca: chave, chave=valor, -chave, chave~texto, a | b"
+
+#: crates/app/src/props.rs
+msgid "Search, or type another"
+msgstr ""
 
 #: crates/app/src/palette.rs
 msgid "Searching places for “{q}”…"
@@ -8587,6 +8613,10 @@ msgstr "Selecione duas vias. A primeira fica, a segunda gira"
 msgid "Select ways with at least 3 nodes"
 msgstr "Selecione vias com pelo menos 3 nós"
 
+#: crates/tools/src/geometry/shape.rs
+msgid "Select ways, or 3 nodes or more in a row"
+msgstr ""
+
 #: crates/app/src/palette.rs
 msgid "Select: {q}"
 msgstr "Selecionar: {q}"
@@ -8841,10 +8871,6 @@ msgid "Shape {n}"
 msgstr "Forma {n}"
 
 #: crates/app/src/shapes_ui.rs
-msgid "Shape {n}: {a} m²"
-msgstr "Forma {n}: {a} m²"
-
-#: crates/app/src/shapes_ui.rs
 msgid "Shapes"
 msgstr "Formas"
 
@@ -8920,7 +8946,7 @@ msgstr ""
 msgid "Shoulder on the right"
 msgstr ""
 
-#: crates/app/src/outliner.rs crates/app/src/review.rs
+#: crates/app/src/outliner.rs crates/app/src/review.rs crates/app/src/shapes_ui.rs
 msgid "Show"
 msgstr "Mostrar"
 
@@ -9076,6 +9102,10 @@ msgstr "Mostrado enquanto você editava. Adicionar à fonte"
 msgid "Side along x"
 msgstr "Lado ao longo de x"
 
+#: crates/app/src/shapes_ui.rs
+msgid "Side length"
+msgstr ""
+
 #: crates/app/src/settings_ui.rs
 msgid "Side of the place"
 msgstr "Lado do lugar"
@@ -9084,7 +9114,7 @@ msgstr "Lado do lugar"
 msgid "Side to the next"
 msgstr "Lado até o próximo"
 
-#: crates/mod-buildings/src/parts.rs
+#: crates/app/src/shapes_ui.rs crates/mod-buildings/src/parts.rs
 msgid "Sides"
 msgstr "Lados"
 
@@ -9405,8 +9435,8 @@ msgid "Split {name} here"
 msgstr "Dividir {name} aqui"
 
 #: crates/app/src/shapes_ui.rs
-msgid "Spread"
-msgstr "Distribuir"
+msgid "Spread across"
+msgstr ""
 
 #: crates/tools/src/geometry/align.rs
 msgid "Spread the nodes evenly on a circle"
@@ -9420,9 +9450,13 @@ msgstr "Distribuir os vértices selecionados uniformemente de baixo para cima"
 msgid "Spread the selected vertices evenly left to right"
 msgstr "Distribuir os vértices selecionados uniformemente da esquerda para a direita"
 
+#: crates/app/src/shapes_ui.rs
+msgid "Spread up"
+msgstr ""
+
 #: crates/tools/src/geometry/shape.rs
-msgid "Square corners to 90°, ideal for buildings"
-msgstr "Deixar os cantos em 90°, ideal para edificações"
+msgid "Square corners to 90°, of ways or along the selected nodes"
+msgstr ""
 
 #: crates/app/src/building_ui.rs crates/mod-buildings/src/draw.rs
 msgid "Square to the street"
@@ -10722,10 +10756,6 @@ msgid "Type the account's user name"
 msgstr "Digite o nome de usuário da conta"
 
 #: crates/app/src/props.rs
-msgid "Type to search all relations"
-msgstr "Digite para buscar em todas as relações"
-
-#: crates/app/src/props.rs
 msgid "Type to search. Star presets to keep them here."
 msgstr "Digite para buscar. Marque predefinições com estrela para mantê-las aqui."
 
@@ -10753,7 +10783,7 @@ msgstr "Sob {licence}, o Mapache baixa isso da fonte para seu uso e converte nes
 msgid "Underground, level {n} (tunnels, the metro…)"
 msgstr "Subterrâneo, nível {n} (túneis, o metrô…)"
 
-#: crates/app/src/history_list.rs crates/app/src/main.rs crates/app/src/menus.rs
+#: crates/app/src/history_list.rs crates/app/src/main.rs crates/app/src/menus.rs crates/app/src/shapes_ui.rs
 msgid "Undo"
 msgstr "Desfazer"
 
@@ -10975,10 +11005,6 @@ msgstr "Os envios podem continuar (conjunto de alterações {0})"
 msgid "Use"
 msgstr "Usar"
 
-#: crates/app/src/settings_ui.rs
-msgid "Use a MapCSS style (a subset of JOSM's)"
-msgstr "Usar um estilo MapCSS (um subconjunto dos do JOSM)"
-
 #: crates/validator/src/lib.rs
 msgid "Use a decimal point"
 msgstr "Use ponto decimal"
@@ -11119,6 +11145,10 @@ msgstr "Versão {v}"
 #: crates/app/src/shapes_ui.rs
 msgid "Vertex"
 msgstr "Vértice"
+
+#: crates/app/src/shapes_ui.rs
+msgid "Vertices go to the grid, every {g} m"
+msgstr ""
 
 #: crates/app/src/main.rs
 msgid "Very large area, so the download may take minutes or time out"
@@ -11325,7 +11355,7 @@ msgstr "Via inteira"
 msgid "Wide"
 msgstr "Largo"
 
-#: crates/app/src/lanes_ui.rs crates/app/src/profile_ui.rs
+#: crates/app/src/lanes_ui.rs crates/app/src/profile_ui.rs crates/app/src/shapes_ui.rs
 msgid "Width"
 msgstr "Largura"
 
@@ -12975,10 +13005,6 @@ msgstr "o lado deve ser left, right ou both"
 #: crates/mod-sidewalks/src/draw.rs crates/mod-sidewalks/src/tools.rs
 msgid "side must be left, right or both, not {s}"
 msgstr "o lado deve ser left, right ou both, não {s}"
-
-#: crates/app/src/shapes_ui.rs
-msgid "sides of"
-msgstr "lados de"
 
 #: crates/app/src/profile_ui.rs
 msgid "sidewalk"

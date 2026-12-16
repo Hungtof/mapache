@@ -116,7 +116,7 @@ impl QueryWindow {
                 ui.add_space(space::L);
                 let mut edit = false;
                 let shown = crate::theme::collapsible_with(ui, "query.ql", tr("Overpass QL"), None, false, |ui| {
-                    edit = ui.small_button(icons::with("pencil", tr("Edit as Overpass QL"))).clicked();
+                    edit = ui.button(icons::with("pencil", tr("Edit as Overpass QL"))).clicked();
                 });
                 if shown {
                     ui.add_space(space::S);
@@ -171,7 +171,7 @@ impl QueryWindow {
         ui.horizontal(|ui| {
             ui.label(icons::with("square-dashed", &where_));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button(icons::with("bookmark", tr("Saved")), |ui| {
+                crate::ui::menu_with(ui, egui::Button::new(icons::with("bookmark", tr("Saved"))), true, |ui| {
                     let mut gone = None;
                     for (i, (name, query)) in saved.iter().enumerate() {
                         ui.horizontal(|ui| {
@@ -200,7 +200,7 @@ impl QueryWindow {
                     }
                 });
                 ui.add_enabled_ui(!recent.is_empty(), |ui| {
-                    let (picked, r) = crate::ui::recent_menu(ui, &recent, true, false);
+                    let (picked, r) = crate::ui::recent_menu(ui, &recent, true);
                     r.on_disabled_hover_text(tr("Queries you run appear here"));
                     if let Some(i) = picked {
                         self.text = recent[i].clone();

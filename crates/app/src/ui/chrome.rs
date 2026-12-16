@@ -12,6 +12,19 @@ pub fn bar_frame(style: &egui::Style) -> egui::Frame {
     egui::Frame::popup(style).inner_margin(space::S + space::XS)
 }
 
+pub fn bar_line(ui: &mut egui::Ui) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(space::L, super::tokens::control::BTN_TOOLBAR), egui::Sense::hover());
+    let color = ui.visuals().weak_text_color().gamma_multiply(0.6);
+    ui.painter().line_segment([egui::pos2(r.center().x, r.top() + 4.0), egui::pos2(r.center().x, r.bottom() - 4.0)], egui::Stroke::new(1.0, color));
+}
+
+pub fn strip_line(ui: &mut egui::Ui) {
+    let w = super::tokens::control::BTN_TOOLBAR;
+    let (r, _) = ui.allocate_exact_size(egui::vec2(w, space::L), egui::Sense::hover());
+    let color = ui.visuals().weak_text_color().gamma_multiply(0.6);
+    ui.painter().line_segment([egui::pos2(r.left() + 4.0, r.center().y), egui::pos2(r.right() - 4.0, r.center().y)], egui::Stroke::new(1.0, color));
+}
+
 pub fn card_frame(style: &egui::Style) -> egui::Frame {
     egui::Frame::popup(style).fill(window_fill(&style.visuals)).inner_margin(MARGIN)
 }
@@ -92,7 +105,7 @@ impl<'a> Window<'a> {
     pub fn show<R>(self, ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<egui::InnerResponse<Option<R>>> {
         let Window { w, id, title, mut open, mac } = self;
         if let Some(open) = open.as_deref_mut() {
-            closes_by_escape(ctx, id, open);
+            closes_by_escape(ctx, id, open, true);
         }
         if !mac {
             return match open {
@@ -146,10 +159,11 @@ pub fn maximizable_window<R>(
     default_size: [f32; 2],
     maximized: &mut bool,
     open: &mut bool,
+    escape_closes: bool,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> Option<egui::InnerResponse<Option<R>>> {
     let max = *maximized && room.is_positive();
-    closes_by_escape(ctx, if max { id.with("max") } else { id }, open);
+    closes_by_escape(ctx, if max { id.with("max") } else { id }, open, escape_closes);
     let w = if max {
         egui::Window::new(title).id(id.with("max")).frame(window_frame(&ctx.global_style())).fixed_rect(room)
     } else {
@@ -166,7 +180,7 @@ pub fn maximizable_window<R>(
 const SHOWN: &str = "windows_shown";
 const TO_CLOSE: &str = "window_to_close";
 
-fn closes_by_escape(ctx: &egui::Context, id: egui::Id, open: &mut bool) {
+fn closes_by_escape(ctx: &egui::Context, id: egui::Id, open: &mut bool, closes: bool) {
     let key = egui::Id::unique(TO_CLOSE);
     let picked = ctx.data_mut(|d| {
         let picked = d.get_temp::<egui::Id>(key) == Some(id);
@@ -178,14 +192,14 @@ fn closes_by_escape(ctx: &egui::Context, id: egui::Id, open: &mut bool) {
     if picked {
         *open = false;
     } else if *open {
-        ctx.data_mut(|d| d.get_temp_mut_or_default::<Vec<egui::Id>>(egui::Id::unique(SHOWN)).push(id));
+        ctx.data_mut(|d| d.get_temp_mut_or_default::<Vec<(egui::Id, bool)>>(egui::Id::unique(SHOWN)).push((id, closes)));
     }
 }
 
 pub fn escape_on_top(ctx: &egui::Context, on: bool) -> bool {
     let shown = ctx.data_mut(|d| {
         d.remove::<egui::Id>(egui::Id::unique(TO_CLOSE));
-        d.remove_temp::<Vec<egui::Id>>(egui::Id::unique(SHOWN)).unwrap_or_default()
+        d.remove_temp::<Vec<(egui::Id, bool)>>(egui::Id::unique(SHOWN)).unwrap_or_default()
     });
     if !on || ctx.memory(|m| m.top_modal_layer().is_some()) || ctx.egui_wants_keyboard_input() || !ctx.input(|i| i.key_pressed(egui::Key::Escape) && !i.modifiers.any()) {
         return false;
@@ -193,10 +207,13 @@ pub fn escape_on_top(ctx: &egui::Context, on: bool) -> bool {
     if egui::Popup::is_any_open(ctx) {
         egui::Popup::close_all(ctx);
     } else {
-        let Some(top) = ctx.memory(|m| m.layer_ids().filter(|l| shown.contains(&l.id)).last()) else {
+        let Some((top, closes)) = ctx.memory(|m| m.layer_ids().filter_map(|l| shown.iter().find(|w| w.0 == l.id).copied()).last()) else {
             return false;
         };
-        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(TO_CLOSE), top.id));
+        if !closes {
+            return false;
+        }
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(TO_CLOSE), top));
     }
     ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     true
@@ -593,5 +610,28 @@ mod tests {
         assert_eq!((a, b), (false, false));
         frame(&mut a, &mut b, vec![escape]);
         assert_eq!((a, b), (false, false), "none left: Escape goes on to the map");
+    }
+
+    #[test]
+    fn escape_is_left_to_a_window_that_keeps_it() {
+        let ctx = egui::Context::default();
+        let (mut a, mut b, mut max) = (true, true, false);
+        let escape = Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        let mut frame = |a: &mut bool, b: &mut bool, events: Vec<Event>| {
+            let input = RawInput { events, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), ..Default::default() };
+            let mut left = false;
+            let mut out = ctx.run_ui(input, |ui| {
+                escape_on_top(ui.ctx(), true);
+                window(ui.ctx(), "A", egui::Id::unique("keeps a")).open(a).show(ui.ctx(), |ui| ui.label("a"));
+                maximizable_window(ui.ctx(), egui::Id::unique("keeps b"), "B", "B", egui::Rect::NOTHING, [300.0, 200.0], &mut max, b, false, |ui| ui.label("b"));
+                left = ui.input(|i| i.key_pressed(egui::Key::Escape));
+            });
+            out.textures_delta.clear();
+            left
+        };
+        frame(&mut a, &mut b, vec![]);
+        let left = frame(&mut a, &mut b, vec![escape]);
+        assert_eq!((a, b), (true, true));
+        assert!(left, "for the window's own keys");
     }
 }

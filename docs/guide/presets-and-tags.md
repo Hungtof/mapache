@@ -41,9 +41,12 @@ recognized, and choosing a type replaces them.
 
 Form fields make common tagging patterns quick and consistent:
 
-- **Yes/no lists** (payment methods, fuel types, etc.) appear as chips
-  with **+ Add**.
-- **Multilingual names** can be added with **+ Language**.
+- **Lists** (cuisines, payment methods, fuel types, etc.) appear as chips
+  with **+ Add**, whose choices are in alphabetical order. Start typing
+  to narrow them down, and press Enter to add the first one. Lists of
+  keys under a prefix, such as **Currency Types** (`currency:EUR=yes`),
+  offer the ones used in your data and across OpenStreetMap.
+- **Multilingual names** can be added with the **+** and languages button at the right of the name.
 - **Wikidata fields** search Wikidata live and display items by their
   human-readable label.
 - **Date fields** include a **Today** button.

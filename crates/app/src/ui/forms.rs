@@ -115,11 +115,10 @@ pub fn percent_slider(ui: &mut egui::Ui, value: &mut u8, range: std::ops::RangeI
     .inner
 }
 
-pub fn recent_menu(ui: &mut egui::Ui, list: &[String], monospace: bool, small: bool) -> (Option<usize>, egui::Response) {
+pub fn recent_menu(ui: &mut egui::Ui, list: &[String], monospace: bool) -> (Option<usize>, egui::Response) {
     let mut picked = None;
     let button = egui::Button::new(crate::icons::with("history", crate::i18n::tr("Recent")));
-    let button = if small { button.small() } else { button };
-    let (r, _) = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+    let r = super::menu_with(ui, button, false, |ui| {
         let text = |s: &str| if monospace { egui::RichText::new(s).monospace() } else { egui::RichText::new(s) };
         for (i, t) in list.iter().enumerate() {
             let first = t.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
@@ -130,7 +129,7 @@ pub fn recent_menu(ui: &mut egui::Ui, list: &[String], monospace: bool, small: b
             }
         }
     });
-    (picked, r)
+    (picked, r.response)
 }
 
 #[cfg(test)]

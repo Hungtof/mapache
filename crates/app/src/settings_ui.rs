@@ -300,12 +300,13 @@ impl SettingsWindow {
                         });
                     });
                     ui.add(egui::Separator::default().vertical().spacing(crate::theme::space::L));
+                    let page = || crate::ui::Scroll::vertical().auto_shrink([false, false]);
                     ui.vertical(|ui| match self.section.unwrap_or(Section::General) {
                         Section::General => {
-                            crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| general(ui, st, &mut out));
+                            page().show(ui, |ui| general(ui, st, &mut out));
                         }
                         Section::Map => {
-                            crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                            page().show(ui, |ui| {
                                 map(ui, st, &mut out);
                                 crate::theme::group_gap(ui);
                                 self.icon_rules(ui, st, &mut out);
@@ -318,26 +319,26 @@ impl SettingsWindow {
                             self.keymap(ui, keys, st, &mut out);
                         }
                         Section::Modules => {
-                            crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| modules(ui, st, &mut out, &mut self.focus_module, &mut self.section));
+                            page().show(ui, |ui| modules(ui, st, &mut out, &mut self.focus_module, &mut self.section));
                         }
                         Section::Module(id) => {
-                            crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| module_page(ui, id, st, &mut out));
+                            page().show(ui, |ui| module_page(ui, id, st, &mut out));
                         }
                         Section::Tagging => {
-                            crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                            page().show(ui, |ui| {
                                 self.presets(ui, st);
                                 crate::theme::group_gap(ui);
                                 tagging_help(ui, st, &mut out);
                             });
                         }
                         Section::Validation => {
-                            crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| self.validation(ui, st, &mut out));
+                            page().show(ui, |ui| self.validation(ui, st, &mut out));
                         }
                         Section::Packs => {
-                            crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| packs(ui, st, &mut out, &mut self.pack_confirm, &mut self.pack_url, &mut self.pack_licence));
+                            page().show(ui, |ui| packs(ui, st, &mut out, &mut self.pack_confirm, &mut self.pack_url, &mut self.pack_licence));
                         }
                         Section::Services => {
-                            crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                            page().show(ui, |ui| {
                                 self.account(ui, st, &mut out);
                                 if st.server_earth {
                                     crate::theme::group_gap(ui);
@@ -348,7 +349,7 @@ impl SettingsWindow {
                             });
                         }
                         Section::Automation => {
-                            crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                            page().show(ui, |ui| {
                                 remote_control(ui, st, &mut out);
                                 crate::theme::group_gap(ui);
                                 crate::theme::group_title(ui, tr("AI agents"), None);
@@ -557,7 +558,7 @@ impl SettingsWindow {
             for key in &st.editor.ignored {
                 let (title, ids) = mapache_editor::ignored_parts(key);
                 ui.horizontal(|ui| {
-                    if ui.small_button(icons::with("eye", tr("Show again"))).clicked() {
+                    if ui.button(icons::with("eye", tr("Show again"))).clicked() {
                         out.push(Out::Call(ActionCall::new("issue.unignore", json!({ "key": key }))));
                     }
                     ui.label(crate::i18n::tr_msg(title));
@@ -594,7 +595,7 @@ impl SettingsWindow {
                 if changed > 0 {
                     ui.label(crate::theme::hint(crate::i18n::trn("{n} changed by you", "{n} changed by you", changed)));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button(icons::with("rotate-ccw", tr("Discard my changes"))).clicked() {
+                        if ui.button(icons::with("rotate-ccw", tr("Discard my changes"))).clicked() {
                             for l in &mine {
                                 out.push(Out::Validator(ActionCall::new("validator.discard_changes", json!({ "pack": l.id }))));
                             }
@@ -715,11 +716,9 @@ impl SettingsWindow {
                     ui.add(crate::ui::TextEdit::singleline(&mut form.message).hint_text(tr("{0.tag} without surface")).desired_width(crate::ui::width::INPUT_LG)).on_hover_text(tr("{0.key}, {0.value} and {0.tag} are those of the search's first term on the object, {1.…} the second's"));
                     ui.end_row();
                     ui.label(tr("Severity"));
-                    egui::ComboBox::from_id_salt("rule_sev").selected_text(sev_label(&form.severity)).show_ui(ui, |ui| {
-                        for s in ["warning", "error", "info"] {
-                            ui.selectable_value(&mut form.severity, s.to_string(), sev_label(s));
-                        }
-                    });
+                    if let Some(s) = crate::ui::segmented_pick(ui, form.severity.as_str(), &["warning", "error", "info"].map(|s| (s, sev_label(s)))) {
+                        form.severity = s.to_string();
+                    }
                     ui.end_row();
                     ui.label(tr("Fix"));
                     let hint = if form.keeps_action() { tr("keeps its fix (an action)") } else { tr("surface=asphalt -fixme (optional)") };
@@ -736,7 +735,7 @@ impl SettingsWindow {
                     Some(Ok((n, ids))) => {
                         ui.horizontal(|ui| {
                             ui.label(crate::i18n::trn("{n} object of the data would be flagged", "{n} objects of the data would be flagged", *n));
-                            if *n > 0 && ui.small_button(tr("Select them")).clicked() {
+                            if *n > 0 && ui.button(tr("Select them")).clicked() {
                                 out.push(Out::Call(ActionCall::new("selection.set", json!({ "ids": ids }))));
                             }
                         });
@@ -988,12 +987,12 @@ impl SettingsWindow {
                         ui.label(RichText::new(tr("Not signed in")).weak());
                     }
                     4 if row.signed_in => {
-                        if ui.small_button(sign_out.as_str()).on_hover_text(trf("Sign out of {user}; it stays in the list", &[("user", &row.user)])).clicked() {
+                        if ui.button(sign_out.as_str()).on_hover_text(trf("Sign out of {user}; it stays in the list", &[("user", &row.user)])).clicked() {
                             out.push(Out::SignOut(row.server.clone(), row.user.clone()));
                         }
                     }
                     4 => {
-                        let b = ui.add_enabled(s.can_sign_in, egui::Button::new(sign_in.as_str()).small());
+                        let b = ui.add_enabled(s.can_sign_in, egui::Button::new(sign_in.as_str()));
                         let b = b.on_hover_text(trf("Opens {server}'s sign-in page in your browser. Sign in there as {user}", &[("server", &s.name), ("user", &row.user)]));
                         let b = b.on_disabled_hover_text(tr("This build can't sign in to this server, as it was built without an app registration there."));
                         if b.clicked() {
@@ -1167,7 +1166,7 @@ impl SettingsWindow {
                 }
                 if endpoint == current {
                     ui.label(RichText::new(tr("in use")).weak());
-                } else if ui.small_button(tr("Use")).clicked() {
+                } else if ui.button(tr("Use")).clicked() {
                     self.overpass_other = false;
                     let default = public.first().is_some_and(|(_, e)| e == endpoint);
                     out.push(Out::SetOverpass(if default { String::new() } else { endpoint.clone() }));
@@ -1236,10 +1235,10 @@ const TRANSLATING_URL: &str = "https://github.com/oxcar/mapache/blob/main/CONTRI
 
 fn general(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     crate::theme::group_title(ui, tr("Theme"), Some(tr("The map has its own style (Map section).")));
-    ui.horizontal(|ui| {
+    crate::ui::segments(ui, |s| {
         for (id, icon, label) in [("dark", "moon", tr("Dark")), ("light", "sun", tr("Light")), ("system", "sun-moon", tr("System"))] {
             let on = crate::theme::theme_preference(st.ui_theme) == crate::theme::theme_preference(id);
-            let b = ui.add(egui::Button::selectable(on, icons::with(icon, label)));
+            let b = s.add(on, icons::with(icon, label));
             let b = if id == "system" { b.on_hover_text(tr("Dark or light as the computer is set, changing when it does")) } else { b };
             if b.clicked() {
                 out.push(Out::SetTheme(id));
@@ -1250,17 +1249,10 @@ fn general(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     colors(ui, st, out);
     crate::theme::group_gap(ui);
     crate::theme::group_title(ui, tr("Language"), Some(tr("Menus, panels, tools, presets and messages. Rules downloaded from JOSM keep their own wording.")));
-    ui.horizontal_wrapped(|ui| {
-        for (i, l) in crate::i18n::languages().iter().enumerate() {
-            if i > 0 {
-                ui.add(egui::Separator::default().vertical().spacing(crate::theme::space::S));
-            }
-            let text = if l.percent < 100 { format!("{} · {} %", l.name, l.percent) } else { l.name.clone() };
-            if ui.add(egui::Button::selectable(crate::i18n::current() == l.code, text)).clicked() {
-                out.push(Out::SetLanguage(&l.code));
-            }
-        }
-    });
+    let languages: Vec<(&'static str, String)> = crate::i18n::languages().iter().map(|l| (l.code.as_str(), if l.percent < 100 { format!("{} · {} %", l.name, l.percent) } else { l.name.clone() })).collect();
+    if let Some(code) = crate::ui::segmented_pick(ui, crate::i18n::current(), &languages) {
+        out.push(Out::SetLanguage(code));
+    }
     ui.add_space(crate::theme::space::M);
     ui.hyperlink_to(icons::with("languages", tr("Help us translate Mapache")), TRANSLATING_URL)
         .on_hover_text(tr("How to translate it, in the contributing guide"));
@@ -1304,17 +1296,17 @@ fn tagging_help(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
         (None, Some(d)) => {
             ui.horizontal_wrapped(|ui| {
                 crate::ui::notice_raw(ui, crate::ui::Status::Good, &trf("Wiki saved for offline use (as of {date})", &[("date", d)]));
-                if ui.small_button(tr("Update")).clicked() {
+                if ui.button(tr("Update")).clicked() {
                     out.push(Out::Call(ActionCall::new("tag.wiki_offline", serde_json::json!({}))));
                 }
-                if crate::ui::destructive_small_button(ui, tr("Delete")).clicked() {
+                if crate::ui::destructive_button(ui, tr("Delete")).clicked() {
                     out.push(Out::Call(ActionCall::new("tag.wiki_offline", serde_json::json!({ "remove": true }))));
                 }
             });
         }
         (None, None) if off.stale => {
             crate::ui::notice_with(ui, crate::ui::Status::Warning, tr("The wiki saved for offline use comes from an older Mapache. Update it to use it"), |ui| {
-                if ui.small_button(tr("Update")).clicked() {
+                if ui.button(tr("Update")).clicked() {
                     out.push(Out::Call(ActionCall::new("tag.wiki_offline", serde_json::json!({}))));
                 }
             });
@@ -1579,7 +1571,7 @@ fn packs(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>, confirm: &mut Option
                 if restorable
                     && !p.backup
                     && (p.modified || p.broken)
-                    && ui.add_enabled(busy.is_none(), egui::Button::new(icons::with("rotate-ccw", tr("Restore"))).small()).on_hover_text(tr("Install it again from where it came from, over the changes in its files")).clicked()
+                    && ui.add_enabled(busy.is_none(), egui::Button::new(icons::with("rotate-ccw", tr("Restore")))).on_hover_text(tr("Install it again from where it came from, over the changes in its files")).clicked()
                 {
                     out.push(Out::InstallPack(json!({ "restore": p.id })));
                 }
@@ -1591,7 +1583,7 @@ fn packs(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>, confirm: &mut Option
                     out.push(Out::ExportOntology(p.id.clone()));
                 }
                 if let Some(e) = newer
-                    && ui.add_enabled(busy.is_none(), egui::Button::new(icons::with("refresh-cw", &trf("Update to {version}", &[("version", &e.version)]))).small()).clicked()
+                    && ui.add_enabled(busy.is_none(), egui::Button::new(icons::with("refresh-cw", &trf("Update to {version}", &[("version", &e.version)])))).clicked()
                 {
                     out.push(Out::InstallPack(json!({ "id": e.id, "accept_licence": true })));
                 }
@@ -1624,7 +1616,7 @@ fn packs(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>, confirm: &mut Option
             if p.changes > 0 {
                 ui.horizontal(|ui| {
                     ui.label(crate::theme::hint(trn("{n} change of yours, made in Settings → Validation", "{n} changes of yours, made in Settings → Validation", p.changes)));
-                    if ui.small_button(icons::with("rotate-ccw", tr("Discard"))).on_hover_text(tr("Back to the pack's rules and severities")).clicked() {
+                    if ui.button(icons::with("rotate-ccw", tr("Discard"))).on_hover_text(tr("Back to the pack's rules and severities")).clicked() {
                         out.push(Out::Validator(ActionCall::new("validator.discard_changes", json!({ "pack": p.id }))));
                     }
                 });
@@ -1665,7 +1657,7 @@ fn packs(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>, confirm: &mut Option
     crate::theme::section_after_rule(ui, tr("Catalog"), None, |ui| {
         let state = catalog::refresh_state();
         let running = state == catalog::Refresh::Running;
-        if ui.add_enabled(!running, egui::Button::new(icons::with("refresh-cw", tr("Check for updates"))).small()).on_hover_text(tr("Fetch the newest catalog from Mapache's repository")).clicked() {
+        if ui.add_enabled(!running, egui::Button::new(icons::with("refresh-cw", tr("Check for updates")))).on_hover_text(tr("Fetch the newest catalog from Mapache's repository")).clicked() {
             let ctx = ui.ctx().clone();
             catalog::refresh_in_background(move || ctx.request_repaint());
         }
@@ -1691,7 +1683,7 @@ fn packs(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>, confirm: &mut Option
                     ui.label(crate::theme::hint(tr("Installed")));
                 } else if manage::needs_converter(&e.format) && !convert {
                     ui.label(crate::theme::hint(tr("Needs the Ontologies module"))).on_hover_text(tr("It is OWL + SHACL or JSON Schema, which the Ontologies module converts; turn it on in Modules"));
-                } else if ui.add_enabled(busy.is_none(), egui::Button::new(icons::with("download", tr("Install"))).small()).clicked() {
+                } else if ui.add_enabled(busy.is_none(), egui::Button::new(icons::with("download", tr("Install")))).clicked() {
                     if open {
                         out.push(Out::InstallPack(json!({ "id": e.id })));
                     } else {
@@ -1771,7 +1763,7 @@ fn lanes_drawing(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
                 if ui.color_edit_button_srgb(&mut c).changed() {
                     *slot = Some(c);
                 }
-                if slot.is_some() && ui.small_button(tr("Usual color")).clicked() {
+                if slot.is_some() && ui.button(tr("Usual color")).clicked() {
                     *slot = None;
                 }
             });
@@ -1871,18 +1863,17 @@ fn mouse(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
 fn map(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     crate::theme::group_title(ui, tr("Map style"), Some(tr("Styles are MapCSS, as JOSM's. They support node/way/area/relation selectors with tag conditions (also regexes, numbers, classes, zoom ranges, parent > child, the style's options); color, width, z-index (draw layer 0–9), casings, dashes, fills, symbol shapes and outlines, icons, text labels, visibility. Rules Mapache can't draw yet are left out. The canvas block sets the background and selection colors.")));
     let style = st.editor.view.style.as_str();
-    ui.horizontal(|ui| {
-        for (id, icon, label) in [("dark", "moon", "Dark"), ("light", "sun", "Light"), ("wireframe", "scan", "Wireframe")] {
-            if ui.add(egui::Button::selectable(style == id, icons::with(icon, tr(label)))).clicked() {
-                out.push(Out::Call(ActionCall::new("map.style", json!({ "style": id }))));
-            }
-        }
-        let custom = !matches!(style, "dark" | "light" | "wireframe");
-        let label = if custom { std::path::Path::new(style).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default() } else { tr("MapCSS file…").to_string() };
-        if ui.add(egui::Button::selectable(custom, icons::with("file-code", &label))).on_hover_text(tr("Use a MapCSS style (a subset of JOSM's)")).clicked() {
-            out.push(Out::App("app.open_style"));
-        }
-    });
+    let mut styles: Vec<(Option<&str>, String)> = [("dark", "moon", "Dark"), ("light", "sun", "Light"), ("wireframe", "scan", "Wireframe")].into_iter().map(|(id, icon, label)| (Some(id), icons::with(icon, tr(label)))).collect();
+    if !matches!(style, "dark" | "light" | "wireframe") {
+        let name = std::path::Path::new(style).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        styles.push((Some(style), icons::with("file-code", &name)));
+    }
+    styles.push((None, icons::with("file-code", tr("MapCSS file…"))));
+    match crate::ui::segmented_pick(ui, Some(style), &styles) {
+        Some(Some(id)) => out.push(Out::Call(ActionCall::new("map.style", json!({ "style": id })))),
+        Some(None) => out.push(Out::App("app.open_style")),
+        None => {}
+    }
     if let Some(opts) = st.style_options.get(&format!("main:{style}")).filter(|o| !o.is_empty() && !matches!(style, "dark" | "light" | "wireframe")) {
         let mut values = st.main_style_options.get(style).cloned().unwrap_or_default();
         let title = std::path::Path::new(style).file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1935,16 +1926,11 @@ fn map(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     }
     crate::theme::group_gap(ui);
     crate::theme::group_title(ui, tr("Background at start"), Some(tr("Shown when Mapache opens; more imagery is in Layers → Add.")));
-    ui.horizontal_wrapped(|ui| {
-        if ui.add(egui::Button::selectable(st.start_imagery.is_none(), tr("None"))).clicked() {
-            out.push(Out::SetStartImagery(None));
-        }
-        for s in &st.imagery_offered {
-            if ui.add(egui::Button::selectable(st.start_imagery.as_deref() == Some(s.id.as_str()), icons::with("image", &s.name))).clicked() {
-                out.push(Out::SetStartImagery(Some(s.id.clone())));
-            }
-        }
-    });
+    let mut imagery: Vec<(Option<&str>, String)> = vec![(None, tr("None").to_string())];
+    imagery.extend(st.imagery_offered.iter().map(|s| (Some(s.id.as_str()), icons::with("image", &s.name))));
+    if let Some(id) = crate::ui::segmented_pick(ui, st.start_imagery.as_deref(), &imagery) {
+        out.push(Out::SetStartImagery(id.map(str::to_string)));
+    }
 }
 
 fn at_start(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {

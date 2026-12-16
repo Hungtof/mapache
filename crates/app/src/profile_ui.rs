@@ -23,7 +23,7 @@ fn separate(ui: &mut egui::Ui, ids: &[String], ds: &mapache_core::DataSet, onto:
         issues.retain(|i| mapache_validator::is_enabled(i.code));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = crate::theme::space::XS;
-            let r = ui.small_button(icons::with("footprints", &trf("Sidewalk {id}", &[("id", id)]))).on_hover_text(tr("Select it"));
+            let r = ui.button(icons::with("footprints", &trf("Sidewalk {id}", &[("id", id)]))).on_hover_text(tr("Select it"));
             if r.hovered() {
                 *hover = vec![w];
             }
@@ -176,7 +176,7 @@ pub fn show(ui: &mut egui::Ui, p: &StreetProfile, ds: &mapache_core::DataSet, on
     if shown.presence != "separate" && (pick < 2 && p.sides[pick].separate_nearby || pick == 2 && shown.separate_nearby) {
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::theme::hint(icons::with("info", tr("A sidewalk drawn as its own way runs along here"))));
-            if ui.small_button(tr("Mark as drawn apart")).clicked() {
+            if ui.button(tr("Mark as drawn apart")).clicked() {
                 out.push(call(side_name, "presence", Some("separate")));
             }
         });
@@ -378,7 +378,7 @@ pub fn show_generate(ui: &mut egui::Ui, g: &mapache_editor::module::GenerateForm
         );
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::theme::hint(tr("Street widths by kind are in Settings.")));
-            if ui.small_button(tr("Open")).clicked() {
+            if ui.button(tr("Open")).clicked() {
                 out.push(ActionCall::new("app.settings", json!({ "section": "modules" })));
             }
         });

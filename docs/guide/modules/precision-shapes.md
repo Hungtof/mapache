@@ -15,16 +15,26 @@ opens, it starts afresh with the selected areas or an empty design
 
 - **Start a shape**: insert a rectangle (`A × B`), a regular polygon of
   `N` sides, or draw a shape vertex by vertex, adding inner holes where
-  needed (such as courtyards). Multiple shapes can share one design.
+  needed (such as courtyards); `Esc` finishes the drawing (it doesn't
+  close this window). Multiple shapes can share one design.
+- **Shapes**: the design's shapes are listed like layers. Click one to
+  pick it, the eye hides it in the window while you work on the others
+  (it is still placed), and × removes it.
 - **Exact vertices**: click any vertex to type its coordinates, the
-  length of the following edge, and its interior angle; double-click an
-  edge to insert a new vertex.
-- **Align and transform**: select multiple vertices and use **Level**
-  (align horizontally), **Plumb** (align vertically), or **Spread**
-  (space evenly); **Mirror** flips the active shape. You can also adjust
-  a whole shape's position, size, rotation, and slant numerically.
-- **Guides and axes**: **Dimensions** displays side lengths, angles, and
-  overall measurements; **Symmetry** moves paired vertices in sync;
+  length of the following edge, and its interior angle (`⇧`+click
+  adds to the selection); double-click an edge to insert a new vertex.
+  Drag with the right button to move the plane.
+- **Align and transform**: select multiple vertices and use the tools in
+  the column at the drawing's top left: **Level** (align horizontally),
+  **Plumb** (align vertically), or **Spread** (space evenly); **Mirror**
+  flips the active shape. With the pointer on a tool, the drawing shows
+  dashed what it would do. You can also adjust a whole shape's position,
+  size, rotation, and slant numerically.
+- **Guides and axes**: the bar above the drawing turns on **Snap**
+  (magnet: vertices go to the grid, its step under **Grid and
+  symmetry**; zoomed out, the grid drawn and snapping are five or more
+  times coarser, as noted at the drawing's bottom left) and **Dimensions** (ruler: side lengths, angles, and
+  overall measurements); **Symmetry** moves paired vertices in sync;
   **Axes** rotates the working grid axes (when opening an existing
   building from the map, the axes align automatically with its longest
   edge).

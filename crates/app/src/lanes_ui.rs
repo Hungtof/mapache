@@ -482,6 +482,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
     let w = ui.available_width();
     let metres_of = |d: &str, i: usize| lane_of(p, d, i).and_then(|l| l.width.or(l.cycle.then_some(BIKE_M)));
     if any_lane {
+        ui.add_space(crate::theme::space::S);
         let total_w: f32 = strips.iter().map(|s| s.width_m(&metres_of, p.cycle_width, park_w, p.shoulder_width, p.lane_width)).sum::<f32>().max(1.0);
         let unit = w / total_w;
         let mut x = ui.available_rect_before_wrap().left();
@@ -774,7 +775,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         ui.add_space(crate::theme::space::S);
         ui.horizontal(|ui| {
             ui.label(tr("One way"));
-            if let Some(on) = crate::ui::segmented_pick(ui, p.oneway != 0, &[(true, tr("Yes")), (false, tr("No"))]) {
+            if let Some(on) = crate::ui::segmented_pick(ui, p.oneway != 0, &[(false, tr("No")), (true, tr("Yes"))]) {
                 out.push(ActionCall::new(&p.action, json!({ "way": p.way, "key": "oneway", "value": if on { "yes" } else { "no" } })));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(crate::theme::hint(crate::i18n::tr_msg(summary))));
@@ -889,7 +890,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         let painted_line = p.divider.as_deref().is_some_and(|d| mapache_mod_lanes::tags::PAINTED_DIVIDERS.contains(&d));
         crate::ui::FormGrid::new(("lanes_paint", p.way.as_str())).tight().show(ui, |ui| {
             ui.label(tr("Lane markings")).on_hover_text("lane_markings");
-            if let Some(v) = crate::ui::segmented_pick(ui, !unpainted, &[(true, tr("Yes")), (false, tr("No"))]) {
+            if let Some(v) = crate::ui::segmented_pick(ui, !unpainted, &[(false, tr("No")), (true, tr("Yes"))]) {
                 out.push(call("forward", "markings", None, Some(if v { "yes" } else { "no" }.into())));
             }
             ui.end_row();

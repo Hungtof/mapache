@@ -428,8 +428,8 @@ fn heatmap(ui: &mut egui::Ui, t: &mut AnalysisTab, ds: &DataSet, packs: &[std::s
     let mut changed = false;
     ui.horizontal(|ui| {
         let zooms = [15u8, 16, 17];
-        let buttons: f32 = zooms.iter().map(|z| button_width(ui, &format!("z{z}")) + ui.spacing().item_spacing.x).sum();
-        let width = ui.available_width() - buttons;
+        let names = zooms.map(|z| format!("z{z}"));
+        let width = ui.available_width() - crate::ui::segments_width(ui, &names.each_ref().map(String::as_str)) - ui.spacing().item_spacing.x;
         let shown = label(&t.map);
         egui::ComboBox::from_id_salt("analysis_map").selected_text(shown.clone()).width(width.max(combo_width(ui, &shown))).show_ui(ui, |ui| {
             let mut choices = vec![MapMeasure::Objects, MapMeasure::Problems, MapMeasure::Incomplete(None)];
@@ -446,12 +446,14 @@ fn heatmap(ui: &mut egui::Ui, t: &mut AnalysisTab, ds: &DataSet, packs: &[std::s
                 }
             }
         });
-        for z in zooms {
-            if ui.add(egui::Button::selectable(t.zoom == z, format!("z{z}"))).on_hover_text(tr("Cells are map tiles at this zoom (z15 about 1 km, z16 600 m, z17 300 m)")).clicked() && t.zoom != z {
-                t.zoom = z;
-                changed = true;
+        crate::ui::segments(ui, |s| {
+            for (z, name) in zooms.into_iter().zip(names) {
+                if s.add(t.zoom == z, name).on_hover_text(tr("Cells are map tiles at this zoom (z15 about 1 km, z16 600 m, z17 300 m)")).clicked() && t.zoom != z {
+                    t.zoom = z;
+                    changed = true;
+                }
             }
-        }
+        });
     });
     if changed {
         rebuild_grid(t, ds, packs, |i| mapache_editor::is_ignored(ds, &editor.ignored, i));
@@ -631,7 +633,7 @@ pub fn tab(ui: &mut egui::Ui, t: &mut AnalysisTab, editor: &Editor, view: BBox, 
         let extra = ((ui.available_width() - gaps - need.iter().sum::<f32>()) / labels.len() as f32).max(0.0);
         let size = |i: usize| egui::vec2(need[i] + extra, crate::theme::ROW);
         let centred = |text: &String| (egui::Atom::grow(), text.clone(), egui::Atom::grow());
-        egui::containers::menu::MenuButton::from_button(egui::Button::new(centred(&labels[0])).min_size(size(0)).wrap_mode(egui::TextWrapMode::Extend)).ui(ui, |ui| {
+        crate::ui::menu_with(ui, egui::Button::new(centred(&labels[0])).min_size(size(0)).wrap_mode(egui::TextWrapMode::Extend), false, |ui| {
             let area = match &t.grid_area {
                 Some(mapache_mod_analysis::grid::Area::Box(b)) => serde_json::json!(b.swne()),
                 Some(mapache_mod_analysis::grid::Area::These(_)) => serde_json::json!("selection"),

@@ -99,6 +99,7 @@ pub struct Props {
     pub click_once: bool,
     pub photos_near: Vec<(usize, String)>,
     pub photo_layers: bool,
+    pub panoramax: String,
     pub open_photo: Option<usize>,
     pub hints: crate::tag_hints::TagHints,
     wikidata: crate::wikidata::Wikidata,
@@ -254,6 +255,20 @@ fn outdated_note(ui: &mut egui::Ui, key: &str, value: Option<&str>, o: &mapache_
         }
     });
     picked
+}
+
+fn yes_or_no(options: &[String]) -> bool {
+    options.len() == 2 && options.iter().any(|o| o == "no") && options.iter().any(|o| o == "yes")
+}
+
+fn no_before_yes(options: &[String]) -> Vec<&String> {
+    let mut v: Vec<&String> = options.iter().collect();
+    if let (Some(y), Some(n)) = (v.iter().position(|o| *o == "yes"), v.iter().position(|o| *o == "no"))
+        && y < n
+    {
+        v.swap(y, n);
+    }
+    v
 }
 
 fn set_tags(changes: Map<String, Value>) -> Option<ActionCall> {
@@ -459,7 +474,7 @@ impl Props {
                     _ => format!("+ {}", u.added.join(", ")),
                 };
                 crate::ui::notice_small(ui, crate::ui::Status::Warning, &trf("Outdated: {tags}", &[("tags", &what)]));
-                if ui.small_button(tr("Upgrade tags")).clicked() {
+                if ui.button(tr("Upgrade tags")).clicked() {
                     changes.extend(u.changes.clone());
                 }
             });
@@ -523,7 +538,7 @@ impl Props {
             }
             key_issues(ui, &self.key_issues, &[k.as_str()], out);
             if let (Some(f), Some(v)) = (editor.presets.value_field(k), v.as_deref().filter(|v| !v.trim().is_empty()))
-                && let Some(kept) = value_line(ui, f, v, warned(&self.key_issues, &[k.as_str()]))
+                && let Some(kept) = value_line(ui, f, v, warned(&self.key_issues, &[k.as_str()]), &self.panoramax)
             {
                 changes.insert(k.clone(), json!(kept));
                 continue;
@@ -852,8 +867,7 @@ impl Props {
     #[allow(clippy::too_many_arguments)]
     fn street_or_place(&mut self, ui: &mut egui::Ui, part: &str, shown: &str, prefix: &str, countries: &[String], out: &mut Vec<ActionCall>) {
         let arrow = RichText::new(icons::icon("chevron-down")).size(crate::theme::size::ROW_ICON).weak();
-        let menu = egui::containers::menu::MenuButton::from_button(egui::Button::new(arrow).frame(false));
-        let (button, _) = menu.ui(ui, |ui| {
+        let button = crate::ui::menu_with(ui, egui::Button::new(arrow).frame(false), false, |ui| {
             for other in ["street", "place"] {
                 let to = format!("{prefix}:{other}");
                 if ui.selectable_label(other == part, address_part_name(other, countries)).on_hover_text(&to).clicked() {
@@ -876,7 +890,7 @@ impl Props {
                 }
             }
         });
-        button.on_hover_text(tr("Street or place"));
+        button.response.on_hover_text(tr("Street or place"));
     }
 
     fn field_input(&mut self, ui: &mut egui::Ui, editor: &Editor, ds: &DataSet, f: &mapache_presets::Field, tags: &BTreeMap<String, Option<String>>, out: &mut Vec<ActionCall>) {
@@ -898,50 +912,34 @@ impl Props {
             FieldKind::Structure => {
                 let on = |k: &str| current(k).flatten().is_some_and(|v| v != "no");
                 let any_mixed = f.keys.iter().any(|k| matches!(current(k), Some(None)));
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = crate::theme::space::S;
-                    let none = !any_mixed && !f.keys.iter().any(|k| on(k));
-                    if ui.selectable_label(none, "—").clicked() && !none {
-                        let m: Map<String, Value> = f.keys.iter().filter(|k| current(k).is_some()).map(|k| (k.clone(), Value::Null)).collect();
-                        out.extend(set_tags(m));
+                let now = if any_mixed { Some("") } else { f.keys.iter().find(|k| on(k)).map(String::as_str) };
+                let mut options: Vec<(Option<&str>, String)> = vec![(None, "—".to_string())];
+                options.extend(f.keys.iter().map(|k| (Some(k.as_str()), f.option_label(k).to_string())));
+                if let Some(pick) = crate::ui::segmented_pick(ui, now, &options) {
+                    let mut m: Map<String, Value> = f.keys.iter().filter(|o| Some(o.as_str()) != pick && current(o).is_some()).map(|o| (o.clone(), Value::Null)).collect();
+                    if let Some(k) = pick {
+                        m.insert(k.to_string(), json!("yes"));
                     }
-                    for k in &f.keys {
-                        let sel = on(k);
-                        if ui.selectable_label(sel, f.option_label(k)).clicked() {
-                            let mut m = Map::new();
-                            for other in f.keys.iter().filter(|o| *o != k && current(o).is_some()) {
-                                m.insert(other.clone(), Value::Null);
-                            }
-                            m.insert(k.clone(), if sel { Value::Null } else { json!("yes") });
-                            out.extend(set_tags(m));
-                        }
-                    }
-                });
+                    out.extend(set_tags(m));
+                }
             }
-            FieldKind::Check => {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = crate::theme::space::S;
-                    for (label, val) in [("—", None), (tr("No"), Some("no")), (tr("Yes"), Some("yes"))] {
-                        let on = match val {
-                            Some(v) => shown == v,
-                            None => shown.is_empty() && !mixed,
-                        };
-                        if ui.selectable_label(on, label).clicked() && !on {
-                            set(out, &f.key, val);
-                        }
-                    }
-                });
+            FieldKind::Check | FieldKind::Radio if f.kind == FieldKind::Check || yes_or_no(&f.options) => {
+                let now = if mixed { Some("") } else { Some(shown.as_str()).filter(|v| !v.is_empty()) };
+                if let Some(val) = crate::ui::segmented_pick(ui, now, &[(None, "—"), (Some("no"), tr("No")), (Some("yes"), tr("Yes"))]) {
+                    set(out, &f.key, val);
+                }
             }
-            FieldKind::Radio if !f.options.is_empty() && f.options.len() <= 4 => {
+            FieldKind::Radio if !f.options.is_empty() && f.options.len() <= 3 => {
                 let facing = facing_field(f, editor);
                 ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = crate::theme::space::S;
-                    for o in &f.options {
-                        let on = &shown == o;
-                        if ui.selectable_label(on, f.option_label(o)).clicked() {
-                            set(out, &f.key, if on { None } else { Some(o) });
+                    crate::ui::segments(ui, |s| {
+                        for o in no_before_yes(&f.options) {
+                            let on = &shown == o;
+                            if s.add(on, f.option_label(o)).clicked() {
+                                set(out, &f.key, if on { None } else { Some(o) });
+                            }
                         }
-                    }
+                    });
                     if facing {
                         let way = match editor.selection() {
                             [Prim::Node(n)] => mapache_core::facing::way_bearing(ds, *n),
@@ -1001,7 +999,7 @@ impl Props {
                     if ui.selectable_label(shown.is_empty(), "—").clicked() {
                         set(out, &f.key, None);
                     }
-                    for o in &f.options {
+                    for o in no_before_yes(&f.options) {
                         if ui.selectable_label(&shown == o, f.option_label(o)).clicked() {
                             set(out, &f.key, Some(o));
                         }
@@ -1023,33 +1021,22 @@ impl Props {
                 } else {
                     Vec::new()
                 };
-                ui.vertical(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = ui.spacing().item_spacing.y;
                     let mut new = values.clone();
                     for v in &values {
                         if ui.button(format!("{} ×", f.option_label(v))).on_hover_text(tr("Remove")).clicked() {
                             new.retain(|x| x != v);
                         }
                     }
-                    ui.menu_button(crate::icons::with("plus", tr("Add")), |ui| {
-                        crate::ui::Scroll::vertical().max_height(300.0).auto_shrink([true, true]).show(ui, |ui| {
-                            for o in f.options.iter().filter(|o| !values.contains(o)).chain(&used) {
-                                if ui.button(f.option_label(o)).clicked() {
-                                    new.push(o.clone());
-                                    ui.close();
-                                }
-                            }
-                        });
-                        if f.options.is_empty() {
-                            let buf = self.fields.entry(format!("semi:{}", f.key)).or_default();
-                            let r = ui.add(crate::ui::TextEdit::singleline(buf).hint_text(tr("Other…")).desired_width(crate::ui::width::INPUT_SM));
-                            let typed = buf.trim().to_string();
-                            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !typed.is_empty() && !typed.contains(';') {
-                                new.push(typed);
-                                buf.clear();
-                                ui.close();
-                            }
-                        }
-                    });
+                    let choices: Vec<&String> = f.options.iter().filter(|o| !values.contains(o)).chain(&used).collect();
+                    let items: Vec<(String, String)> = choices.iter().map(|o| (f.option_label(o).to_string(), String::new())).collect();
+                    let own = |t: &str| !t.contains(';') && !values.iter().any(|v| v == t);
+                    match add_menu(ui, &mut self.fields, &f.key, &items, f.options.is_empty().then_some(&own as &dyn Fn(&str) -> bool)) {
+                        Some(Ok(i)) => new.push(choices[i].clone()),
+                        Some(Err(typed)) => new.push(typed),
+                        None => {}
+                    }
                     if new != values {
                         let joined = new.join(";");
                         set(out, &f.key, Some(&joined));
@@ -1059,7 +1046,21 @@ impl Props {
             FieldKind::Checks => {
                 let entries = f.check_keys(tags.keys().map(String::as_str));
                 let label = |opt: &str| f.option_label(opt).to_string();
-                ui.vertical(|ui| {
+                let own = |t: &str| !t.contains(|c: char| c.is_whitespace() || c == '=');
+                let prefixed = f.keys.is_empty() && !f.key.is_empty();
+                let key = f.keys.first().filter(|_| f.key.is_empty()).unwrap_or(&f.key);
+                let used: Vec<String> = if prefixed {
+                    let typed = self.fields.get(&format!("add:{key}")).map_or("", |t| t.trim()).to_string();
+                    self.suggestions(ui.ctx(), editor, ds, None, &format!("{}{typed}", f.key))
+                        .into_iter()
+                        .filter_map(|s| s.text.strip_prefix(f.key.as_str()).map(str::to_string))
+                        .filter(|rest| !rest.is_empty() && own(rest) && !entries.iter().any(|(_, opt)| opt == rest))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = ui.spacing().item_spacing.y;
                     let mut off = Vec::new();
                     for (k, opt) in &entries {
                         let (text, tip) = match current(k) {
@@ -1074,46 +1075,68 @@ impl Props {
                             set(out, k, None);
                         }
                     }
-                    ui.menu_button(crate::icons::with("plus", tr("Add")), |ui| {
-                        crate::ui::Scroll::vertical().max_height(300.0).auto_shrink([true, true]).show(ui, |ui| {
-                            for (k, opt) in &off {
-                                if ui.button(label(opt)).on_hover_text(format!("{k}=yes")).clicked() {
-                                    set(out, k, Some("yes"));
-                                    ui.close();
-                                }
-                            }
-                        });
-                        if f.keys.is_empty() && !f.key.is_empty() {
-                            let buf = self.fields.entry(format!("checks:{}", f.key)).or_default();
-                            let r = ui.add(crate::ui::TextEdit::singleline(buf).hint_text(tr("Other…")).desired_width(crate::ui::width::INPUT_SM));
-                            let typed = buf.trim().to_string();
-                            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !typed.is_empty() && !typed.contains(|c: char| c.is_whitespace() || c == '=') {
-                                set(out, &format!("{}{typed}", f.key), Some("yes"));
-                                buf.clear();
-                                ui.close();
-                            }
-                        }
-                    });
+                    let mut items: Vec<(String, String)> = off.iter().map(|(k, opt)| (label(opt), format!("{k}=yes"))).collect();
+                    items.extend(used.iter().map(|rest| (label(rest), format!("{}{rest}=yes", f.key))));
+                    match add_menu(ui, &mut self.fields, key, &items, prefixed.then_some(&own as &dyn Fn(&str) -> bool)) {
+                        Some(Ok(i)) => match off.get(i) {
+                            Some((k, _)) => set(out, k, Some("yes")),
+                            None => set(out, &format!("{}{}", f.key, used[i - off.len()]), Some("yes")),
+                        },
+                        Some(Err(typed)) => set(out, &format!("{}{typed}", f.key), Some("yes")),
+                        None => {}
+                    }
                 });
             }
             FieldKind::Localized => {
                 ui.vertical(|ui| {
-                    if let Some(v) = tag_field(&mut self.fields, ui, &f.key, &shown, hint, 1) {
-                        set(out, &f.key, Some(&v));
-                    }
                     let have = mapache_presets::languages::translations(&f.key, tags.keys().map(String::as_str));
                     let pending_id = format!("lang+:{}", f.key);
                     let mut pending: Vec<String> = self.fields.get(&pending_id).map(|p| p.split(',').filter(|l| !l.is_empty()).map(str::to_string).collect()).unwrap_or_default();
                     pending.retain(|l| !have.iter().any(|(h, _)| h == l));
                     let rows: Vec<(String, String)> = have.into_iter().chain(pending.iter().map(|l| (l.clone(), format!("{}:{l}", f.key)))).collect();
-                    let code_w = ui.painter().layout_no_wrap("zh-Hans".into(), egui::TextStyle::Monospace.resolve(ui.style()), Color32::WHITE).size().x;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = crate::theme::space::S;
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let add = egui::Button::new(format!("{}{}", icons::icon("plus"), icons::icon("languages")));
+                            crate::ui::menu_with(ui, add, false, |ui| {
+                                crate::ui::Scroll::vertical().max_height(300.0).auto_shrink([true, true]).show(ui, |ui| {
+                                    for (code, name) in mapache_presets::languages::LANGUAGES.iter().filter(|(c, _)| !rows.iter().any(|(l, _)| l == c)) {
+                                        if ui.button(format!("{name}  ·  {code}")).clicked() {
+                                            pending.push(code.to_string());
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                                let buf = self.fields.entry(format!("lang?:{}", f.key)).or_default();
+                                let r = ui.add(crate::ui::TextEdit::singleline(buf).hint_text(tr("Other code (sr-Latn…)")).desired_width(crate::ui::width::INPUT_SM));
+                                let code = buf.trim().to_string();
+                                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && mapache_presets::languages::is_language_code(&code) {
+                                    if !rows.iter().any(|(l, _)| *l == code) {
+                                        pending.push(code);
+                                    }
+                                    buf.clear();
+                                    ui.close();
+                                }
+                            })
+                            .response
+                            .on_hover_text(tr("Add a language"));
+                            if let Some(v) = tag_field(&mut self.fields, ui, &f.key, &shown, hint, 1) {
+                                set(out, &f.key, Some(&v));
+                            }
+                        });
+                    });
+                    let mono = egui::TextStyle::Monospace.resolve(ui.style());
+                    let code_w = rows.iter().map(|(l, _)| ui.painter().layout_no_wrap(l.clone(), mono.clone(), Color32::WHITE).size().x).fold(0.0, f32::max);
                     for (lang, key) in &rows {
                         let now = current(key);
                         let value = now.clone().flatten().unwrap_or_default();
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = crate::theme::space::S;
                             let name = mapache_presets::languages::language_name(lang).unwrap_or(lang);
-                            ui.add_sized([code_w, crate::theme::ROW], egui::Label::new(RichText::new(lang.as_str()).monospace().weak())).on_hover_text(name);
+                            ui.allocate_ui_with_layout(egui::vec2(code_w, crate::theme::ROW), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.set_min_width(code_w);
+                                ui.label(RichText::new(lang.as_str()).monospace().weak()).on_hover_text(name);
+                            });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if crate::theme::icon_button(ui, "x").on_hover_text(tr("Remove")).clicked() {
                                     if now.is_some() {
@@ -1128,26 +1151,6 @@ impl Props {
                             });
                         });
                     }
-                    ui.menu_button(crate::icons::with("plus", tr("Language")), |ui| {
-                        crate::ui::Scroll::vertical().max_height(300.0).auto_shrink([true, true]).show(ui, |ui| {
-                            for (code, name) in mapache_presets::languages::LANGUAGES.iter().filter(|(c, _)| !rows.iter().any(|(l, _)| l == c)) {
-                                if ui.button(format!("{name}  ·  {code}")).clicked() {
-                                    pending.push(code.to_string());
-                                    ui.close();
-                                }
-                            }
-                        });
-                        let buf = self.fields.entry(format!("lang?:{}", f.key)).or_default();
-                        let r = ui.add(crate::ui::TextEdit::singleline(buf).hint_text(tr("Other code (sr-Latn…)")).desired_width(crate::ui::width::INPUT_SM));
-                        let code = buf.trim().to_string();
-                        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && mapache_presets::languages::is_language_code(&code) {
-                            if !rows.iter().any(|(l, _)| *l == code) {
-                                pending.push(code);
-                            }
-                            buf.clear();
-                            ui.close();
-                        }
-                    });
                     self.fields.insert(pending_id, pending.join(","));
                 });
             }
@@ -1192,7 +1195,7 @@ impl Props {
                                         && current(wp).is_none()
                                     {
                                         ui.end_row();
-                                        if ui.small_button(crate::icons::with("plus", &trf("Also {key}={value}", &[("key", wp), ("value", &v)]))).on_hover_text(tr("Its Wikipedia article")).clicked() {
+                                        if ui.button(crate::icons::with("plus", &trf("Also {key}={value}", &[("key", wp), ("value", &v)]))).on_hover_text(tr("Its Wikipedia article")).clicked() {
                                             set(out, wp, Some(&v));
                                         }
                                     }
@@ -1283,7 +1286,7 @@ impl Props {
                     set(out, &f.key, Some(&v));
                 }
                 if !shown.trim().is_empty() && !mixed
-                    && let Some(kept) = value_line(ui, f, &shown, warned(&self.key_issues, &[f.key.as_str()]))
+                    && let Some(kept) = value_line(ui, f, &shown, warned(&self.key_issues, &[f.key.as_str()]), &self.panoramax)
                 {
                     self.fields.insert(f.key.clone(), kept.clone());
                     set(out, &f.key, Some(&kept));
@@ -1293,7 +1296,7 @@ impl Props {
                         let Some(v) = v.as_deref().filter(|v| !v.trim().is_empty()) else { continue };
                         ui.horizontal_wrapped(|ui| {
                             ui.label(crate::theme::hint(k));
-                            if let Some(kept) = value_line(ui, f, v, warned(&self.key_issues, &[k.as_str()])) {
+                            if let Some(kept) = value_line(ui, f, v, warned(&self.key_issues, &[k.as_str()]), &self.panoramax) {
                                 set(out, k, Some(&kept));
                             }
                         });
@@ -1365,7 +1368,8 @@ impl Props {
                 } else if r.lost_focus() && typed != shown && !(combo && Self::over_suggestions(ui.ctx(), &sid)) {
                     set(out, &f.key, Some(&typed));
                 }
-                if f.linked() && !shown.trim().is_empty() && !mixed && let Some(kept) = value_line(ui, f, &shown, warned(&self.key_issues, &[f.key.as_str()])) {
+                let linked = if f.linked() { Some(f) } else { editor.presets.value_field(&f.key).filter(|v| v.linked()) };
+                if let Some(lf) = linked && !shown.trim().is_empty() && !mixed && let Some(kept) = value_line(ui, lf, &shown, warned(&self.key_issues, &[f.key.as_str()]), &self.panoramax) {
                     self.fields.insert(f.key.clone(), kept.clone());
                     set(out, &f.key, Some(&kept));
                 }
@@ -1464,12 +1468,14 @@ impl Props {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, editor: &Editor) -> Vec<ActionCall> {
         let mut out = Vec::new();
-        let head = ui
-            .scope(|ui| {
-                self.line_up(ui);
-                self.head(ui, editor, &mut out)
-            })
-            .inner;
+        let head = ui.scope(|ui| {
+            self.line_up(ui);
+            self.head(ui, editor, &mut out)
+        });
+        if head.response.rect.height() > 1.0 {
+            ui.separator();
+        }
+        let head = head.inner;
         let scroll = crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| self.body(ui, editor, head, &mut out));
         use crate::ui::ScrollOutputExt;
         self.scrolls = scroll.overflows_y();
@@ -2145,7 +2151,9 @@ impl Props {
                 let already: FxHashMap<mapache_core::RelIdx, usize> = rows.iter().map(|w| (w.rel, w.count)).collect();
                 ui.scope(|ui| {
                     if list.is_empty() {
-                        ui.label(RichText::new(if ql.is_empty() { tr("Type to search all relations") } else { tr("No relation matches") }).weak());
+                        if !ql.is_empty() {
+                            ui.label(RichText::new(tr("No relation matches")).weak());
+                        }
                     } else if ql.is_empty() {
                         ui.add_space(crate::theme::space::XS);
                         ui.label(crate::theme::hint(tr("Nearby relations")));
@@ -2966,7 +2974,7 @@ impl Props {
                 if ui.input(|i| i.key_pressed(egui::Key::Escape)) && (f.has_focus() || f.lost_focus()) {
                     close = true;
                 }
-                if ui.small_button(tr("Set role")).clicked() {
+                if ui.button(tr("Set role")).clicked() {
                     give = Some(text.trim().to_string());
                 }
                 if crate::theme::icon_button(ui, "x").on_hover_text(tr("Cancel")).clicked() {
@@ -3174,7 +3182,7 @@ fn inspector(ui: &mut egui::Ui, section: &str, ins: &mapache_editor::module::Ins
     let open = crate::theme::collapsible(ui, &format!("props.inspector.{}", ins.title), tr_msg(&ins.title), None, |ui| {
         crate::panel_order::grip(ui, section);
         if let Some(b) = &ins.corner
-            && ui.add_enabled(b.enabled, egui::Button::new(crate::icons::with(b.icon, tr(&b.label))).small()).clicked()
+            && ui.add_enabled(b.enabled, egui::Button::new(crate::icons::with(b.icon, tr(&b.label)))).clicked()
         {
             out.push(ActionCall::new(&b.action, b.params.clone()));
         }
@@ -3632,11 +3640,73 @@ fn preset_fields<'a>(presets: &'a mapache_presets::PresetIndex, r: PresetRef, ta
     (main, unused)
 }
 
-fn value_line(ui: &mut egui::Ui, f: &mapache_presets::Field, value: &str, flagged: bool) -> Option<String> {
+fn add_menu(ui: &mut egui::Ui, bufs: &mut FxHashMap<String, String>, key: &str, items: &[(String, String)], own: Option<&dyn Fn(&str) -> bool>) -> Option<Result<usize, String>> {
+    let id = format!("add:{key}");
+    let r = crate::ui::menu_with(ui, egui::Button::new(crate::icons::with("plus", tr("Add"))), true, |ui| {
+        let query = bufs.entry(id.clone()).or_default();
+        let hint = if own.is_some() { tr("Search, or type another") } else { tr("Search") };
+        let r = crate::ui::search_field(ui, query, hint, crate::ui::width::INPUT_MD);
+        if ui.memory(|m| m.focused().is_none()) {
+            r.request_focus();
+        }
+        let typed = query.trim().to_string();
+        let shown = add_order(items.iter().map(|(name, _)| name.as_str()), &typed);
+        let exact = shown.iter().copied().find(|&i| mapache_core::text::fold(&items[i].0) == mapache_core::text::fold(&typed));
+        let own_ok = !typed.is_empty() && exact.is_none() && own.is_some_and(|ok| ok(&typed));
+        let mut picked = None;
+        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            picked = add_choice(exact, &shown, own_ok.then_some(&typed));
+            if picked.is_none() {
+                r.request_focus();
+            }
+        }
+        crate::ui::Scroll::vertical().max_height(300.0).auto_shrink([true, true]).show(ui, |ui| {
+            for &i in &shown {
+                let (name, tip) = &items[i];
+                let b = ui.button(name);
+                if (if tip.is_empty() { b } else { b.on_hover_text(tip) }).clicked() {
+                    picked = Some(Ok(i));
+                }
+            }
+            if own_ok && ui.button(trf("Add “{value}”", &[("value", &typed)])).clicked() {
+                picked = Some(Err(typed.clone()));
+            }
+        });
+        if picked.is_some() {
+            ui.close();
+        }
+        picked
+    });
+    let open = r.inner.is_some();
+    let picked = r.inner.flatten();
+    if !open || picked.is_some() {
+        bufs.remove(&id);
+    }
+    picked
+}
+
+fn add_choice(exact: Option<usize>, shown: &[usize], own: Option<&String>) -> Option<Result<usize, String>> {
+    exact.or(shown.first().copied()).map(Ok).or_else(|| own.map(|t| Err(t.clone())))
+}
+
+fn add_order<'a>(names: impl Iterator<Item = &'a str>, typed: &str) -> Vec<usize> {
+    let q = mapache_core::text::fold(typed.trim());
+    let mut shown: Vec<(bool, String, usize)> = names
+        .enumerate()
+        .filter_map(|(i, name)| {
+            let folded = mapache_core::text::fold(name);
+            folded.contains(&q).then(|| (!folded.starts_with(&q), folded, i))
+        })
+        .collect();
+    shown.sort();
+    shown.into_iter().map(|(.., i)| i).collect()
+}
+
+fn value_line(ui: &mut egui::Ui, f: &mapache_presets::Field, value: &str, flagged: bool, panoramax: &str) -> Option<String> {
     let values = f.values(value);
     let several = values.len() > 1;
     let pasted: Vec<(&str, String)> = values.iter().filter_map(|v| Some((*v, f.id_in_url(v)?))).collect();
-    let link = |v: &str| f.link(v).filter(|_| !flagged);
+    let link = |v: &str| f.link(v).filter(|_| !flagged).map(|u| crate::photos::on_panoramax_server(u, panoramax));
     let valid = |v: &str| flagged || f.valid(v);
     if pasted.is_empty() && values.iter().all(|v| valid(v) && link(v).is_none()) {
         return None;
@@ -3649,7 +3719,7 @@ fn value_line(ui: &mut egui::Ui, f: &mapache_presets::Field, value: &str, flagge
                 [(_, id)] => trf("Keep only the id: {id}", &[("id", id)]),
                 _ => tr("Keep only the ids").to_string(),
             };
-            if ui.small_button(label).on_hover_text(tr("The address names it; the tag takes the id alone")).clicked() {
+            if ui.button(label).on_hover_text(tr("The address names it; the tag takes the id alone")).clicked() {
                 kept = Some(pasted.iter().fold(value.to_string(), |acc, (v, id)| acc.replacen(v, id, 1)));
             }
         }
@@ -3693,7 +3763,7 @@ pub(crate) fn key_issues(ui: &mut egui::Ui, issues: &[mapache_validator::Issue],
                 r.on_hover_text(crate::i18n::tr_msg(&issue.detail));
             }
             if let Some(fix) = issue.fix.as_ref().filter(|f| f.action != mapache_validator::CHOOSE_TYPE)
-                && ui.small_button(crate::i18n::tr_msg(&fix.label)).clicked()
+                && ui.button(crate::i18n::tr_msg(&fix.label)).clicked()
             {
                 out.push(ActionCall::new(fix.action.clone(), fix.params.clone()));
             }
@@ -3838,6 +3908,33 @@ fn edited_tags(editor: &Editor, ds: &DataSet) -> FxHashMap<String, Edited> {
 mod tests {
     use super::*;
     use mapache_core::NodeIdx;
+
+    #[test]
+    fn no_comes_before_yes() {
+        let o = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let shown = |v: &[&str]| no_before_yes(&o(v)).into_iter().cloned().collect::<Vec<_>>();
+        assert_eq!(shown(&["yes", "no", "only"]), o(&["no", "yes", "only"]));
+        assert_eq!(shown(&["yes", "limited", "no"]), o(&["no", "limited", "yes"]), "the others stay in place");
+        assert_eq!(shown(&["no", "yes"]), o(&["no", "yes"]));
+        assert_eq!(shown(&["a", "b"]), o(&["a", "b"]));
+        assert!(yes_or_no(&o(&["yes", "no"])) && !yes_or_no(&o(&["yes", "no", "only"])));
+    }
+
+    #[test]
+    fn add_menu_order() {
+        let names = ["Pizza", "burger", "Coffee Shop", "Kebab", "Bagel", "Ébano", "Barbecue"];
+        let order = |typed| add_order(names.iter().copied(), typed).into_iter().map(|i| names[i]).collect::<Vec<_>>();
+        assert_eq!(order(""), ["Bagel", "Barbecue", "burger", "Coffee Shop", "Ébano", "Kebab", "Pizza"]);
+        assert_eq!(order("b"), ["Bagel", "Barbecue", "burger", "Ébano", "Kebab"]);
+        assert_eq!(order(" BUR "), ["burger"]);
+        assert_eq!(order("eba"), ["Ébano", "Kebab"]);
+        assert!(order("sushi").is_empty());
+        let own = "gas".to_string();
+        assert_eq!(add_choice(Some(3), &[1, 3], Some(&own)), Some(Ok(3)));
+        assert_eq!(add_choice(None, &[1, 3], Some(&own)), Some(Ok(1)));
+        assert_eq!(add_choice(None, &[], Some(&own)), Some(Err(own.clone())));
+        assert_eq!(add_choice(None, &[], None), None);
+    }
 
     #[test]
     fn coordinates_pasted() {

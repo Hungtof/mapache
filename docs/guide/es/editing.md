@@ -269,6 +269,13 @@ ambos editores. Consulta la referencia completa en
   (`L`), Alinear en círculo (`O`), Vía paralela, Simplificar vía (`⇧Y`),
   Rotar, Escalar, Reflejar horizontal y verticalmente, Crear círculo,
   Extruir, Distribuir nodos, Hacer perpendicular, Duplicar (`⇧D`).
+- **Ortogonalizar** pone en ángulo recto todas las esquinas de las vías
+  seleccionadas. Si solo hay nodos seleccionados, endereza únicamente
+  las esquinas que forman y no mueve ningún otro nodo: sirve para una
+  parte de un edificio o de un contorno sin dividirlo. Los nodos tienen
+  que ir seguidos en una vía, al menos 3 (forman una esquina); el orden
+  en que los selecciones da igual, así que funciona con una selección
+  por recuadro.
 - **Redondear esquinas** (o el punto de una esquina en el mapa, ver
   arriba) convierte esquinas en arcos del radio que indiques en metros
   (bordillos en los cruces, aceras, canchas, usos de suelo): los nodos

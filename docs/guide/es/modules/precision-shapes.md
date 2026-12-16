@@ -15,18 +15,31 @@ un diseño vacío (al cerrarla se descarta el diseño que tenía).
 
 - **Crear formas**: añade un rectángulo de `A × B`, un polígono regular
   de `N` lados o dibuja una forma vértice a vértice, con huecos
-  interiores si hace falta (como un patio). Un mismo diseño puede
-  combinar varias formas.
+  interiores si hace falta (como un patio); `Esc` termina el dibujo (no
+  cierra esta ventana). Un mismo diseño puede combinar varias formas.
+- **Formas**: las formas del diseño aparecen en una lista, como capas.
+  Haz clic en una para elegirla; el ojo la oculta en la ventana mientras
+  trabajas con las demás (se coloca igual) y × la quita.
 - **Vértices exactos**: haz clic en cualquier vértice para introducir
-  sus coordenadas, la longitud del lado siguiente y su ángulo interior;
-  haz doble clic sobre un lado para insertar un vértice nuevo.
-- **Alinear y transformar**: selecciona varios vértices y usa
+  sus coordenadas, la longitud del lado siguiente y su ángulo interior
+  (`⇧`+clic lo añade a la selección); haz doble clic sobre un lado
+  para insertar un vértice nuevo. Arrastra con el botón derecho para
+  mover el plano.
+- **Alinear y transformar**: selecciona varios vértices y usa las
+  herramientas de la columna en la esquina superior izquierda del dibujo:
   **Nivelar** (alinear en horizontal), **Aplomar** (alinear en vertical)
   o **Repartir** (espaciar por igual); **Reflejar** voltea la forma
-  activa. También puedes ajustar numéricamente la posición, tamaño, giro
-  e inclinación de toda la forma.
-- **Guías y ejes**: **Cotas** muestra longitudes, ángulos y dimensiones
-  generales; **Simetría** mueve vértices simétricos a la vez; **Ejes**
+  activa. Al pasar el puntero sobre una herramienta, el dibujo muestra
+  con línea discontinua lo que haría. También puedes ajustar
+  numéricamente la posición, tamaño, giro e inclinación de toda la
+  forma.
+- **Guías y ejes**: la barra sobre el dibujo activa **Ajustar** (imán:
+  los vértices se ajustan a la cuadrícula, con el paso que elijas en
+  **Cuadrícula y simetría**; al alejar la vista, la cuadrícula dibujada
+  y el ajuste son cinco o más veces más gruesos, como indica la esquina
+  inferior izquierda del dibujo) y **Cotas** (regla: longitudes, ángulos y
+  dimensiones generales); **Simetría** mueve vértices simétricos a la
+  vez; **Ejes**
   gira los ejes de trabajo (al abrir un edificio existente desde el
   mapa, los ejes se alinean automáticamente con su lado mayor).
 

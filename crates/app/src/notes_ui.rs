@@ -147,7 +147,7 @@ impl Notes {
             crate::theme::window(ctx, tr("New note"), egui::Id::unique("new_note_window")).open(&mut open).default_width(360.0).collapsible(false).show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(trf("At {lat}, {lon} (the blue pin)", &[("lat", &format!("{:.6}", at.lat())), ("lon", &format!("{:.6}", at.lon()))])).weak());
-                    if ui.small_button(icons::with("map-pin", tr("Move pin"))).on_hover_text(tr("Then click on the map where the note should go")).clicked() {
+                    if ui.button(icons::with("map-pin", tr("Move pin"))).on_hover_text(tr("Then click on the map where the note should go")).clicked() {
                         ask = Some(Ask::MovePin);
                     }
                     crate::theme::info(ui, tr("Describe what's wrong or missing so a mapper can fix it. Notes are public."));

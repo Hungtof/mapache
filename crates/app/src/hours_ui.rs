@@ -90,18 +90,18 @@ pub fn show(ui: &mut egui::Ui, f: &HoursForm, cx: &mut PanelCx) {
     let tab_id = tab_id(scope);
     let mut tab: usize = ui.data(|d| d.get_temp(tab_id)).unwrap_or(0).min(f.fields.len() - 1);
     if f.fields.len() > 1 {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = space::S;
-            for (i, field) in f.fields.iter().enumerate() {
-                let label = match field.key.strip_prefix("opening_hours:") {
-                    None => tr("Main").to_string(),
-                    Some(s) => s.replace('_', " "),
-                };
-                if ui.selectable_label(tab == i, label).on_hover_text(&field.key).clicked() {
-                    tab = i;
-                }
-            }
-        });
+        let tabs: Vec<(usize, String)> = f
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(i, field)| match field.key.strip_prefix("opening_hours:") {
+                None => (i, tr("Main").to_string()),
+                Some(s) => (i, s.replace('_', " ")),
+            })
+            .collect();
+        if let Some(i) = crate::ui::segmented_pick(ui, tab, &tabs) {
+            tab = i;
+        }
         ui.data_mut(|d| d.insert_temp(tab_id, tab));
         ui.add_space(space::S);
     }
@@ -163,13 +163,10 @@ fn field(ui: &mut egui::Ui, f: &HoursForm, field: &HoursField, out: &mut Vec<Act
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = space::S;
         let rest = if seasons.is_empty() { tr("All year") } else { tr("Rest of the year") };
-        if ui.selectable_label(season == 0, rest).clicked() {
-            season = 0;
-        }
-        for (i, s) in seasons.iter().enumerate() {
-            if ui.selectable_label(season == i + 1, months_text(&s.months)).on_hover_text(&s.months).clicked() {
-                season = i + 1;
-            }
+        let mut periods = vec![(0, rest.to_string())];
+        periods.extend(seasons.iter().enumerate().map(|(i, s)| (i + 1, months_text(&s.months))));
+        if let Some(i) = crate::ui::segmented_pick(ui, season, &periods) {
+            season = i;
         }
         if ui.selectable_label(adding, icons::with("plus", tr("Season"))).on_hover_text(tr("Months with hours of their own")).clicked() {
             adding = !adding;
@@ -225,7 +222,7 @@ fn field(ui: &mut egui::Ui, f: &HoursForm, field: &HoursField, out: &mut Vec<Act
     if season > 0 {
         ui.horizontal_wrapped(|ui| {
             ui.label(theme::hint(tr("Days left out are as the rest of the year.")));
-            if ui.small_button(tr("Remove this season")).clicked() {
+            if ui.button(tr("Remove this season")).clicked() {
                 remove = true;
             }
         });
@@ -441,14 +438,9 @@ fn field(ui: &mut egui::Ui, f: &HoursForm, field: &HoursField, out: &mut Vec<Act
     });
 
     ui.add_space(space::S);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = space::S;
-        for (label, mask) in [(tr("Mon–Fri"), 0b0001_1111u8), (tr("Weekend"), 0b0110_0000), (tr("Every day"), 0b0111_1111)] {
-            if ui.selectable_label(picked == mask, label).clicked() {
-                picked = mask;
-            }
-        }
-    });
+    if let Some(mask) = crate::ui::segmented_pick(ui, picked, &[(0b0001_1111u8, tr("Mon–Fri")), (0b0110_0000, tr("Weekend")), (0b0111_1111, tr("Every day"))]) {
+        picked = mask;
+    }
     ui.data_mut(|d| d.insert_temp(sel_id, (picked, anchor)));
     if picked != 0 {
         ui.add_space(space::S);
@@ -531,8 +523,7 @@ fn days_editor(ui: &mut egui::Ui, key: &str, week: &[DayHours], picked: u8, out:
         let state = if all.is_empty() { DayHours::Unset } else { DayHours::Open { spans: all, comment: note.clone() } };
         out.push(set(&with(state)));
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = space::S;
+    crate::ui::segments(ui, |seg| {
         let all_day = DayHours::Open { spans: vec![[0, DAY]], comment: note.clone() };
         let leave = if days == [PH] { tr("As on other days") } else { tr("Leave out") };
         for (label, state, tip) in [
@@ -540,7 +531,7 @@ fn days_editor(ui: &mut egui::Ui, key: &str, week: &[DayHours], picked: u8, out:
             (tr("All day"), all_day, tr("Open from 00:00 to 24:00")),
             (leave, DayHours::Unset, tr("Left out of the hours, so a weekday is closed and a holiday opens as on other days")),
         ] {
-            if ui.selectable_label(*first == state, label).on_hover_text(tip).clicked() && days.iter().any(|&d| week[d] != state) {
+            if seg.add(*first == state, label).on_hover_text(tip).clicked() && days.iter().any(|&d| week[d] != state) {
                 out.push(set(&with(state)));
             }
         }

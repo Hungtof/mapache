@@ -294,11 +294,11 @@ impl ReviewPanel {
         }
         ui.add_space(crate::theme::space::S);
         ui.horizontal(|ui| {
-            if ui.small_button(icons::with("plus", tr("Add a tag"))).on_hover_text(tr("hashtags, locale, imagery_used… (one with the same key as above replaces it)")).clicked() {
+            if ui.button(icons::with("plus", tr("Add a tag"))).on_hover_text(tr("hashtags, locale, imagery_used… (one with the same key as above replaces it)")).clicked() {
                 self.extra_tags.push((String::new(), String::new()));
             }
             if !recent.is_empty()
-                && let (Some(i), _) = crate::ui::recent_menu(ui, recent, true, true)
+                && let (Some(i), _) = crate::ui::recent_menu(ui, recent, true)
                 && let Some((k, v)) = recent[i].split_once('=')
             {
                 match self.extra_tags.iter_mut().find(|(ek, _)| ek.trim() == k) {
@@ -412,7 +412,7 @@ impl ReviewPanel {
                     };
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(icons::with(icon, &text)).color(ink(ui, color)));
-                        if errors + warnings > 0 && ui.small_button(tr("Show")).clicked() {
+                        if errors + warnings > 0 && ui.button(tr("Show")).clicked() {
                             out.push(Out::App("ui.show_issues"));
                         }
                     });
@@ -436,12 +436,12 @@ impl ReviewPanel {
                     ui.horizontal(|ui| {
                         let n = self.comment.chars().count();
                         ui.label(crate::theme::hint(format!("{n}/255")).color(if n > 255 { crate::theme::error(ui) } else { ui.visuals().weak_text_color() }));
-                        if self.comment_edited && ui.small_button(tr("Use suggestion")).clicked() {
+                        if self.comment_edited && ui.button(tr("Use suggestion")).clicked() {
                             self.comment = self.review.comment.clone();
                             self.comment_edited = false;
                         }
                         if !acc.recent_comments.is_empty()
-                            && let (Some(i), _) = crate::ui::recent_menu(ui, acc.recent_comments, false, true)
+                            && let (Some(i), _) = crate::ui::recent_menu(ui, acc.recent_comments, false)
                         {
                             self.comment = acc.recent_comments[i].clone();
                             self.comment_edited = true;
@@ -451,7 +451,7 @@ impl ReviewPanel {
                     if !agents.is_empty() && !self.comment.contains(&agents) {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(crate::theme::hint(icons::with("bot", &trf("An AI agent ({agents}) made some of these changes, and other mappers may want to know.", &[("agents", &agents)]))));
-                            if ui.small_button(tr("Say so in the comment")).clicked() {
+                            if ui.button(tr("Say so in the comment")).clicked() {
                                 let sep = if self.comment.trim().is_empty() { "" } else { " " };
                                 self.comment = format!("{}{sep}{}", self.comment.trim_end(), trf("(with help from {agents})", &[("agents", &agents)]));
                                 self.comment_edited = true;
@@ -462,7 +462,7 @@ impl ReviewPanel {
                         ui.horizontal_wrapped(|ui| {
                             crate::ui::notice_raw(ui, crate::ui::Status::Warning, &crate::i18n::trnf("{n} object was changed automatically ({what}). Unless you checked each one, the code of conduct asks to mark the changeset as mechanical and link where it's documented.", "{n} objects were changed automatically ({what}). Unless you checked each one, the code of conduct asks to mark the changeset as mechanical and link where it's documented.", self.automatic, &[("what", &automatic_steps(&l.history))]));
                             crate::ui::web_link(ui, tr("Code of conduct"), CODE_OF_CONDUCT).on_hover_text(CODE_OF_CONDUCT);
-                            if ui.small_button(tr("Mark as mechanical")).on_hover_text(tr("Adds mechanical=yes and a description tag for the link")).clicked() {
+                            if ui.button(tr("Mark as mechanical")).on_hover_text(tr("Adds mechanical=yes and a description tag for the link")).clicked() {
                                 self.focus_tag = mark_mechanical(&mut self.extra_tags);
                             }
                         });
@@ -470,7 +470,7 @@ impl ReviewPanel {
                     crate::theme::section_title(ui, tr("Source"), None, |_| {});
                     ui.add(crate::ui::TextEdit::singleline(&mut self.source).desired_width(f32::INFINITY).hint_text(tr("survey; Esri World Imagery; …")));
                     if !acc.recent_sources.is_empty()
-                        && let (Some(i), _) = crate::ui::recent_menu(ui, acc.recent_sources, false, true)
+                        && let (Some(i), _) = crate::ui::recent_menu(ui, acc.recent_sources, false)
                     {
                         self.source = acc.recent_sources[i].clone();
                     }
@@ -478,11 +478,11 @@ impl ReviewPanel {
                     if !missing.is_empty() {
                         ui.horizontal_wrapped(|ui| {
                             for name in &missing {
-                                if ui.small_button(icons::with("plus", name)).on_hover_text(tr("Shown while you edited. Add it to the source")).clicked() {
+                                if ui.button(icons::with("plus", name)).on_hover_text(tr("Shown while you edited. Add it to the source")).clicked() {
                                     add_source(&mut self.source, name);
                                 }
                             }
-                            if missing.len() > 1 && ui.small_button(tr("Add all")).clicked() {
+                            if missing.len() > 1 && ui.button(tr("Add all")).clicked() {
                                 for name in &missing {
                                     add_source(&mut self.source, name);
                                 }
@@ -526,7 +526,7 @@ impl ReviewPanel {
                                 out.push(Out::Call(ActionCall::new("osm.upload_check", json!({}))));
                             }
                             crate::ui::web_link(ui, &trf("Changeset {id} on the server", &[("id", &u.changeset)]), mapache_io::url::changeset_page(&u.server, u.changeset));
-                            if ui.small_button(tr("I looked, upload anyway")).on_hover_text(tr("Only once you know from the server, because if the part did arrive, uploading again creates its new objects twice")).clicked() {
+                            if ui.button(tr("I looked, upload anyway")).on_hover_text(tr("Only once you know from the server, because if the part did arrive, uploading again creates its new objects twice")).clicked() {
                                 out.push(Out::Call(ActionCall::new("osm.upload_check", json!({ "discard": true }))));
                             }
                         });
@@ -804,10 +804,10 @@ fn conflicts_ui(ui: &mut egui::Ui, editor: &Editor, out: &mut Vec<Out>) {
                     out.push(Out::App("view.zoom_selection"));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button(tr("All theirs")).clicked() {
+                    if ui.button(tr("All theirs")).clicked() {
                         out.push(Out::Call(ActionCall::new("conflict.choose", json!({ "index": i, "side": "theirs" }))));
                     }
-                    if ui.small_button(tr("All mine")).clicked() {
+                    if ui.button(tr("All mine")).clicked() {
                         out.push(Out::Call(ActionCall::new("conflict.choose", json!({ "index": i, "side": "mine" }))));
                     }
                 });
@@ -840,7 +840,7 @@ fn task_row(ui: &mut egui::Ui, ds: &mapache_core::DataSet, task: &mapache_editor
     ui.horizontal_wrapped(|ui| {
         ui.label(icons::with("square-dashed", &trf("Task {tasks} of Tasking Manager project #{project}", &[("tasks", &task.task_list()), ("project", &task.project)])));
         if let Some(page) = task.page()
-            && ui.small_button(icons::with("external-link", tr("Open"))).on_hover_text(tr("The project's tasks in the Tasking Manager (lock, mark as mapped or validate them there)")).clicked()
+            && ui.button(icons::with("external-link", tr("Open"))).on_hover_text(tr("The project's tasks in the Tasking Manager (lock, mark as mapped or validate them there)")).clicked()
         {
             ui.ctx().open_url(egui::OpenUrl::new_tab(page));
         }
@@ -849,7 +849,7 @@ fn task_row(ui: &mut egui::Ui, ds: &mapache_core::DataSet, task: &mapache_editor
         ui.horizontal_wrapped(|ui| {
             let text = trn("{n} change outside the task's boundary", "{n} changes outside the task's boundary", outside.len());
             ui.label(RichText::new(icons::with("triangle-alert", &text)).color(ink(ui, MODIFIED))).on_hover_text(tr("Changed objects with no point inside the task, which may belong to another task"));
-            if ui.small_button(tr("Select")).clicked() {
+            if ui.button(tr("Select")).clicked() {
                 out.push(Out::Call(crate::map::select(ds, outside)));
             }
         });

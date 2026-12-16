@@ -99,7 +99,7 @@ pub fn section(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     for (conn, client) in &st.connected {
         ui.horizontal(|ui| {
             ui.label(icons::with("bot", client));
-            if ui.small_button(tr("Disconnect")).on_hover_text(tr("Stop this AI agent (its edits stay, and can be undone)")).clicked() {
+            if ui.button(tr("Disconnect")).on_hover_text(tr("Stop this AI agent (its edits stay, and can be undone)")).clicked() {
                 out.push(Out::Disconnect(*conn));
             }
         });

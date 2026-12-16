@@ -512,7 +512,7 @@ impl Outliner {
 
         crate::theme::section_after_rule(ui, tr("Filters"), None, |ui| {
             let f = &view.filters;
-            if (f.is_active() || f.any_set()) && ui.small_button(tr("Clear")).on_hover_text(tr("Show everything")).clicked() {
+            if (f.is_active() || f.any_set()) && ui.button(tr("Clear")).on_hover_text(tr("Show everything")).clicked() {
                 calls.push(ActionCall::new("filter.clear", Value::Null));
             }
             if f.any_set() {
@@ -1331,8 +1331,7 @@ impl Outliner {
         if active {
             crate::theme::on_accent(ui);
         }
-        let eye = ui
-            .add(egui::Button::new(RichText::new(icons::icon(if visible { "eye" } else { "eye-off" })).size(crate::theme::size::ROW_ICON)).frame(false))
+        let eye = crate::theme::row_icon(ui, if visible { "eye" } else { "eye-off" })
             .on_hover_text(if visible { tr("Hide") } else { tr("Show") });
         out.toggle = eye.clicked();
         let ink = visuals.selection.stroke.color;
@@ -1345,12 +1344,11 @@ impl Outliner {
         ui.add(egui::Label::new(RichText::new(icons::icon(icon)).color(dim)).selectable(false));
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let del = ui
-                .add(egui::Button::new(RichText::new(icons::icon("x")).size(crate::theme::size::ROW_ICON)).frame(false))
+            let del = crate::theme::row_icon(ui, "x")
                 .on_hover_text(tr("Close"));
             out.delete |= del.clicked();
             if kind == Kind::Reference {
-                let fit = ui.add(egui::Button::new(RichText::new(icons::icon("scan")).size(crate::theme::size::ROW_ICON)).frame(false)).on_hover_text(tr("Zoom to the layer"));
+                let fit = crate::theme::row_icon(ui, "scan").on_hover_text(tr("Zoom to the layer"));
                 out.fit |= fit.clicked();
             }
             let opacity = opacity.filter(|op| **op < 1.0 || ui.rect_contains_pointer(rect));
@@ -1362,7 +1360,7 @@ impl Outliner {
             }
             if let Some((up, down)) = self.row_moves.filter(|_| ui.rect_contains_pointer(rect)) {
                 let arrow = |ui: &mut egui::Ui, on: bool, icon: &str, tip: &str| {
-                    ui.add_enabled(on, egui::Button::new(RichText::new(icons::icon(icon)).size(crate::theme::size::ROW_ICON)).frame(false)).on_hover_text(tip).clicked()
+                    crate::theme::row_icon_if(ui, on, icon).on_hover_text(tip).clicked()
                 };
                 out.move_down |= arrow(ui, down, "chevron-down", tr("Move down"));
                 out.move_up |= arrow(ui, up, "chevron-up", tr("Move up"));
@@ -1454,7 +1452,7 @@ impl Outliner {
 fn section_header(ui: &mut egui::Ui, id: &str, title: &str, add_tip: &str, count: Option<usize>, add: impl FnOnce(&mut egui::Ui)) -> bool {
     crate::theme::collapsible_with(ui, &format!("layers.{id}"), title, count, true, |ui| {
         let button = egui::Button::new(RichText::new(icons::icon("plus")).size(crate::theme::size::ROW_ICON)).frame(false);
-        egui::containers::menu::MenuButton::from_button(button).ui(ui, add).0.on_hover_text(add_tip);
+        crate::ui::menu_with(ui, button, false, add).response.on_hover_text(add_tip);
     })
 }
 
@@ -1475,7 +1473,7 @@ fn issues_tab(ui: &mut egui::Ui, editor: &Editor, calls: &mut Vec<ActionCall>, c
         ui.horizontal_wrapped(|ui| {
             let n = editor.ignored_hidden;
             ui.label(crate::theme::hint(crate::i18n::trn("{n} ignored here", "{n} ignored here", n)));
-            if ui.small_button(icons::with("eye", tr("Show them again"))).on_hover_text(trf("Empty the ignore list ({n} kept)", &[("n", &editor.ignored.len())])).clicked() {
+            if ui.button(icons::with("eye", tr("Show them again"))).on_hover_text(trf("Empty the ignore list ({n} kept)", &[("n", &editor.ignored.len())])).clicked() {
                 calls.push(ActionCall::new("issue.unignore", json!({})));
             }
         });

@@ -44,9 +44,12 @@ reconociendo, y al elegir un tipo se sustituyen.
 
 Los campos del formulario agilizan los casos de etiquetado más comunes:
 
-- **Listas de sí/no** (formas de pago, combustibles…) que se añaden como
-  fichas con **+ Añadir**.
-- **Nombres en varios idiomas** mediante **+ Idioma**.
+- **Listas** (cocinas, formas de pago, combustibles…) que se añaden como
+  fichas con **+ Añadir**, con las opciones en orden alfabético. Escribe
+  para acotarlas y pulsa Intro para añadir la primera. Las listas de
+  claves con un prefijo, como **Tipos de moneda** (`currency:EUR=yes`),
+  ofrecen las que se usan en tus datos y en OpenStreetMap.
+- **Nombres en varios idiomas** con el botón de **+** e idiomas a la derecha del nombre.
 - **Campos de Wikidata** que buscan en vivo y muestran cada elemento por
   su nombre legible.
 - **Campos de fecha** con un botón **Hoy**.

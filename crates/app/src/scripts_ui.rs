@@ -50,10 +50,10 @@ impl SaveWindow {
                 return;
             }
             ui.horizontal(|ui| {
-                if ui.small_button(tr("All")).clicked() {
+                if ui.button(tr("All")).clicked() {
                     self.picks.iter_mut().for_each(|p| *p = true);
                 }
-                if ui.small_button(tr("None")).clicked() {
+                if ui.button(tr("None")).clicked() {
                     self.picks.iter_mut().for_each(|p| *p = false);
                 }
             });

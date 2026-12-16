@@ -250,6 +250,12 @@ See [Keyboard shortcuts](shortcuts.md) for the complete reference.
   Align in circle (`O`), Parallel way, Simplify way (`⇧Y`), Rotate,
   Scale, Mirror horizontally and vertically, Create circle, Extrude,
   Distribute nodes, Make perpendicular, Duplicate (`⇧D`).
+- **Orthogonalize** squares every corner of the selected ways. With only
+  nodes selected, it squares just the corners along them and moves no
+  other node: part of a building or an outline without splitting it.
+  The nodes must be in a row along a way, at least 3 (they make one
+  corner); the order you select them in doesn't matter, so a box
+  selection works.
 - **Round corners** (or a corner's handle on the map, see above) turns
   sharp corners into arcs of the radius you give in meters (kerbs at junctions, sidewalks, pitches, landuse): the
   selected corner nodes, or every corner of the selected ways. The

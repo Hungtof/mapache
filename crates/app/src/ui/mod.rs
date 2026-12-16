@@ -12,9 +12,9 @@ pub mod style;
 pub mod tokens;
 
 #[allow(unused_imports)]
-pub use buttons::{chip_button, choice_group, destructive_button, destructive_button_if, destructive_small_button, icon_button, icon_button_if, primary_button, primary_button_if, removable_chip, submit_button, row_icon_button_if, segmented, segmented_pick, stepper, switch, toolbar_button};
+pub use buttons::{chip_button, choice_group, select_width, destructive_button, destructive_button_if, icon_button, icon_button_if, menu_with, primary_button, primary_button_if, removable_chip, submit_button, row_icon, row_icon_if, row_icon_button_if, segmented, segmented_pick, segments, segments_width, square_icon_button, stepper, switch, toolbar_button};
 #[allow(unused_imports)]
-pub use chrome::{Window, bar_frame, block, block_frame, block_in, card_frame, confirm, dialog_buttons, dialog_title, escape_on_top, header_card, inline_confirm, maximizable_window, modal, panel_frame, pill, plain_window, status_pill, web_link, web_link_small, toggle_card, user_link, warning_pill, window, window_bar, window_frame};
+pub use chrome::{Window, bar_frame, bar_line, block, block_frame, block_in, card_frame, confirm, dialog_buttons, dialog_title, escape_on_top, header_card, inline_confirm, maximizable_window, modal, panel_frame, pill, plain_window, status_pill, strip_line, web_link, web_link_small, toggle_card, user_link, warning_pill, window, window_bar, window_frame};
 #[allow(unused_imports)]
 pub use feedback::{ResponseExt, alert_card, empty_state, legend, loading_row, notice, notice_raw, notice_small, notice_with, sign_in_prompt};
 #[allow(unused_imports)]

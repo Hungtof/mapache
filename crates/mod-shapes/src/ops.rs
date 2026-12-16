@@ -153,8 +153,8 @@ pub fn shape_contains(shape: &Shape, p: [f64; 2]) -> bool {
     rings.next().is_some_and(|outer| ring_contains(outer, p)) && !rings.any(|h| ring_contains(h, p))
 }
 
-pub fn shape_at(design: &Design, p: [f64; 2]) -> Option<usize> {
-    design.shapes.iter().rposition(|s| shape_contains(s, p))
+pub fn shape_at(design: &Design, p: [f64; 2], keep: impl Fn(usize) -> bool) -> Option<usize> {
+    design.shapes.iter().enumerate().rev().find(|(i, s)| keep(*i) && shape_contains(s, p)).map(|x| x.0)
 }
 
 pub fn insert_symmetric(design: &mut Design, v: Vertex, p: [f64; 2], mirror: Option<(Axis, f64)>) -> Vec<Vertex> {
@@ -395,9 +395,10 @@ mod tests {
         assert!(!shape_contains(&s, [3.0, 3.0]), "in the hole");
         assert!(!shape_contains(&s, [11.0, 5.0]), "outside");
         let d = Design { shapes: vec![s.clone(), Shape { rings: vec![rectangle(3.0, 3.0)], source: None }] };
-        assert_eq!(shape_at(&d, [1.0, 1.0]), Some(1), "the last drawn on top");
-        assert_eq!(shape_at(&d, [6.0, 6.0]), Some(0));
-        assert_eq!(shape_at(&d, [3.0, 3.0]), None);
+        assert_eq!(shape_at(&d, [1.0, 1.0], |_| true), Some(1), "the last drawn on top");
+        assert_eq!(shape_at(&d, [6.0, 6.0], |_| true), Some(0));
+        assert_eq!(shape_at(&d, [3.0, 3.0], |_| true), None);
+        assert_eq!(shape_at(&d, [1.0, 1.0], |s| s != 1), Some(0), "one hidden: the one under it");
     }
 
     #[test]

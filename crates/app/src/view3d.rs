@@ -1000,7 +1000,7 @@ impl View3d {
             let mut open = true;
             let mut maximized = self.maximized;
             let id = egui::Id::unique("view3d");
-            crate::ui::maximizable_window(ctx, id, tr("3D view"), &crate::icons::with("box", tr("3D view")), self.room, [1000.0, 640.0], &mut maximized, &mut open, |ui| {
+            crate::ui::maximizable_window(ctx, id, tr("3D view"), &crate::icons::with("box", tr("3D view")), self.room, [1000.0, 640.0], &mut maximized, &mut open, true, |ui| {
                 self.contents(ui, &layers, l, rs, imagery, &mut out);
             });
             self.maximized = maximized;
@@ -1019,15 +1019,18 @@ impl View3d {
         let right_w = ui.data(|d| d.get_temp::<f32>(egui::Id::unique("view3d_bar_right"))).unwrap_or(240.0);
         let mut wrapped = false;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = crate::theme::space::XS;
-            for (m, icon, name) in [(Mode::Shaded, "box", tr("Shaded")), (Mode::Color, "palette", tr("Color")), (Mode::Wireframe, "scan", tr("Wireframe"))] {
-                if ui.add(egui::Button::selectable(self.mode == m, crate::icons::with(icon, name))).clicked() {
-                    self.mode = m;
+            ui.spacing_mut().item_spacing.x = crate::theme::space::M;
+            crate::ui::segments(ui, |s| {
+                for (m, icon, name) in [(Mode::Shaded, "box", tr("Shaded")), (Mode::Color, "palette", tr("Color")), (Mode::Wireframe, "scan", tr("Wireframe"))] {
+                    if s.add(self.mode == m, crate::icons::with(icon, name)).clicked() {
+                        self.mode = m;
+                    }
                 }
-            }
+            });
             ui.separator();
-            let stays = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-            egui::containers::menu::MenuButton::new(crate::icons::with("layers", tr("Layers"))).config(stays).ui(ui, |ui| {
+            let shown = crate::icons::with("layers", tr("Layers"));
+            let width = crate::ui::select_width(ui, [shown.as_str()]);
+            egui::ComboBox::from_id_salt("view3d_layers").selected_text(shown).width(width).height(f32::INFINITY).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
                 for x in layers {
                     let mut on = self.layer_on(x.id);
                     if ui.checkbox(&mut on, tr(x.name)).changed() {
@@ -1052,22 +1055,24 @@ impl View3d {
                 ui.checkbox(&mut self.guessed, tr("Show guesses")).on_hover_text(tr("Tint in orange what is drawn with a usual value because it isn't tagged, such as a building's height, a road's width, a tree's height or a bridge's layer"));
             });
             let km = |r: u32| if r < 1000 { format!("{r} m") } else { format!("{} km", r / 1000) };
-            ui.menu_button(crate::icons::with("radius", &km(self.reach)), |ui| {
-                ui.label(crate::theme::hint(tr("How far the view reaches around where it looks")));
-                for r in REACHES {
-                    ui.radio_value(&mut self.reach, r, km(r));
-                }
-                ui.label(crate::theme::hint(tr("Farther means more to make and to draw; a big area of dense data needs a good GPU")));
-            })
-            .response
-            .on_hover_text(tr("How far the view reaches"));
+            let reaches: Vec<String> = REACHES.iter().map(|&r| crate::icons::with("radius", &km(r))).collect();
+            let width = crate::ui::select_width(ui, reaches.iter().map(String::as_str));
+            egui::ComboBox::from_id_salt("view3d_reach")
+                .selected_text(crate::icons::with("radius", &km(self.reach)))
+                .width(width)
+                .height(f32::INFINITY)
+                .show_ui(ui, |ui| {
+                    for r in REACHES {
+                        ui.selectable_value(&mut self.reach, r, km(r));
+                    }
+                })
+                .response
+                .on_hover_text(tr("How far the view reaches"));
             ui.separator();
-            ui.spacing_mut().item_spacing.x = crate::theme::space::M;
             ui.checkbox(&mut self.select, tr("Select")).on_hover_text(tr("Point at things to light and name them, click to select them; off, the pointer only moves the view"));
             ui.checkbox(&mut self.follow, tr("Follow the map")).on_hover_text(tr("The view and the 2D map move together, each going where the other goes"));
             let mut walk = self.walk;
-            if ui.add(egui::Button::selectable(walk, crate::icons::with("footprints", tr("Walk")))).on_hover_text(crate::i18n::trf("Walk at eye height. Drag to look around, W A S D to move ({shift} faster)", &[("shift", &crate::icons::shortcut("Shift"))])).clicked() {
-                walk = !walk;
+            if ui.checkbox(&mut walk, tr("Walk")).on_hover_text(crate::i18n::trf("Walk at eye height. Drag to look around, W A S D to move ({shift} faster)", &[("shift", &crate::icons::shortcut("Shift"))])).changed() {
                 self.set_walk(walk);
             }
             if self.since.is_some_and(|s| s.elapsed().as_millis() > 150) {
@@ -1129,21 +1134,22 @@ impl View3d {
     }
 
     fn bar_right(&mut self, ui: &mut egui::Ui, layers: &[Layer3d], out: &mut Vec<ActionCall>) {
-        ui.spacing_mut().item_spacing.x = crate::theme::space::XS;
+        ui.spacing_mut().item_spacing.x = crate::theme::space::M;
+        let named = |name: &str, what: &str| format!("{name}\n{what}");
         if !self.embed_only && !ui.ctx().embed_viewports() {
             if self.separate {
                 let full = ui.input(|i| i.viewport().fullscreen == Some(true));
-                if ui.add(egui::Button::selectable(full, crate::icons::with("fullscreen", tr("Full screen")))).on_hover_text(tr("The 3D view's window over the whole screen; again to leave it")).clicked() {
+                if crate::ui::square_icon_button(ui, "fullscreen", full).on_hover_text(named(tr("Full screen"), tr("The 3D view's window over the whole screen; again to leave it"))).clicked() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
                 }
-                if ui.button(crate::icons::with("picture-in-picture", tr("Into the main window"))).on_hover_text(tr("Show the 3D view inside Mapache's window again")).clicked() {
+                if crate::ui::square_icon_button(ui, "picture-in-picture", false).on_hover_text(named(tr("Into the main window"), tr("Show the 3D view inside Mapache's window again"))).clicked() {
                     self.separate = false;
                 }
-            } else if ui.button(crate::icons::with("external-link", tr("Own window"))).on_hover_text(tr("Show the 3D view in a window of its own, to move it to another screen or desktop or make it full screen")).clicked() {
+            } else if crate::ui::square_icon_button(ui, "external-link", false).on_hover_text(named(tr("Own window"), tr("Show the 3D view in a window of its own, to move it to another screen or desktop or make it full screen"))).clicked() {
                 self.separate = true;
             }
         }
-        if ui.button(crate::icons::with("download", tr("Export…"))).on_hover_text(tr("Write what the view shows as glTF (.glb) or OBJ, around where it looks and as far as it reaches, with its layers and terrain")).clicked()
+        if crate::ui::square_icon_button(ui, "download", false).on_hover_text(named(tr("Export…"), tr("Write what the view shows as glTF (.glb) or OBJ, around where it looks and as far as it reaches, with its layers and terrain"))).clicked()
             && let Some(path) = crate::file_dialog::FileDialog::new().set_file_name("3d-view.glb").add_filter("glTF", &["glb"]).add_filter("OBJ", &["obj"]).save_file()
         {
             out.push(ActionCall::new("view3d.export", self.export_params(layers, &path.to_string_lossy())));

@@ -153,7 +153,7 @@ impl ChangesetsWindow {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.list_rx.is_some() {
                         ui.spinner();
-                    } else if ui.small_button(icons::with("refresh-cw", tr("Refresh"))).clicked() {
+                    } else if ui.button(icons::with("refresh-cw", tr("Refresh"))).clicked() {
                         self.refresh(editor, ctx, server, &account.user);
                     }
                 });
@@ -238,12 +238,12 @@ impl ChangesetsWindow {
             ui.horizontal_wrapped(|ui| {
                 crate::ui::web_link(ui, tr("On the website"), mapache_io::url::changeset_page(&server.web, c.id));
                 if let Some(b) = c.bbox
-                    && ui.small_button(icons::with("scan", tr("Frame"))).on_hover_text(tr("Show where its edits are")).clicked()
+                    && ui.button(icons::with("scan", tr("Frame"))).on_hover_text(tr("Show where its edits are")).clicked()
                 {
                     ask = Some(Ask::Frame(b));
                 }
                 if c.open {
-                    if ui.small_button(icons::with("cloud-upload", tr("Upload into it"))).on_hover_text(tr("The next upload adds to this changeset (Review & Upload)")).clicked() {
+                    if ui.button(icons::with("cloud-upload", tr("Upload into it"))).on_hover_text(tr("The next upload adds to this changeset (Review & Upload)")).clicked() {
                         ask = Some(Ask::UploadInto(c.id));
                     }
                     let busy = self.write_rx.is_some();
@@ -277,7 +277,7 @@ impl ChangesetsWindow {
                     let text = self.draft.trim().to_string();
                     self.write(editor, ui.ctx(), &account.user, c.id, Some(text));
                 }
-            } else if ui.small_button(icons::with("log-in", tr("Sign in to comment…"))).on_hover_text(tr("Opens the server's page to allow Mapache to comment on changesets")).clicked() {
+            } else if ui.button(icons::with("log-in", tr("Sign in to comment…"))).on_hover_text(tr("Opens the server's page to allow Mapache to comment on changesets")).clicked() {
                 ask = Some(Ask::SignInForComments);
             }
         });

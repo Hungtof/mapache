@@ -95,13 +95,52 @@ fn orthogonalize(ps: &[EastNorth], closed: bool) -> Result<Vec<EastNorth>, Strin
     Ok(out)
 }
 
+fn node_paths(ds: &DataSet, sel: &[NodeIdx]) -> Option<Vec<(Vec<NodeIdx>, bool)>> {
+    let chosen: rustc_hash::FxHashSet<NodeIdx> = sel.iter().copied().collect();
+    let mut parents: Vec<WayIdx> = sel.iter().flat_map(|&n| ds.ways_of(n)).collect();
+    parents.sort_unstable();
+    parents.dedup();
+    let mut runs: Vec<(Vec<NodeIdx>, bool)> = Vec::new();
+    for w in parents {
+        let way = ds.way(w);
+        let (ring, closed) = (way.ring(), way.is_closed());
+        if closed && ring.iter().all(|n| chosen.contains(n)) {
+            runs.push((ring.to_vec(), true));
+            continue;
+        }
+        let start = if closed { ring.iter().position(|n| !chosen.contains(n)).map_or(0, |i| i + 1) } else { 0 };
+        let mut run = Vec::new();
+        for k in 0..ring.len() {
+            let n = ring[(start + k) % ring.len()];
+            if chosen.contains(&n) {
+                run.push(n);
+            } else if !run.is_empty() {
+                runs.push((std::mem::take(&mut run), false));
+            }
+        }
+        if !run.is_empty() {
+            runs.push((run, false));
+        }
+    }
+    runs.sort_by_key(|(r, _)| std::cmp::Reverse(r.len()));
+    let mut taken = rustc_hash::FxHashSet::default();
+    let mut paths = Vec::new();
+    for (r, closed) in runs {
+        if r.len() >= 2 && r.iter().all(|n| !taken.contains(n)) {
+            taken.extend(r.iter().copied());
+            paths.push((r, closed));
+        }
+    }
+    (taken.len() == chosen.len()).then_some(paths)
+}
+
 impl Tool for Orthogonalize {
     fn info(&self) -> ToolInfo {
         ToolInfo {
             id: "orthogonalize",
             icon: "square-dashed",
             name: "Orthogonalize",
-            description: "Square corners to 90°, ideal for buildings",
+            description: "Square corners to 90°, of ways or along the selected nodes",
             category: Category::Geometry,
             shortcut: Some("Q"),
             params: vec![],
@@ -109,7 +148,13 @@ impl Tool for Orthogonalize {
     }
     fn check(&self, ds: &DataSet, sel: &[Prim]) -> Result<(), String> {
         let ws = ways(sel);
-        if ws.is_empty() || ws.iter().any(|&w| ds.way(w).nodes.len() < 3) {
+        if ws.is_empty() {
+            let ns = nodes(sel);
+            if ns.len() < 3 || node_paths(ds, &ns).is_none_or(|ps| ps.iter().any(|(p, _)| p.len() < 3)) {
+                return Err("Select ways, or 3 nodes or more in a row".into());
+            }
+            Ok(())
+        } else if ws.iter().any(|&w| ds.way(w).nodes.len() < 3) {
             Err("Select ways with at least 3 nodes".into())
         } else {
             Ok(())
@@ -118,6 +163,9 @@ impl Tool for Orthogonalize {
     fn run(&self, ds: &mut DataSet, sel: &[Prim], _: &Value) -> Result<Output, String> {
         self.check(ds, sel)?;
         let ws = ways(sel);
+        if ws.is_empty() {
+            return square_nodes(ds, &nodes(sel));
+        }
         let l = Local::around(ds, &collect_nodes(ds, sel));
         let mut moves = Vec::new();
         let (mut done, mut skipped, mut last_err) = (0, 0, String::new());
@@ -148,6 +196,18 @@ impl Tool for Orthogonalize {
         cmd.edits = move_edits(ds, &l, &moves);
         Ok(Output::new(cmd))
     }
+}
+
+fn square_nodes(ds: &DataSet, sel: &[NodeIdx]) -> Result<Output, String> {
+    let l = Local::around(ds, sel);
+    let mut moves = Vec::new();
+    for (path, closed) in node_paths(ds, sel).unwrap_or_default() {
+        let ps: Vec<EastNorth> = path.iter().map(|&n| l.en(ds, n)).collect();
+        moves.extend(path.into_iter().zip(orthogonalize(&ps, closed)?));
+    }
+    let mut cmd = Command::new(mapache_core::text::trn("Orthogonalize {n} node", "Orthogonalize {n} nodes", moves.len()));
+    cmd.edits = move_edits(ds, &l, &moves);
+    Ok(Output::new(cmd))
 }
 
 pub struct Simplify;
@@ -613,6 +673,46 @@ mod tests {
             let l = (q.x - p.x).hypot(q.y - p.y) * (r.x - q.x).hypot(r.y - q.y);
             assert!((dot / l).abs() < 1e-3, "corner {i} not square: {}", dot / l);
         }
+    }
+
+    fn corner(ds: &DataSet, a: NodeIdx, m: NodeIdx, c: NodeIdx) -> f64 {
+        let (a, m, c) = (en(ds, a), en(ds, m), en(ds, c));
+        let (u, v) = ((a.x - m.x, a.y - m.y), (c.x - m.x, c.y - m.y));
+        (u.0 * v.0 + u.1 * v.1) / (u.0.hypot(u.1) * v.0.hypot(v.1))
+    }
+
+    #[test]
+    fn orthogonalize_nodes_along_a_way() {
+        let mut b = B::new();
+        let far = b.point(-0.002, 0.0005);
+        let a = b.point(0.0, 0.0);
+        let m = b.point(0.00003, 0.001);
+        let c = b.point(0.001, 0.00095);
+        let far2 = b.point(0.0015, 0.003);
+        b.way(&[far, a, m, c, far2, far], &[("landuse", "grass")]);
+        let mut ds = b.done();
+        let (before_far, before_far2) = (en(&ds, far), en(&ds, far2));
+        assert!(corner(&ds, a, m, c).abs() > 0.01);
+        apply(&mut ds, &Orthogonalize, &[n(c), n(a), n(m)]);
+        assert!(corner(&ds, a, m, c).abs() < 1e-3, "{}", corner(&ds, a, m, c));
+        assert_eq!((en(&ds, far), en(&ds, far2)), (before_far, before_far2));
+        assert_eq!(node_paths(&ds, &[far2, far, a]), Some(vec![(vec![far2, far, a], false)]));
+    }
+
+    #[test]
+    fn orthogonalize_nodes_only_in_a_row() {
+        let mut b = B::new();
+        let a = b.point(0.0, 0.0);
+        let x = b.point(0.0, 0.0005);
+        let m = b.point(0.00003, 0.001);
+        let c = b.point(0.001, 0.00095);
+        b.way(&[a, x, m, c], &[]);
+        let ds = b.done();
+        assert_eq!(node_paths(&ds, &[a, m, c]), None);
+        assert!(Orthogonalize.check(&ds, &[n(a), n(m), n(c)]).is_err());
+        assert!(Orthogonalize.check(&ds, &[n(a), n(x), n(c)]).is_err());
+        assert!(Orthogonalize.check(&ds, &[n(a), n(x)]).is_err());
+        assert!(Orthogonalize.check(&ds, &[n(x), n(m), n(c)]).is_ok());
     }
 
     #[test]

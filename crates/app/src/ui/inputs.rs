@@ -1,6 +1,6 @@
 use eframe::egui::{self, RichText};
 
-use super::tokens::{ROW, radius, size, space, text_selection};
+use super::tokens::{size, space, text_selection};
 
 fn with_text_selection<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let was = ui.visuals().selection;
@@ -33,15 +33,15 @@ impl<'t> TextEdit<'t> {
     forward! {
         id(id: egui::Id);
         hint_text(text: impl egui::IntoAtoms<'static>);
+        prefix(prefix: impl egui::IntoAtoms<'static>);
+        suffix(suffix: impl egui::IntoAtoms<'static>);
         password(on: bool);
         font(font: impl Into<egui::FontSelection>);
         text_color(color: egui::Color32);
-        frame(frame: egui::Frame);
         margin(margin: impl Into<egui::Margin>);
         desired_width(width: f32);
         desired_rows(rows: usize);
         align(align: egui::Align2);
-        min_size(size: egui::Vec2);
         code_editor();
         layouter(layouter: &'t mut dyn FnMut(&egui::Ui, &dyn egui::TextBuffer, f32) -> std::sync::Arc<egui::Galley>);
     }
@@ -76,49 +76,28 @@ pub fn unflagged<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> 
 pub fn search_field(ui: &mut egui::Ui, query: &mut String, placeholder: &str, width: f32) -> egui::Response {
     let avail = ui.available_width().max(40.0);
     let total_w = if width.is_finite() { width.min(avail).max(40.0) } else { avail };
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(total_w, ROW), egui::Sense::hover());
-    let v = ui.visuals();
-    let bg = v.text_edit_bg_color();
-    let frame_id = ui.next_auto_id();
-    let focused_prev = ui.data(|d| d.get_temp::<bool>(frame_id)).unwrap_or(false);
-    let border = if focused_prev || ui.rect_contains_pointer(rect) {
-        v.widgets.hovered.bg_stroke
-    } else {
-        v.widgets.inactive.bg_stroke
-    };
-    ui.painter().rect(rect, radius::M, bg, border, egui::StrokeKind::Inside);
-
-    let inner = rect.shrink2(egui::vec2(space::S + 1.0, 1.0));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    child.set_clip_rect(inner.intersect(ui.clip_rect()));
-    child.spacing_mut().item_spacing.x = space::S;
-    child.label(RichText::new(crate::icons::icon("search")).size(size::BODY).weak());
-    let clear_room = if query.is_empty() { 0.0 } else { size::ROW_ICON + space::S * 2.0 };
-    let edit_w = (child.available_width() - clear_room).max(20.0);
-    let mut resp = child.add(
-        TextEdit::singleline(query)
-            .hint_text(placeholder)
-            .frame(egui::Frame::NONE)
-            .margin(egui::Margin::ZERO)
-            .align(egui::Align2::LEFT_CENTER)
-            .min_size(egui::vec2(edit_w, inner.height()))
-            .desired_width(edit_w),
-    );
-    if (resp.has_focus() || resp.lost_focus()) && !query.is_empty() && child.input(|i| i.key_pressed(egui::Key::Escape)) {
+    let glass = RichText::new(crate::icons::icon("search")).size(size::BODY).weak();
+    let typed = !query.is_empty();
+    let margin = egui::Margin::symmetric(space::M as i8, space::S as i8);
+    let mut edit = TextEdit::singleline(query).hint_text(placeholder).desired_width(total_w).margin(margin).prefix(glass);
+    if typed {
+        edit = edit.suffix(egui::Atom::custom(egui::IdSalt::new("search_clear"), egui::vec2(size::ROW_ICON, size::ROW_ICON)));
+    }
+    let mut resp = ui.add(edit);
+    if (resp.has_focus() || resp.lost_focus()) && !query.is_empty() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         query.clear();
         resp.mark_changed();
     }
     if !query.is_empty() {
-        let x = child
-            .add(egui::Button::new(RichText::new(crate::icons::icon("x")).size(size::ROW_ICON).weak()).frame(false))
-            .on_hover_text(crate::i18n::tr("Clear"));
+        let at = egui::Rect::from_min_max(egui::pos2(resp.rect.right() - resp.rect.height(), resp.rect.top()), resp.rect.right_bottom());
+        let x = ui.interact(at, resp.id.with("clear"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(crate::i18n::tr("Clear"));
+        let color = if x.hovered() { ui.visuals().strong_text_color() } else { ui.visuals().weak_text_color() };
+        ui.painter().text(at.center(), egui::Align2::CENTER_CENTER, crate::icons::icon("x"), egui::FontId::proportional(size::ROW_ICON), color);
         if x.clicked() {
             query.clear();
             resp.mark_changed();
         }
     }
-    let focused = resp.has_focus();
-    ui.data_mut(|d| d.insert_temp(frame_id, focused));
     resp
 }
 
@@ -203,11 +182,12 @@ pub struct Number<'a, N: egui::emath::Numeric> {
     decimals: Option<usize>,
     formatter: Option<Box<dyn 'a + Fn(f64, std::ops::RangeInclusive<usize>) -> String>>,
     parser: Option<Box<dyn 'a + Fn(&str) -> Option<f64>>>,
+    width: Option<f32>,
 }
 
 impl<'a, N: egui::emath::Numeric> Number<'a, N> {
     pub fn new(value: &'a mut N) -> Self {
-        Number { value, step: 1.0, range: None, speed: None, shift_faster: false, on_enter: false, suffix: String::new(), decimals: None, formatter: None, parser: None }
+        Number { value, step: 1.0, range: None, speed: None, shift_faster: false, on_enter: false, suffix: String::new(), decimals: None, formatter: None, parser: None, width: None }
     }
     pub fn range<M: egui::emath::Numeric>(mut self, range: std::ops::RangeInclusive<M>) -> Self {
         self.range = Some(range.start().to_f64()..=range.end().to_f64());
@@ -241,6 +221,14 @@ impl<'a, N: egui::emath::Numeric> Number<'a, N> {
         self.formatter = Some(Box::new(f));
         self
     }
+    pub fn width(mut self, w: f32) -> Self {
+        self.width = Some(w);
+        self
+    }
+    pub fn width_for(ui: &egui::Ui, text: &str) -> f32 {
+        let t = egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button).size().x;
+        t + 2.0 * (ui.spacing().button_padding.x + STEP_ARROW)
+    }
     pub fn parser(mut self, f: impl 'a + Fn(&str) -> Option<f64>) -> Self {
         self.parser = Some(Box::new(f));
         self
@@ -249,7 +237,7 @@ impl<'a, N: egui::emath::Numeric> Number<'a, N> {
 
 impl<N: egui::emath::Numeric> egui::Widget for Number<'_, N> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        let Number { value, step, range, speed, shift_faster, on_enter, suffix, decimals, formatter, parser } = self;
+        let Number { value, step, range, speed, shift_faster, on_enter, suffix, decimals, formatter, parser, width } = self;
         let (lo, hi) = range.as_ref().map_or((f64::NEG_INFINITY, f64::INFINITY), |r| (*r.start(), *r.end()));
         let mut drag = egui::DragValue::new(&mut *value).suffix(suffix).update_while_editing(!on_enter);
         if let Some(r) = range {
@@ -271,6 +259,9 @@ impl<N: egui::emath::Numeric> egui::Widget for Number<'_, N> {
                 let s = ui.spacing_mut();
                 s.button_padding.x += STEP_ARROW;
                 s.interact_size.x += 2.0 * STEP_ARROW;
+                if let Some(w) = width {
+                    s.interact_size.x = s.interact_size.x.max(w);
+                }
                 input_fill(ui);
                 text_selection(ui);
                 ui.add(drag)

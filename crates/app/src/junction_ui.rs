@@ -228,7 +228,7 @@ pub fn show(ui: &mut egui::Ui, j: &Junction, cx: &mut PanelCx) {
         ui.allocate_ui_with_layout(Vec2::new(wrow, crate::theme::ROW), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = crate::theme::space::M;
             if let Some(b) = &t.next {
-                let r = ui.add(egui::Button::new(RichText::new(crate::icons::icon(b.icon)).size(crate::theme::size::ROW_ICON)).frame(false)).on_hover_text(tr(&b.label));
+                let r = crate::theme::row_icon(ui, b.icon).on_hover_text(tr(&b.label));
                 if r.hovered() {
                     *hover = t.prims.clone();
                 }

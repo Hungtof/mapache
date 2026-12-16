@@ -38,6 +38,13 @@ pub fn panoramax_server(setting: &str) -> String {
     }
 }
 
+pub fn on_panoramax_server(url: String, setting: &str) -> String {
+    match url.strip_prefix(PANORAMAX).filter(|rest| rest.starts_with('/')) {
+        Some(rest) => format!("{}{rest}", panoramax_server(setting)),
+        None => url,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Panoramax,
@@ -51,6 +58,12 @@ impl Source {
             Source::Panoramax => "Panoramax",
             Source::Mapillary => "Mapillary",
             Source::Local => "Your photos",
+        }
+    }
+    pub fn tag(self) -> &'static str {
+        match self {
+            Source::Local => "Local",
+            s => s.name(),
         }
     }
     pub fn max_scale(self) -> f64 {
@@ -242,7 +255,7 @@ fn scan_folder(dir: &std::path::Path) -> (Vec<Photo>, usize) {
                 let info = info.unwrap();
                 let path = p.to_string_lossy().into_owned();
                 placed.push(Photo {
-                    source: "Local",
+                    source: Source::Local.tag(),
                     id: path.clone(),
                     at: LatLon::from_degrees(lat, lon),
                     azimuth: info.direction,
@@ -270,9 +283,9 @@ impl Photos {
     }
 
     fn drop_source(&mut self, source: Source) {
-        let name = source.name();
+        let tag = source.tag();
         let open = self.open.and_then(|i| self.photos.get(i)).map(|p| p.id.clone());
-        self.photos.retain(|p| p.source != name);
+        self.photos.retain(|p| p.source != tag);
         self.open = open.and_then(|id| self.photos.iter().position(|p| p.id == id));
         if let Some((_, pano, mly)) = &mut self.loaded_for {
             match source {
@@ -302,7 +315,7 @@ pub fn parse_panoramax(v: &Value, server: &str) -> Vec<Photo> {
             let p = &f["properties"];
             let id = f["id"].as_str()?.to_string();
             Some(Photo {
-                source: "Panoramax",
+                source: Source::Panoramax.tag(),
                 at: LatLon::from_degrees(c.get(1)?.as_f64()?, c.first()?.as_f64()?),
                 azimuth: p["view:azimuth"].as_f64().map(|a| a as f32),
                 image: f["assets"]["sd"]["href"].as_str().or(f["assets"]["thumb"]["href"].as_str())?.to_string(),
@@ -347,7 +360,7 @@ fn mapillary_tile(x: u32, y: u32, token: &str) -> Result<Vec<Photo>, String> {
         let id = f.props.get("id").map(|v| v.to_string()).unwrap_or_default();
         let ms = f.props.get("captured_at").and_then(|v| v.as_f64()).unwrap_or(0.0) as i64;
         out.push(Photo {
-            source: "Mapillary",
+            source: Source::Mapillary.tag(),
             at: LatLon::from_degrees(lat, lon),
             azimuth: f.props.get("compass_angle").and_then(|v| v.as_f64()).map(|a| a as f32),
             image: format!("mapillary:{id}"),
@@ -628,7 +641,7 @@ impl Photos {
                 self.error = Some(crate::i18n::tr("Street-level photos are of real places, so this map has none").to_string());
             }
             self.off_earth = true;
-            self.photos.retain(|p| p.source == "Local");
+            self.photos.retain(|p| p.source == Source::Local.tag());
             self.open = self.open.filter(|&i| i < self.photos.len());
             self.ask_again();
             self.failed.clear();
@@ -641,7 +654,7 @@ impl Photos {
                 Msg::Part(p) => {
                     if std::mem::take(&mut self.fresh) {
                         let open = self.open.and_then(|i| self.photos.get(i)).map(|p| p.id.clone());
-                        self.photos.retain(|x| x.source == "Local");
+                        self.photos.retain(|x| x.source == Source::Local.tag());
                         self.photos.extend(p);
                         self.open = open.and_then(|id| self.photos.iter().position(|p| p.id == id));
                     } else {
@@ -651,7 +664,7 @@ impl Photos {
                 Msg::Done(failed) => {
                     self.rx = None;
                     if std::mem::take(&mut self.fresh) {
-                        self.photos.retain(|x| x.source == "Local");
+                        self.photos.retain(|x| x.source == Source::Local.tag());
                         self.open = None;
                     }
                     let (pano, mly) = self.loaded_for.map_or((false, false), |(_, p, m)| (p, m));
@@ -720,7 +733,7 @@ impl Photos {
         }
         let mut retry = false;
         let mut open = true;
-        let title = if p.source == "Local" { std::path::Path::new(&p.page).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default() } else { trf("{source} photo", &[("source", &p.source)]) };
+        let title = if p.source == Source::Local.tag() { std::path::Path::new(&p.page).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default() } else { trf("{source} photo", &[("source", &p.source)]) };
         crate::theme::window(ctx, title, egui::Id::unique("photo_window")).open(&mut open).default_size([560.0, 420.0]).collapsible(false).show(ctx, |ui| {
             match self.pictures.get(&p.image) {
                 Some(Ok(tex)) => {
@@ -750,7 +763,7 @@ impl Photos {
                 if let Some(a) = p.azimuth {
                     ui.label(RichText::new(trf("facing {deg}°", &[("deg", &format!("{a:.0}"))])).weak());
                 }
-                if p.source == "Local" {
+                if p.source == Source::Local.tag() {
                     crate::ui::web_link(ui, crate::i18n::tr("Open the file"), &p.image).on_hover_text(&p.page);
                 } else {
                     crate::ui::web_link(ui, &trf("Open on {site}", &[("site", &p.source)]), &p.page).on_hover_text(&p.id);
@@ -776,14 +789,44 @@ mod tests {
         let mut p = Photos::default();
         p.add(Source::Panoramax);
         let at = LatLon::from_degrees(0.0, 0.0);
-        p.photos = vec![Photo { source: "Panoramax", id: "a".into(), at, ..Default::default() }, Photo { source: "Local", id: "b".into(), at, ..Default::default() }];
+        p.photos = vec![Photo { source: Source::Panoramax.tag(), id: "a".into(), at, ..Default::default() }, Photo { source: Source::Local.tag(), id: "b".into(), at, ..Default::default() }];
         let ctx = egui::Context::default();
         let view = BBox::around([at, LatLon::from_degrees(0.001, 0.001)]);
         p.tick(&ctx, view, 1.0, false);
-        assert_eq!(p.photos.iter().map(|x| x.source).collect::<Vec<_>>(), ["Local"]);
+        assert_eq!(p.photos.iter().map(|x| x.source).collect::<Vec<_>>(), [Source::Local.tag()]);
         assert!(p.error.take().is_some_and(|e| e.contains("real places")));
         p.tick(&ctx, view, 1.0, false);
         assert!(p.error.is_none() && p.rx.is_none(), "said once, nothing asked");
+    }
+
+    #[test]
+    fn panoramax_links_on_the_server_of_the_settings() {
+        let url = || format!("{PANORAMAX}/#focus=pic&pic=5c3032f9");
+        assert_eq!(on_panoramax_server(url(), "explore.panoramax.fr"), "https://explore.panoramax.fr/#focus=pic&pic=5c3032f9");
+        assert_eq!(on_panoramax_server(url(), ""), url());
+        let other = "https://explore.panoramax.fr/?annot=1".to_string();
+        assert_eq!(on_panoramax_server(other.clone(), "panoramax.openstreetmap.fr"), other);
+        let lookalike = format!("{PANORAMAX}.example.com/x");
+        assert_eq!(on_panoramax_server(lookalike.clone(), "explore.panoramax.fr"), lookalike);
+    }
+
+    #[test]
+    fn your_photos_go_with_their_layer() {
+        let at = LatLon::from_degrees(0.0, 0.0);
+        let mine = Photo { source: Source::Local.tag(), id: "b".into(), at, ..Default::default() };
+        let mut p = Photos {
+            layers: vec![(Source::Panoramax, true), (Source::Local, true)],
+            local: vec![mine.clone()],
+            photos: vec![Photo { source: Source::Panoramax.tag(), id: "a".into(), at, ..Default::default() }, mine],
+            ..Default::default()
+        };
+        p.set_visible(Source::Local, false);
+        assert_eq!(p.photos.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["a"]);
+        p.set_visible(Source::Local, true);
+        assert_eq!(p.photos.len(), 2);
+        p.remove(Source::Local);
+        assert_eq!(p.photos.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["a"]);
+        assert!(p.local.is_empty());
     }
 
     #[test]
@@ -816,10 +859,10 @@ mod tests {
         let token = std::env::var("MAPACHE_MAPILLARY_TOKEN").expect("MAPACHE_MAPILLARY_TOKEN");
         let b = BBox::from_degrees(19.425, -99.145, 19.440, -99.120);
         let (photos, warning) = fetch(b, Some(PANORAMAX.into()), Some((token, Default::default()))).unwrap();
-        let mly = photos.iter().filter(|p| p.source == "Mapillary").count();
+        let mly = photos.iter().filter(|p| p.source == Source::Mapillary.tag()).count();
         eprintln!("{} photos, {mly} from Mapillary, warning {warning:?}", photos.len());
         assert!(mly > 0, "no Mapillary photos; warning {warning:?}");
-        let first = photos.iter().find(|p| p.source == "Mapillary").unwrap();
+        let first = photos.iter().find(|p| p.source == Source::Mapillary.tag()).unwrap();
         let url = mapillary_picture(first.image.strip_prefix("mapillary:").unwrap(), &std::env::var("MAPACHE_MAPILLARY_TOKEN").unwrap()).unwrap();
         assert!(url.starts_with("https://"), "{url}");
     }

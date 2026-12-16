@@ -1174,15 +1174,11 @@ impl App {
                             }
                             mapache_tools::ParamKind::Choice { default, options } => {
                                 let v = params.get(spec.name).and_then(Value::as_str).unwrap_or(default).to_string();
-                                let label = options.iter().find(|o| o.0 == v).map_or(v.clone(), |o| tr(o.1).to_string());
-                                egui::ComboBox::from_id_salt(("adjust_choice", spec.name)).selected_text(label).show_ui(ui, |ui| {
-                                    for (value, name) in options.iter() {
-                                        if ui.selectable_label(v == *value, tr(name)).clicked() && v != *value {
-                                            params[spec.name] = json!(value);
-                                            changed = true;
-                                        }
-                                    }
-                                });
+                                let named: Vec<(&str, &str)> = options.iter().map(|(value, name)| (*value, tr(name))).collect();
+                                if let Some(value) = crate::ui::segmented_pick(ui, v.as_str(), &named) {
+                                    params[spec.name] = json!(value);
+                                    changed = true;
+                                }
                             }
                         }
                         ui.end_row();
@@ -4256,11 +4252,7 @@ impl eframe::App for App {
                     ui.add_enabled(enabled, b).on_hover_text(tip).on_disabled_hover_text(tip).clicked()
                 };
                 ui.spacing_mut().item_spacing.x = 4.0;
-                let group = |ui: &mut egui::Ui| {
-                    let (r, _) = ui.allocate_exact_size(Vec2::new(theme::space::L, 28.0), egui::Sense::hover());
-                    let color = ui.visuals().weak_text_color().gamma_multiply(0.6);
-                    ui.painter().line_segment([egui::pos2(r.center().x, r.top() + 4.0), egui::pos2(r.center().x, r.bottom() - 4.0)], egui::Stroke::new(1.0, color));
-                };
+                let group = theme::bar_line;
                 if tool_button(ui, "folder-open", &key_tip(tr("Open…"), "app.open_dialog"), true) {
                     app_cmds.push("app.open_dialog");
                 }
@@ -4393,7 +4385,7 @@ impl eframe::App for App {
                 .scope_builder(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
                     let mut cut = None;
                     for (conn, client) in self.agents.as_ref().map(agent::Agents::connected).unwrap_or_default() {
-                        if ui.small_button(tr("Disconnect")).on_hover_text(tr("Stop this AI agent (its edits stay, and can be undone)")).clicked() {
+                        if ui.button(tr("Disconnect")).on_hover_text(tr("Stop this AI agent (its edits stay, and can be undone)")).clicked() {
                             cut = Some(conn);
                         }
                         ui.label(RichText::new(icons::with("bot", &trf("{client} connected", &[("client", &client)]))).color(ui.visuals().strong_text_color()));
@@ -4553,6 +4545,7 @@ impl eframe::App for App {
             crate::ui::right_panel("props").frame(theme::panel_frame(ui.style())).default_size(340.0).min_size(310.0).show(ui, |ui| {
                 calls.extend(ui.scope(|ui| self.props.isolated(ui, &self.editor)).inner);
                 self.props.photo_layers = !self.photos.layers.is_empty();
+                self.props.panoramax.clone_from(&self.settings.panoramax_server);
                 self.props.photos_near = self.photos_along_selection();
                 self.props.drag_pans = self.map.drag_pans;
                 self.props.pad_pans = self.map.pad_pans;
@@ -4728,9 +4721,7 @@ impl eframe::App for App {
                                 let mut last_group = None;
                                 for &(g, i) in col {
                                     if last_group.is_some_and(|l| l != g) {
-                                        let (r, _) = ui.allocate_exact_size(Vec2::new(theme::control::BTN_TOOLBAR, theme::space::L), egui::Sense::hover());
-                                        let color = ui.visuals().weak_text_color().gamma_multiply(0.6);
-                                        ui.painter().line_segment([egui::pos2(r.left() + 4.0, r.center().y), egui::pos2(r.right() - 4.0, r.center().y)], egui::Stroke::new(1.0, color));
+                                        theme::strip_line(ui);
                                     }
                                     last_group = Some(g);
                                     let (id, name, key, icon) = &groups[g][i];
@@ -5099,7 +5090,7 @@ impl eframe::App for App {
                         ui.add_space(theme::space::S);
                         ui.horizontal(|ui| {
                             ui.label(theme::hint(tr("It may be busy.")));
-                            if ui.small_button(icons::with("refresh-cw", tr("Try another instance"))).on_hover_text(tr("Ask the next Overpass instance (Settings → Services sets which first)")).clicked() {
+                            if ui.button(icons::with("refresh-cw", tr("Try another instance"))).on_hover_text(tr("Ask the next Overpass instance (Settings → Services sets which first)")).clicked() {
                                 l.progress.skip();
                             }
                         });
