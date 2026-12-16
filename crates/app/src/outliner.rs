@@ -106,6 +106,7 @@ pub struct Outliner {
     rels_filter: String,
     rels_cache: rustc_hash::FxHashMap<u64, RelTree>,
     rels_unfolded: rustc_hash::FxHashSet<(u64, mapache_core::RelIdx)>,
+    rels_kinds_open: rustc_hash::FxHashSet<(u64, String)>,
     pub hover: Vec<mapache_core::Prim>,
     pub note_hover: Option<i64>,
     notes_open: rustc_hash::FxHashSet<NoteGroup>,
@@ -129,6 +130,40 @@ struct RelTree {
     rows: Vec<RelRow>,
     children: Vec<Vec<usize>>,
     roots: Vec<usize>,
+    groups: Vec<RelGroup>,
+}
+
+struct RelGroup {
+    kind: String,
+    icon: &'static str,
+    rows: Vec<usize>,
+}
+
+const SHORT_LIST: usize = 12;
+
+fn kind_groups(rows: &[RelRow]) -> Vec<RelGroup> {
+    if rows.len() <= SHORT_LIST {
+        return Vec::new();
+    }
+    let mut at: rustc_hash::FxHashMap<&str, usize> = Default::default();
+    let mut groups: Vec<RelGroup> = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        let g = *at.entry(&row.kind).or_insert_with(|| {
+            groups.push(RelGroup { kind: row.kind.clone(), icon: row.icon, rows: Vec::new() });
+            groups.len() - 1
+        });
+        groups[g].rows.push(i);
+    }
+    if groups.len() < 2 {
+        return Vec::new();
+    }
+    groups.sort_by_cached_key(|g| g.kind.to_lowercase());
+    groups
+}
+
+enum Shown {
+    Kind(usize, usize, Option<bool>),
+    Rel(usize, usize, bool, bool),
 }
 
 struct RelRow {
@@ -177,6 +212,7 @@ impl Default for Outliner {
             rels_filter: String::new(),
             rels_cache: Default::default(),
             rels_unfolded: Default::default(),
+            rels_kinds_open: Default::default(),
             hover: Vec::new(),
             note_hover: None,
             notes_open: Default::default(),
@@ -212,6 +248,7 @@ impl Outliner {
         self.rels_cache.retain(|uid, _| live.contains(uid));
         self.rels_open.retain(|uid| live.contains(uid));
         self.rels_unfolded.retain(|(uid, _)| live.contains(uid));
+        self.rels_kinds_open.retain(|(uid, _)| live.contains(uid));
     }
 
     fn change_count(&mut self, editor: &Editor, ctx: &egui::Context) -> usize {
@@ -1029,7 +1066,7 @@ impl Outliner {
         let fresh = self.rels_cache.get(&l.uid).is_some_and(|c| c.generation == ds.generation() && c.lang == lang && (c.built || !open));
         if !fresh && !open {
             let count = ds.relation_indices().filter(|&r| ds.is_live(mapache_core::Prim::Relation(r))).count();
-            let tree = RelTree { generation: ds.generation(), lang, count, built: false, rows: Vec::new(), children: Vec::new(), roots: Vec::new() };
+            let tree = RelTree { generation: ds.generation(), lang, count, built: false, rows: Vec::new(), children: Vec::new(), roots: Vec::new(), groups: Vec::new() };
             self.rels_cache.insert(l.uid, tree);
         } else if !fresh {
             let mut rows: Vec<RelRow> = ds
@@ -1070,7 +1107,8 @@ impl Outliner {
             }
             roots.extend((0..rows.len()).filter(|&i| !seen[i]));
             roots.sort_unstable();
-            self.rels_cache.insert(l.uid, RelTree { generation: ds.generation(), lang, count: rows.len(), built: true, rows, children, roots });
+            let groups = kind_groups(&rows);
+            self.rels_cache.insert(l.uid, RelTree { generation: ds.generation(), lang, count: rows.len(), built: true, rows, children, roots, groups });
         }
         let tree = &self.rels_cache[&l.uid];
         let rows = &tree.rows;
@@ -1097,26 +1135,46 @@ impl Outliner {
             return;
         }
         let indent = crate::theme::space::XL + crate::theme::space::L;
-        if rows.len() > 12 {
+        if rows.len() > SHORT_LIST {
             ui.horizontal(|ui| {
                 ui.add_space(indent);
                 crate::ui::search_field(ui, &mut self.rels_filter, tr("Filter relations"), ui.available_width());
             });
         }
         let q = crate::i18n::Search::new(&self.rels_filter);
-        let mut shown: Vec<(usize, usize, bool, bool)> = Vec::new();
-        if !q.is_empty() {
-            shown.extend((0..rows.len()).filter(|&i| q.finds(&rows[i].key)).map(|i| (i, 0, false, false)));
-        } else {
-            let mut stack: Vec<(usize, usize, Vec<usize>)> = tree.roots.iter().rev().map(|&i| (i, 0, Vec::new())).collect();
+        let mut shown: Vec<Shown> = Vec::new();
+        let tree_from = |shown: &mut Vec<Shown>, starts: &[usize], top: usize| {
+            let mut stack: Vec<(usize, usize, Vec<usize>)> = starts.iter().rev().map(|&i| (i, top, Vec::new())).collect();
             while let Some((i, depth, path)) = stack.pop() {
                 let kids: Vec<usize> = tree.children[i].iter().copied().filter(|c| !path.contains(c) && *c != i).collect();
                 let unfolded = self.rels_unfolded.contains(&(l.uid, rows[i].rel));
-                shown.push((i, depth, !kids.is_empty(), unfolded));
-                if unfolded && depth < 8 {
+                shown.push(Shown::Rel(i, depth, !kids.is_empty(), unfolded));
+                if unfolded && depth < top + 8 {
                     let mut p = path.clone();
                     p.push(i);
                     stack.extend(kids.iter().rev().map(|&c| (c, depth + 1, p.clone())));
+                }
+            }
+        };
+        match (q.is_empty(), tree.groups.is_empty()) {
+            (true, true) => tree_from(&mut shown, &tree.roots, 0),
+            (true, false) => {
+                for (g, group) in tree.groups.iter().enumerate() {
+                    let unfolded = self.rels_kinds_open.contains(&(l.uid, group.kind.clone()));
+                    shown.push(Shown::Kind(g, group.rows.len(), Some(unfolded)));
+                    if unfolded {
+                        tree_from(&mut shown, &group.rows, 1);
+                    }
+                }
+            }
+            (false, true) => shown.extend((0..rows.len()).filter(|&i| q.finds(&rows[i].key)).map(|i| Shown::Rel(i, 0, false, false))),
+            (false, false) => {
+                for (g, group) in tree.groups.iter().enumerate() {
+                    let found: Vec<usize> = group.rows.iter().copied().filter(|&i| q.finds(&rows[i].key)).collect();
+                    if !found.is_empty() {
+                        shown.push(Shown::Kind(g, found.len(), None));
+                        shown.extend(found.into_iter().map(|i| Shown::Rel(i, 1, false, false)));
+                    }
                 }
             }
         }
@@ -1132,8 +1190,37 @@ impl Outliner {
         let web = l.server().map_or_else(|| editor.download_server.web.clone(), |w| w.to_string());
         let mut hover = None;
         let mut fold: Option<mapache_core::RelIdx> = None;
+        let mut fold_kind: Option<usize> = None;
+        let lead = indent - crate::theme::space::L - crate::theme::space::S;
         crate::theme::virtual_rows(ui, ROW_H, shown.len(), |ui, k| {
-            let (i, depth, has_kids, unfolded) = shown[k];
+            let (i, depth, has_kids, unfolded) = match shown[k] {
+                Shown::Rel(i, depth, has_kids, unfolded) => (i, depth, has_kids, unfolded),
+                Shown::Kind(g, n, unfolded) => {
+                    let group = &tree.groups[g];
+                    let (rect, resp) = crate::theme::row(ui, ROW_H, false);
+                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(crate::theme::space::S, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                    child.spacing_mut().item_spacing.x = 6.0;
+                    child.add_space(lead);
+                    match unfolded {
+                        Some(open) => {
+                            plain(&mut child, RichText::new(icons::icon(if open { "chevron-down" } else { "chevron-right" })).weak().size(crate::theme::size::ROW_ICON));
+                            if resp.clicked() {
+                                fold_kind = Some(g);
+                            }
+                        }
+                        None => {
+                            child.add_space(crate::theme::size::ROW_ICON);
+                        }
+                    }
+                    plain(&mut child, RichText::new(icons::icon(group.icon)).weak().size(crate::theme::size::ROW_ICON));
+                    let mut job = egui::text::LayoutJob::default();
+                    let font = egui::TextStyle::Body.resolve(child.style());
+                    job.append(&group.kind, 0.0, egui::TextFormat::simple(font.clone(), child.visuals().text_color()));
+                    job.append(&n.to_string(), 6.0, egui::TextFormat::simple(font, child.visuals().weak_text_color()));
+                    child.add(egui::Label::new(job).truncate().selectable(false));
+                    return;
+                }
+            };
             let row = &rows[i];
             let p = mapache_core::Prim::Relation(row.rel);
             let selected = selection.contains(&p);
@@ -1167,7 +1254,7 @@ impl Outliner {
             }
             let mut child = child.new_child(egui::UiBuilder::new().max_rect(child.available_rect_before_wrap()).layout(egui::Layout::left_to_right(egui::Align::Center)));
             child.spacing_mut().item_spacing.x = 6.0;
-            child.add_space(indent - crate::theme::space::L - crate::theme::space::S + depth as f32 * crate::theme::space::L);
+            child.add_space(lead + depth as f32 * crate::theme::space::L);
             let chevron = RichText::new(icons::icon(if unfolded { "chevron-down" } else { "chevron-right" })).size(crate::theme::size::ROW_ICON).weak();
             if has_kids {
                 let n = tree.children[i].len();
@@ -1211,6 +1298,12 @@ impl Outliner {
             let key = (l.uid, r);
             if !self.rels_unfolded.remove(&key) {
                 self.rels_unfolded.insert(key);
+            }
+        }
+        if let Some(g) = fold_kind {
+            let key = (l.uid, tree.groups[g].kind.clone());
+            if !self.rels_kinds_open.remove(&key) {
+                self.rels_kinds_open.insert(key);
             }
         }
     }
@@ -1612,16 +1705,32 @@ mod tests {
     }
 
     #[test]
+    fn relations_grouped_by_kind() {
+        let row = |i: u32, kind: &str| RelRow { rel: mapache_core::RelIdx(i), icon: "network", name: format!("r{i}"), kind: kind.into(), key: String::new(), missing: 0 };
+        let kinds = ["Bus Route", "Library", "street", "Bus Route", "Route Master"];
+        let rows: Vec<RelRow> = (0..SHORT_LIST as u32 + 1).map(|i| row(i, kinds[i as usize % kinds.len()])).collect();
+        let groups = kind_groups(&rows);
+        assert_eq!(groups.iter().map(|g| g.kind.as_str()).collect::<Vec<_>>(), ["Bus Route", "Library", "Route Master", "street"]);
+        assert_eq!(groups[0].rows, [0, 3, 5, 8, 10]);
+        assert_eq!(groups.iter().map(|g| g.rows.len()).sum::<usize>(), rows.len());
+        assert!(kind_groups(&rows[..SHORT_LIST]).is_empty());
+        let one: Vec<RelRow> = (0..SHORT_LIST as u32 + 1).map(|i| row(i, "Bus Route")).collect();
+        assert!(kind_groups(&one).is_empty());
+    }
+
+    #[test]
     fn a_closed_layers_relations_are_let_go() {
         let mut o = Outliner::default();
         for uid in [1, 2] {
-            o.rels_cache.insert(uid, RelTree { generation: 0, lang: "en", count: 0, built: false, rows: Vec::new(), children: Vec::new(), roots: Vec::new() });
+            o.rels_cache.insert(uid, RelTree { generation: 0, lang: "en", count: 0, built: false, rows: Vec::new(), children: Vec::new(), roots: Vec::new(), groups: Vec::new() });
             o.rels_open.insert(uid);
             o.rels_unfolded.insert((uid, mapache_core::RelIdx(0)));
+            o.rels_kinds_open.insert((uid, "Bus Route".into()));
         }
         o.forget_closed(&[2]);
         assert_eq!(o.rels_cache.keys().copied().collect::<Vec<_>>(), [2]);
         assert_eq!(o.rels_open.iter().copied().collect::<Vec<_>>(), [2]);
         assert_eq!(o.rels_unfolded.iter().map(|k| k.0).collect::<Vec<_>>(), [2]);
+        assert_eq!(o.rels_kinds_open.iter().map(|k| k.0).collect::<Vec<_>>(), [2]);
     }
 }

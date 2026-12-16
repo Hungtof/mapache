@@ -315,7 +315,11 @@ resultado en vivo.
 
 Bajo cada capa de datos en **Capas**, **Relaciones** muestra un árbol de
 relaciones: haz clic para seleccionar una, doble clic para encuadrarla o
-pulsa el botón de enfoque para aislarla en el mapa.
+pulsa el botón de enfoque para aislarla en el mapa. Cuando son muchas y
+de más de un tipo (Ruta de bus, Biblioteca…), se agrupan por tipo:
+despliega un tipo para ver todas sus relaciones, también las que están
+dentro de otra (una ruta aparece además bajo su ruta maestra). Al
+filtrar, las coincidencias aparecen bajo su tipo.
 
 ### Inspeccionar y ordenar miembros
 

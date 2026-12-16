@@ -446,8 +446,50 @@ fn fill_multipolygon(ds: &DataSet, r: mapache_core::RelIdx, color: [u8; 4], loca
     }
 }
 
+struct WayPrep {
+    vis: Visibility,
+    fills: Vec<(RelIdx, style::Rgba, usize)>,
+    look: Option<crate::mapcss::WayLook>,
+}
+
+fn prep_way(ds: &DataSet, look: &Look, filtering: bool, i: u32) -> Option<WayPrep> {
+    if i as usize >= ds.way_count() {
+        return None;
+    }
+    let w = WayIdx(i);
+    let way = ds.way(w);
+    if !way.meta.is_live() || way.nodes.len() < 2 {
+        return None;
+    }
+    let vis = if filtering { look.filters.visibility(ds, Prim::Way(w)) } else { Visibility::Normal };
+    if vis == Visibility::Hidden {
+        return None;
+    }
+    let mut fills = Vec::new();
+    for &r in ds.relations_of(Prim::Way(w)) {
+        if mp_anchor(ds, r) != Some(w) {
+            continue;
+        }
+        let rp = Prim::Relation(r);
+        let rv = if filtering { look.filters.visibility(ds, rp) } else { Visibility::Normal };
+        if rv == Visibility::Hidden {
+            continue;
+        }
+        if let Some(mut fill) = look.style.multipolygon_fill_at(ds, rp, look.zoom).filter(|f| f[3] > 0) {
+            if rv == Visibility::Dimmed {
+                fill = style::dim(fill);
+            }
+            let layer = look.style.way_at(ds, rp, look.zoom).map(|s| s.layer).unwrap_or(style::layer::LANDUSE) as usize;
+            fills.push((r, fill, layer.min(LAYERS - 1)));
+        }
+    }
+    Some(WayPrep { vis, fills, look: look.style.way_at(ds, Prim::Way(w), look.zoom) })
+}
+
 fn build_segs(ds: &DataSet, look: &Look, origin: EastNorth, ways: &[u32]) -> SegChunk {
+    use rayon::prelude::*;
     let filtering = look.filters.is_active();
+    let preps: Vec<Option<WayPrep>> = ways.par_iter().map(|&i| prep_way(ds, look, filtering, i)).collect();
     let mut per_layer: [Vec<Seg>; LAYERS] = Default::default();
     let mut casings: [Vec<Seg>; LAYERS] = Default::default();
     let mut line_order: [Vec<f32>; LAYERS] = Default::default();
@@ -461,39 +503,15 @@ fn build_segs(ds: &DataSet, look: &Look, origin: EastNorth, ways: &[u32]) -> Seg
     let mut ring: Vec<[f64; 2]> = Vec::new();
     let mut bbox = LocalBox::EMPTY;
     let mut filled = Vec::new();
-    for &i in ways {
-        if i as usize >= ds.way_count() {
-            continue;
+    for (&i, prep) in ways.iter().zip(preps) {
+        let Some(WayPrep { vis, fills: mps, look: st }) = prep else { continue };
+        let way = ds.way(WayIdx(i));
+        for (r, fill, layer) in mps {
+            let (verts, idx) = &mut fills[layer];
+            fill_multipolygon(ds, r, fill, &local, verts, idx, &mut bbox);
+            filled.push(r);
         }
-        let w = WayIdx(i);
-        let way = ds.way(w);
-        if !way.meta.is_live() || way.nodes.len() < 2 {
-            continue;
-        }
-        let vis = if filtering { look.filters.visibility(ds, Prim::Way(w)) } else { Visibility::Normal };
-        if vis == Visibility::Hidden {
-            continue;
-        }
-        for &r in ds.relations_of(Prim::Way(w)) {
-            if mp_anchor(ds, r) != Some(w) {
-                continue;
-            }
-            let rp = Prim::Relation(r);
-            let rv = if filtering { look.filters.visibility(ds, rp) } else { Visibility::Normal };
-            if rv == Visibility::Hidden {
-                continue;
-            }
-            if let Some(mut fill) = look.style.multipolygon_fill_at(ds, rp, look.zoom).filter(|f| f[3] > 0) {
-                if rv == Visibility::Dimmed {
-                    fill = style::dim(fill);
-                }
-                let layer = look.style.way_at(ds, rp, look.zoom).map(|s| s.layer).unwrap_or(style::layer::LANDUSE) as usize;
-                let (verts, idx) = &mut fills[layer.min(LAYERS - 1)];
-                fill_multipolygon(ds, r, fill, &local, verts, idx, &mut bbox);
-                filled.push(r);
-            }
-        }
-        let Some(st) = look.style.way_at(ds, Prim::Way(w), look.zoom) else { continue };
+        let Some(st) = st else { continue };
         let mut color = st.color;
         let new_halo = (look.highlight_new && way.meta.is_new()).then(|| {
             let c = look.style.palette.new;

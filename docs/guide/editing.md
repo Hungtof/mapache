@@ -291,7 +291,11 @@ parameters and watch the result update live.
 
 Under each data layer in **Layers**, **Relations** shows a tree of
 relations: click to select, double-click to frame, or click the focus
-button to isolate that relation on the map.
+button to isolate that relation on the map. When there are many, of more
+than one kind (Bus Route, Library…), they are grouped by kind: unfold a
+kind to see all of its relations, including those inside another relation
+(a route also appears under its route master). The filter field shows
+the matches under their kinds.
 
 ### Inspecting and sorting members
 

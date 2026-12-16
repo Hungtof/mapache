@@ -228,19 +228,23 @@ fn recent_files(ui: &mut egui::Ui, list: &[Recent], out: &mut Vec<StartOut>) {
     for r in list.iter().take(8) {
         let name = r.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let there = r.path.exists();
-        ui.horizontal(|ui| {
-            let b = ui.add_enabled(there, egui::Button::new(icons::with(file_icon(&r.path), &name)).frame(false).truncate());
-            let tip = if there { format!("{}\n{}", r.path.display(), autosave::ago(r.at)) } else { trf("{path} isn't there any more", &[("path", &r.path.display().to_string())]) };
-            if b.on_hover_text(&tip).on_disabled_hover_text(&tip).clicked() {
-                out.push(StartOut::Open(r.path.clone()));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        list_row(
+            ui,
+            out,
+            |ui, out| {
                 if !there && theme::icon_button(ui, "x").on_hover_text(tr("Take it out of the list")).clicked() {
                     out.push(StartOut::Forget(r.path.clone()));
                 }
                 ui.label(egui::RichText::new(autosave::ago(r.at)).weak().small());
-            });
-        });
+            },
+            |ui, out| {
+                let b = ui.add_enabled(there, egui::Button::new(icons::with(file_icon(&r.path), &name)).frame(false).truncate());
+                let tip = if there { format!("{}\n{}", r.path.display(), autosave::ago(r.at)) } else { trf("{path} isn't there any more", &[("path", &r.path.display().to_string())]) };
+                if b.on_hover_text(&tip).on_disabled_hover_text(&tip).clicked() {
+                    out.push(StartOut::Open(r.path.clone()));
+                }
+            },
+        );
     }
 }
 
@@ -257,15 +261,28 @@ fn recent_downloads(ui: &mut egui::Ui, list: &[RecentDownload], out: &mut Vec<St
     }
     for d in list.iter().take(8) {
         let icon = if d.action == "osm.download_query" { "search" } else { "square-dashed" };
-        ui.horizontal(|ui| {
-            if ui.add(egui::Button::new(icons::with(icon, &d.label)).frame(false).truncate()).on_hover_text(tr("Download it again")).clicked() {
-                out.push(StartOut::Download(d.clone()));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        list_row(
+            ui,
+            out,
+            |ui, _| {
                 ui.label(egui::RichText::new(autosave::ago(d.at)).weak().small());
-            });
-        });
+            },
+            |ui, out| {
+                if ui.add(egui::Button::new(icons::with(icon, &d.label)).frame(false).truncate()).on_hover_text(tr("Download it again")).clicked() {
+                    out.push(StartOut::Download(d.clone()));
+                }
+            },
+        );
     }
+}
+
+fn list_row(ui: &mut egui::Ui, out: &mut Vec<StartOut>, right: impl FnOnce(&mut egui::Ui, &mut Vec<StartOut>), left: impl FnOnce(&mut egui::Ui, &mut Vec<StartOut>)) {
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            right(ui, out);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| left(ui, out));
+        });
+    });
 }
 
 fn footer(ui: &mut egui::Ui, show: bool, out: &mut Vec<StartOut>) {

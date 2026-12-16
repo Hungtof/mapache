@@ -148,13 +148,92 @@ impl Default for Palette {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+struct RuleIndex {
+    by_tag: FxHashMap<String, FxHashMap<String, Vec<u32>>>,
+    by_key: FxHashMap<String, Vec<u32>>,
+    keyless: Vec<u32>,
+}
+
+impl RuleIndex {
+    fn add(&mut self, i: u32, selectors: &[&Selector]) {
+        let needs: Vec<Option<(&str, Option<&str>)>> = selectors
+            .iter()
+            .map(|s| {
+                let tag = s.conds.iter().find_map(|c| match c {
+                    Cond::Eq(k, v) => Some((k.as_str(), Some(v.as_str()))),
+                    _ => None,
+                });
+                tag.or_else(|| s.conds.iter().find_map(Cond::required_key).map(|k| (k, None)))
+            })
+            .collect();
+        let classes = selectors.iter().any(|s| s.conds.iter().any(|c| matches!(c, Cond::Class(..))));
+        if needs.iter().all(Option::is_some) && !classes {
+            let mut needs: Vec<(&str, Option<&str>)> = needs.into_iter().flatten().collect();
+            needs.sort_unstable();
+            needs.dedup();
+            for (k, v) in needs {
+                match v {
+                    Some(v) => self.by_tag.entry(k.to_string()).or_default().entry(v.to_string()).or_default().push(i),
+                    None => self.by_key.entry(k.to_string()).or_default().push(i),
+                }
+            }
+        } else {
+            self.keyless.push(i);
+        }
+    }
+
+    fn candidates(&self, tags: &[(&str, &str)]) -> Vec<u32> {
+        let mut cand = self.keyless.clone();
+        let mut tmp = Vec::new();
+        for (k, v) in tags {
+            if let Some(rules) = self.by_key.get(*k) {
+                merge_sorted(&mut cand, rules, &mut tmp);
+            }
+            if let Some(rules) = self.by_tag.get(*k).and_then(|m| m.get(*v)) {
+                merge_sorted(&mut cand, rules, &mut tmp);
+            }
+        }
+        cand
+    }
+}
+
+fn merge_sorted(acc: &mut Vec<u32>, add: &[u32], tmp: &mut Vec<u32>) {
+    if acc.is_empty() {
+        acc.extend_from_slice(add);
+        return;
+    }
+    tmp.clear();
+    tmp.reserve(acc.len() + add.len());
+    let (mut i, mut j) = (0, 0);
+    while i < acc.len() && j < add.len() {
+        match acc[i].cmp(&add[j]) {
+            std::cmp::Ordering::Less => {
+                tmp.push(acc[i]);
+                i += 1;
+            }
+            std::cmp::Ordering::Greater => {
+                tmp.push(add[j]);
+                j += 1;
+            }
+            std::cmp::Ordering::Equal => {
+                tmp.push(acc[i]);
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    tmp.extend_from_slice(&acc[i..]);
+    tmp.extend_from_slice(&add[j..]);
+    std::mem::swap(acc, tmp);
+}
+
 #[derive(Clone, Debug)]
 pub struct Style {
     pub title: String,
     pub palette: Palette,
     rules: Vec<Rule>,
-    by_key: FxHashMap<String, Vec<u32>>,
-    keyless: Vec<u32>,
+    parts: FxHashMap<String, RuleIndex>,
     pub skipped: usize,
     pub warnings: Vec<String>,
     pub uses_zoom: bool,
@@ -627,20 +706,17 @@ impl Style {
     }
 
     fn from_rules(title: String, palette: Palette, rules: Vec<Rule>, skipped: usize, warnings: Vec<String>, images: std::sync::Arc<FxHashMap<String, Vec<u8>>>) -> Style {
-        let mut by_key: FxHashMap<String, Vec<u32>> = FxHashMap::default();
-        let mut keyless = Vec::new();
-        for (i, r) in rules.iter().enumerate() {
-            let keys: Vec<Option<&str>> = r.selectors.iter().map(|s| s.conds.iter().find_map(Cond::required_key)).collect();
-            let classes = r.selectors.iter().any(|s| s.conds.iter().any(|c| matches!(c, Cond::Class(..))));
-            if keys.iter().all(Option::is_some) && !classes {
-                let mut ks: Vec<&str> = keys.into_iter().flatten().collect();
-                ks.sort_unstable();
-                ks.dedup();
-                for k in ks {
-                    by_key.entry(k.to_string()).or_default().push(i as u32);
+        let mut subparts: Vec<String> = rules.iter().flat_map(|r| r.selectors.iter().map(|s| s.subpart.clone())).filter(|s| s != "default" && s != "*").collect();
+        subparts.sort();
+        subparts.dedup();
+        let mut parts: FxHashMap<String, RuleIndex> = FxHashMap::default();
+        for part in std::iter::once("default").chain(subparts.iter().map(String::as_str)).chain(["*"]) {
+            let index = parts.entry(part.to_string()).or_default();
+            for (i, r) in rules.iter().enumerate() {
+                let selectors: Vec<&Selector> = r.selectors.iter().filter(|s| s.subpart == part || s.subpart == "*").collect();
+                if !selectors.is_empty() {
+                    index.add(i as u32, &selectors);
                 }
-            } else {
-                keyless.push(i as u32);
             }
         }
         let draws = |p: &Props| p.color.is_some() || p.width.is_some() || p.opacity.is_some() || p.z.is_some() || p.fill.is_some() || p.fill_opacity.is_some() || p.symbol_color.is_some() || p.symbol_size.is_some() || p.hidden.is_some() || p.casing_width.is_some() || p.casing_color.is_some() || p.dashes.is_some() || p.symbol_shape.is_some() || p.symbol_stroke_width.is_some() || p.dashes_bg.is_some() || p.fill_extent.is_some() || p.object_z.is_some();
@@ -663,10 +739,7 @@ impl Style {
         }
         look_breaks.sort_unstable();
         look_breaks.dedup();
-        let mut subparts: Vec<String> = rules.iter().flat_map(|r| r.selectors.iter().map(|s| s.subpart.clone())).filter(|s| s != "default" && s != "*").collect();
-        subparts.sort();
-        subparts.dedup();
-        Style { title, palette, rules, by_key, keyless, skipped, warnings, uses_zoom, zoom_breaks, look_breaks, images, subparts, settings: Vec::new() }
+        Style { title, palette, rules, parts, skipped, warnings, uses_zoom, zoom_breaks, look_breaks, images, subparts, settings: Vec::new() }
     }
 
     pub fn with_images(mut self, images: FxHashMap<String, Vec<u8>>) -> Style {
@@ -692,14 +765,8 @@ impl Style {
     }
 
     fn cascade_part(&self, ds: &DataSet, p: Prim, tags: &[(&str, &str)], zoom: Option<u8>, part: &str, base: Option<&Props>) -> Props {
-        let mut cand: Vec<u32> = self.keyless.clone();
-        for (k, _) in tags {
-            if let Some(v) = self.by_key.get(*k) {
-                cand.extend_from_slice(v);
-            }
-        }
-        cand.sort_unstable();
-        cand.dedup();
+        let Some(index) = self.parts.get(part).or_else(|| self.parts.get("*")) else { return Props::default() };
+        let cand = index.candidates(tags);
         let mut classes: Vec<&str> = Vec::new();
         let mut out = Props::default();
         let read = |out: &Props, k: &str, sub: &str| match (sub, base) {
@@ -710,7 +777,7 @@ impl Style {
             let r = &self.rules[i as usize];
             let prop = |k: &str, sub: &str| read(&out, k, sub);
             let hit = r.selectors.iter().any(|s| {
-                (s.subpart == part || s.subpart == "*") && zoom.is_none_or(|z| z >= s.zoom.0 && z <= s.zoom.1) && s.matches_with(ds, p, tags, &classes, &prop)
+                zoom.is_none_or(|z| z >= s.zoom.0 && z <= s.zoom.1) && (s.subpart == part || s.subpart == "*") && s.matches_with(ds, p, tags, &classes, &prop)
             });
             if hit {
                 out.apply(&r.props);
@@ -981,6 +1048,55 @@ mod tests {
         assert!(s.way(&ds, Prim::Way(hidden)).is_none());
         assert_eq!(s.way(&ds, Prim::Way(plain)).unwrap().color, rgb(0x777777));
         assert_eq!(s.node(&ds, Prim::Node(bench)).unwrap(), NodeLook { color: rgb(0x8fa8ff), size: 7.0, shape: 0, stroke: None });
+    }
+
+    #[test]
+    fn rules_found_by_subpart_and_tag_cascade_in_order() {
+        let s = Style::parse(
+            r#"
+            way[highway=primary] { color: #0000ff; width: 3; }
+            way[highway][lanes], way[railway=rail] { color: #00ff00; }
+            way[highway=secondary] { color: #ff0000; }
+            way::casing[highway=primary] { color: #111111; width: 5; z-index: -1; }
+            way::*[highway=primary][bridge] { color: #222222; }
+            way::edge[highway] { color: #333333; width: 1; }
+            "#,
+        )
+        .unwrap();
+        let mut ds = DataSet::new();
+        let m = |id| Meta { id, ..Default::default() };
+        let n: Vec<_> = (0..2).map(|i| ds.load_node(m(i + 1), Default::default(), LatLon::from_degrees(0.0, i as f64 * 0.001))).collect();
+        let mut way = |id, tags: &[(&str, &str)]| {
+            let t = ds.make_tags(tags.iter().copied());
+            Prim::Way(ds.load_way(m(id), t, vec![n[0], n[1]]))
+        };
+        let primary = way(10, &[("highway", "primary")]);
+        let laned = way(11, &[("highway", "primary"), ("lanes", "2")]);
+        let secondary = way(12, &[("highway", "secondary"), ("lanes", "2")]);
+        let rail = way(13, &[("railway", "rail")]);
+        let bridge = way(14, &[("highway", "primary"), ("bridge", "yes")]);
+        ds.finish_load();
+        let look = |p| s.way(&ds, p).unwrap();
+        let lines = |p| look(p).extra.iter().map(|e| (e.color, e.below)).collect::<Vec<_>>();
+        assert_eq!(look(primary).color, rgb(0x0000ff));
+        assert_eq!(look(laned).color, rgb(0x00ff00));
+        assert_eq!(look(secondary).color, rgb(0xff0000));
+        assert_eq!(look(rail).color, rgb(0x00ff00));
+        assert_eq!(lines(primary), [(rgb(0x111111), true), (rgb(0x333333), false)]);
+        assert_eq!(lines(secondary), [(rgb(0x333333), false)]);
+        assert!(lines(rail).is_empty());
+        assert_eq!(look(bridge).color, rgb(0x222222));
+        assert_eq!(lines(bridge), [(rgb(0x222222), true), (rgb(0x333333), false)]);
+    }
+
+    #[test]
+    fn sorted_lists_merge_without_repeats() {
+        let (mut acc, mut tmp) = (vec![1, 4, 7], Vec::new());
+        merge_sorted(&mut acc, &[2, 4, 9], &mut tmp);
+        assert_eq!(acc, [1, 2, 4, 7, 9]);
+        let mut empty = Vec::new();
+        merge_sorted(&mut empty, &[3, 5], &mut tmp);
+        assert_eq!(empty, [3, 5]);
     }
 
     #[test]
