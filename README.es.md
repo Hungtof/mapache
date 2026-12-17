@@ -174,6 +174,7 @@ y documentación 📖.
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/ShiauPa46"><img src="https://avatars.githubusercontent.com/u/175497877?v=4?s=80" width="80px;" alt="晓怕ShiauPa"/><br /><sub><b>晓怕ShiauPa</b></sub></a><br /><a href="#ideas-ShiauPa46" title="Ideas, Planning, & Feedback">💡</a></td>
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/LaoshuBaby"><img src="https://avatars.githubusercontent.com/u/42690037?v=4?s=80" width="80px;" alt="快乐的老鼠宝宝"/><br /><sub><b>快乐的老鼠宝宝</b></sub></a><br /><a href="#ideas-LaoshuBaby" title="Ideas, Planning, & Feedback">💡</a></td>
       <td align="center" valign="top" width="16.67%"><a href="https://github.com/hanming5"><img src="https://avatars.githubusercontent.com/u/249250047?v=4?s=80" width="80px;" alt="Han Ming"/><br /><sub><b>Han Ming</b></sub></a><br /><a href="https://github.com/oxcar/mapache/issues?q=author%3Ahanming5" title="Bug reports">🪲</a></td>
+      <td align="center" valign="top" width="16.67%"><a href="https://github.com/Hungtof"><img src="https://avatars.githubusercontent.com/u/370360852?v=4?s=80" width="80px;" alt="Hungtof"/><br /><sub><b>Hungtof</b></sub></a><br /><a href="https://github.com/oxcar/mapache/issues?q=author%3AHungtof" title="Bug reports">🪲</a></td>
     </tr>
   </tbody>
 </table>

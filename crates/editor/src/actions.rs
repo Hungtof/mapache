@@ -364,7 +364,7 @@ fn make_core_specs() -> Vec<ActionSpec> {
         spec("preset.apply", "Apply preset", "Presets", "Change the feature type of objects by applying a preset", None, &[("preset", "preset id", true), ("ids", IDS, false)], true),
         spec("data.get", "Get objects", "Data", "Return objects with their tags and geometry", None, &[("ids", IDS, false)], false),
         spec("data.changes", "Pending changes", "Data", "Counts what an upload would send: created, modified and deleted objects", None, &[], false),
-        spec("file.export_changes", "Export changes (osmChange)", "File", "Writes the pending changes as an .osc file", None, &[("path", "file path", true)], true),
+        spec("file.export_changes", "Export changes (osmChange)", "File", "Writes the pending changes as an .osc file, which says the server their objects came from (as a saved .osm does), so it reopens as that server's", None, &[("path", "file path", true)], true),
         spec("data.export_geojson", "Export as GeoJSON", "File", "Writes objects (default: the selection) as a GeoJSON file: a node as a point, a way as a line or an area, a multipolygon as a multipolygon, another relation as its members; tags as properties", None, &[("path", "file path", true), ("ids", "objects, e.g. [\"w12\", \"r3\"]; default: the selection", false)], false),
         spec("relation.add_member", "Add to relation", "Edit", "Add objects (default: the selection) to a relation", None, &[("relation", "relation id, e.g. \"r123\"", true), ("ids", IDS, false), ("role", "member role", false), ("roles", "a role for each of ids, in order (instead of role)", false), ("index", "position; default the end", false), ("connect", "true: in a route or waterway, new ways go where they join its ways (when that is one place), chained among themselves; else at the end", false)], true),
         spec("relation.remove_member", "Remove relation member", "Edit", "Remove the member at a position", None, &[("relation", "relation id", true), ("index", "member position", true)], true),
@@ -391,7 +391,7 @@ fn make_core_specs() -> Vec<ActionSpec> {
         spec("note.close", "Close a note", "Data", "Close an OSM note as resolved, with an optional comment", None, &[("id", "note id", true), ("text", "a closing comment", false), ACCOUNT], false),
         spec("note.reopen", "Reopen a note", "Data", "Reopen a closed OSM note, with an optional comment", None, &[("id", "note id", true), ("text", "why", false), ACCOUNT], false),
         spec("changeset.comment", "Comment on a changeset", "Data", "Add a comment to a changeset's discussion (needs the \"comment on changesets\" permission)", None, &[("id", "changeset id", true), ("text", "the comment", true), ACCOUNT], false),
-        spec("osm.match_server", "Check which server a file's data is from", "File", "For a layer read from a file that doesn't say its server: asks the server (default: the one uploads go to) for the objects an upload would touch (changed, deleted, and those new and changed ways and relations use); if all are there at the same versions, the layer is taken as that server's and can be uploaded there, else nothing changes and the answer lists those that differ", None, &[("server", "\"live\", \"dev\" or another server's key", false)], false),
+        spec("osm.match_server", "Check which server a file's data is from", "File", "For a layer read from a file that doesn't say its server: asks the server (default: the one uploads go to) for the objects an upload would touch (changed, deleted: at the same versions now) or use (those new and changed ways and relations use: there now), and for up to 100 of those the file keeps untouched, with the untouched ones it uses, as they were at the file's versions (the same tags, place, nodes, members); if all match, the layer is taken as that server's (it can be uploaded there, downloads go into it), else nothing changes and the answer lists those that differ. A file without versions (Overpass without metadata) and with nothing to upload can't be checked", None, &[("server", "\"live\", \"dev\" or another server's key", false)], false),
         spec("osm.update", "Update selection", "Data", "Downloads the server's current version of the selected objects (ways with their nodes): newer versions replace untouched objects, edited ones are kept (the upload checks them), and objects deleted on the server since are dropped when untouched and unused", None, &[("ids", "objects; default: the selection", false)], true),
         spec("osm.update_areas", "Update data", "Data", "Downloads the active layer's downloaded areas again, and runs again the queries that brought data into it, and merges them; untouched objects the new download of an area lacks are asked for by id and dropped if the server deleted them", None, &[], true),
         spec("osm.download_referrers", "Download parent ways and relations", "Data", "Downloads the ways and relations that use the selected objects (a node's ways and relations, a way's or relation's relations), ways with their nodes", None, &[("ids", "objects; default: the selection", false)], true),
@@ -503,10 +503,12 @@ impl Editor {
                 ds.server = Some(web);
                 let mut layer = Layer::new(name, ds, None);
                 layer.saved_at = Some(0);
+                let checkable = self.layer().is_some_and(|l| !l.ds.upload_never && crate::download::can_check(&l.ds));
                 let idx = self.add_layer(layer);
                 let why = match other {
                     Some(Some(from)) => format!(" (the active one has data from {})", crate::server_label(&from)),
-                    Some(None) => " (the active one has data from a file)".to_string(),
+                    Some(None) if checkable => format!(" (the active one has data from a file that doesn't say its server, so check it against {} first, from its menu in Layers)", crate::server_label(&server.web)),
+                    Some(None) => " (the active one has data from a file that doesn't say its server)".to_string(),
                     None => String::new(),
                 };
                 self.emit(Event::Message(format!("Downloaded {} nodes, {} ways from {} into a new layer{why}", counts.0, counts.1, crate::server_label(&server.web))));
@@ -2239,7 +2241,7 @@ impl Editor {
                             results.iter().all(|r| {
                                 let id = mapache_core::OsmId { kind: r.kind, id: r.old_id };
                                 let Some(p) = l.ds.find(id).filter(|p| pending.contains(p)) else { return false };
-                                r.old_id > 0 || sent.find(id).is_some_and(|q| same_as_sent(&l.ds, p, &sent, q))
+                                r.old_id > 0 || sent.find(id).is_some_and(|q| same_content(&l.ds, p, &sent, q))
                             })
                         });
                         if holds {
@@ -2744,7 +2746,7 @@ fn merged_selection(mut sel: Vec<Prim>, ids: impl IntoIterator<Item = Prim>, tog
     sel
 }
 
-fn same_as_sent(ds: &mapache_core::DataSet, p: mapache_core::Prim, sent: &mapache_core::DataSet, q: mapache_core::Prim) -> bool {
+pub(crate) fn same_content(ds: &mapache_core::DataSet, p: mapache_core::Prim, other: &mapache_core::DataSet, q: mapache_core::Prim) -> bool {
     use mapache_core::Prim;
     let tags = |d: &mapache_core::DataSet, x| {
         let mut t: Vec<(String, String)> = d.tag_pairs(x).map(|(k, v)| (k.to_string(), v.to_string())).collect();
@@ -2755,14 +2757,14 @@ fn same_as_sent(ds: &mapache_core::DataSet, p: mapache_core::Prim, sent: &mapach
     let members = |d: &mapache_core::DataSet, r| d.relation(r).members.iter().map(|m| (d.osm_id(m.prim), d.str(m.role).to_string())).collect::<Vec<_>>();
     let shape = match (p, q) {
         (Prim::Node(a), Prim::Node(b)) => {
-            let (a, b) = (ds.coord(a), sent.coord(b));
+            let (a, b) = (ds.coord(a), other.coord(b));
             (a.lat() - b.lat()).abs() < 1e-6 && (a.lon() - b.lon()).abs() < 1e-6
         }
-        (Prim::Way(a), Prim::Way(b)) => nodes(ds, a) == nodes(sent, b),
-        (Prim::Relation(a), Prim::Relation(b)) => members(ds, a) == members(sent, b),
+        (Prim::Way(a), Prim::Way(b)) => nodes(ds, a) == nodes(other, b),
+        (Prim::Relation(a), Prim::Relation(b)) => members(ds, a) == members(other, b),
         _ => false,
     };
-    shape && tags(ds, p) == tags(sent, q)
+    shape && tags(ds, p) == tags(other, q)
 }
 
 #[cfg(test)]
@@ -2787,12 +2789,12 @@ mod tests {
         let ds = &e.layer().unwrap().ds;
         let sent = mapache_io::osmchange::read_as_edits(&mapache_io::osmchange::to_string(ds, &ds.changes(), 1)).unwrap();
         let q = sent.find(id).unwrap();
-        assert!(same_as_sent(ds, ds.find(id).unwrap(), &sent, q));
+        assert!(same_content(ds, ds.find(id).unwrap(), &sent, q));
         for (lat, name) in [(0.002, "A"), (0.001, "B")] {
             let (other, oid) = point(lat, name);
             assert_eq!(oid, id);
             let ods = &other.layer().unwrap().ds;
-            assert!(!same_as_sent(ods, ods.find(oid).unwrap(), &sent, q), "{lat} {name}");
+            assert!(!same_content(ods, ods.find(oid).unwrap(), &sent, q), "{lat} {name}");
         }
     }
 
@@ -2808,12 +2810,12 @@ mod tests {
         let ds = &e.layer().unwrap().ds;
         let sent = mapache_io::osmchange::read_as_edits(&mapache_io::osmchange::to_string(ds, &ds.changes(), 1)).unwrap();
         let q = sent.find(id).unwrap();
-        assert!(same_as_sent(ds, ds.find(id).unwrap(), &sent, q));
+        assert!(same_content(ds, ds.find(id).unwrap(), &sent, q));
         let (mut other, oid) = way(json!([[0.0, 0.0], [0.0, 0.001]]));
         other.run_id("tool.reverse_way", Value::Null).unwrap();
         assert_eq!(oid, id);
         let ods = &other.layer().unwrap().ds;
-        assert!(!same_as_sent(ods, ods.find(oid).unwrap(), &sent, q));
+        assert!(!same_content(ods, ods.find(oid).unwrap(), &sent, q));
     }
 
     #[test]
@@ -3231,9 +3233,16 @@ mod tests {
 
     #[test]
     fn data_from_a_file_is_not_uploaded() {
+        let dev = mapache_io::osm_auth::Server::dev();
+        let file = |xml: &str| Layer::new("file", mapache_io::osm_xml::read(xml.as_bytes()).unwrap().0, None);
+        let changed = file("<osm version='0.6'><node id='5' lat='1' lon='1' version='1' action='modify'/></osm>");
+        assert!(changed.upload_blocker(&dev).unwrap().contains("file"));
+        let uses = file("<osm version='0.6'><node id='5' lat='1' lon='1' version='1'/><node id='-1' lat='2' lon='2'/><way id='-2'><nd ref='5'/><nd ref='-1'/></way></osm>");
+        assert!(uses.upload_blocker(&dev).unwrap().contains("file"));
+        let apart = file("<osm version='0.6'><node id='5' lat='1' lon='1' version='1'/><node id='-1' lat='2' lon='2'><tag k='amenity' v='bench'/></node></osm>");
+        assert!(apart.upload_blocker(&dev).is_none());
         let mut e = Editor::new();
-        e.add_layer(Layer::new("file", server_data(), None));
-        assert!(e.layer().unwrap().upload_blocker(&mapache_io::osm_auth::Server::dev()).unwrap().contains("file"));
+        e.add_layer(changed);
         e.layer_mut().unwrap().ds.upload_never = true;
         assert!(e.layer().unwrap().upload_blocker(&mapache_io::osm_auth::Server::dev()).unwrap().contains("never"));
     }

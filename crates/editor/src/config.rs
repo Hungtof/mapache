@@ -21,6 +21,8 @@ pub struct Settings {
     pub mapillary_token: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub panoramax_server: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub panoramax_token: String,
     #[serde(default)]
     pub keymap: std::collections::BTreeMap<String, String>,
     #[serde(default)]

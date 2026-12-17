@@ -24,24 +24,48 @@ pub const MAX_SCALE: f64 = 8.0;
 
 pub const PANORAMAX: &str = "https://api.panoramax.xyz";
 
-pub fn panoramax_server(setting: &str) -> String {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Server {
+    pub api: String,
+    pub web: Option<String>,
+}
+
+pub fn panoramax_server(setting: &str) -> Server {
     let s = setting.trim();
     let s = s.split(['#', '?']).next().unwrap_or(s).trim_end_matches('/');
-    let s = s.strip_suffix("/api/search").or_else(|| s.strip_suffix("/api")).unwrap_or(s).trim_end_matches('/');
+    let s = s.strip_suffix("/search").unwrap_or(s).trim_end_matches('/');
     let lower = s.to_ascii_lowercase();
-    if s.is_empty() || (s.contains("://") && !(lower.starts_with("https://") || lower.starts_with("http://"))) {
+    let url = if s.is_empty() || (s.contains("://") && !(lower.starts_with("https://") || lower.starts_with("http://"))) {
         PANORAMAX.to_string()
     } else if s.contains("://") {
         s.to_string()
     } else {
         format!("https://{s}")
+    };
+    let host_ends = url.find("://").map_or(0, |i| i + 3);
+    if !url[host_ends..].contains('/') {
+        return Server { api: format!("{url}/api"), web: Some(url) };
     }
+    let web = url.strip_suffix("/api").map(str::to_string);
+    Server { api: url, web }
 }
 
 pub fn on_panoramax_server(url: String, setting: &str) -> String {
-    match url.strip_prefix(PANORAMAX).filter(|rest| rest.starts_with('/')) {
-        Some(rest) => format!("{}{rest}", panoramax_server(setting)),
-        None => url,
+    match (url.strip_prefix(PANORAMAX).filter(|rest| rest.starts_with('/')), panoramax_server(setting).web) {
+        (Some(rest), Some(web)) => format!("{web}{rest}"),
+        _ => url,
+    }
+}
+
+fn same_origin(a: &str, b: &str) -> bool {
+    let scheme = |u: &str| u.split_once("://").map(|(s, _)| s.to_ascii_lowercase());
+    scheme(a).is_some() && scheme(a) == scheme(b) && mapache_io::http::host(a).eq_ignore_ascii_case(mapache_io::http::host(b))
+}
+
+fn with_token<B>(req: ureq::RequestBuilder<B>, token: Option<&str>) -> ureq::RequestBuilder<B> {
+    match token.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => req.header("Authorization", format!("Bearer {t}")),
+        None => req,
     }
 }
 
@@ -86,6 +110,7 @@ pub struct Photos {
     pub layers: Vec<(Source, bool)>,
     pub mapillary_token: String,
     pub panoramax: String,
+    pub panoramax_token: String,
     pub failed: Failed,
     pub local: Vec<Photo>,
     pub local_dirs: Vec<std::path::PathBuf>,
@@ -137,6 +162,12 @@ impl Photos {
 
     pub fn set_panoramax(&mut self, server: String) {
         self.panoramax = server;
+        self.ask_again();
+        self.failed.retain(|(s, _)| *s != Source::Panoramax);
+    }
+
+    pub fn set_panoramax_token(&mut self, token: String) {
+        self.panoramax_token = token;
         self.ask_again();
         self.failed.retain(|(s, _)| *s != Source::Panoramax);
     }
@@ -298,14 +329,18 @@ impl Photos {
 }
 
 fn get_json(url: &str) -> Result<Value, String> {
-    let body = http().get(url).call().map_err(|e| why(e, url))?.into_body().with_config().limit(32 << 20).read_to_string().map_err(|e| why(e, url))?;
+    get_json_with(url, None)
+}
+
+fn get_json_with(url: &str, token: Option<&str>) -> Result<Value, String> {
+    let body = with_token(http().get(url), token).call().map_err(|e| why(e, url))?.into_body().with_config().limit(32 << 20).read_to_string().map_err(|e| why(e, url))?;
     serde_json::from_str(&body).map_err(|e| {
         crate::log::write(&format!("{url}: not JSON ({e}): {}", body.chars().take(200).collect::<String>()));
         trf("{host} didn't answer with photos. The network may be filtering it", &[("host", &mapache_io::http::host(url))])
     })
 }
 
-pub fn parse_panoramax(v: &Value, server: &str) -> Vec<Photo> {
+pub fn parse_panoramax(v: &Value, web: Option<&str>) -> Vec<Photo> {
     v["features"]
         .as_array()
         .into_iter()
@@ -319,7 +354,7 @@ pub fn parse_panoramax(v: &Value, server: &str) -> Vec<Photo> {
                 at: LatLon::from_degrees(c.get(1)?.as_f64()?, c.first()?.as_f64()?),
                 azimuth: p["view:azimuth"].as_f64().map(|a| a as f32),
                 image: f["assets"]["sd"]["href"].as_str().or(f["assets"]["thumb"]["href"].as_str())?.to_string(),
-                page: format!("{server}/#focus=pic&pic={id}"),
+                page: web.map(|w| format!("{w}/#focus=pic&pic={id}")).unwrap_or_default(),
                 date: p["datetime"].as_str().unwrap_or("").chars().take(10).collect(),
                 author: f["providers"].as_array().and_then(|a| a.first()).and_then(|x| x["name"].as_str()).unwrap_or("").to_string(),
                 license: p["license"].as_str().unwrap_or("").to_string(),
@@ -388,7 +423,7 @@ enum Msg {
     Done(Failed),
 }
 
-fn fetch_streaming(b: BBox, panoramax: Option<String>, mapillary: Option<(String, TileCache)>, tx: Sender<Msg>, ctx: Option<egui::Context>) {
+fn fetch_streaming(b: BBox, panoramax: Option<(Server, String)>, mapillary: Option<(String, TileCache)>, tx: Sender<Msg>, ctx: Option<egui::Context>) {
     let send = move |tx: &Sender<Msg>, m: Msg| {
         let _ = tx.send(m);
         if let Some(c) = &ctx {
@@ -396,12 +431,12 @@ fn fetch_streaming(b: BBox, panoramax: Option<String>, mapillary: Option<(String
         }
     };
     let mut jobs: Vec<std::thread::JoinHandle<Option<(Source, String)>>> = Vec::new();
-    if let Some(server) = panoramax {
+    if let Some((server, token)) = panoramax {
         let (tx, send) = (tx.clone(), send.clone());
         let bbox = format!("{:.6},{:.6},{:.6},{:.6}", b.min.lon(), b.min.lat(), b.max.lon(), b.max.lat());
-        jobs.push(std::thread::spawn(move || match get_json(&format!("{server}/api/search?bbox={bbox}&limit=300")) {
+        jobs.push(std::thread::spawn(move || match get_json_with(&format!("{}/search?bbox={bbox}&limit=300", server.api), Some(&token)) {
             Ok(v) => {
-                send(&tx, Msg::Part(parse_panoramax(&v, &server)));
+                send(&tx, Msg::Part(parse_panoramax(&v, server.web.as_deref())));
                 None
             }
             Err(e) => Some((Source::Panoramax, e)),
@@ -441,7 +476,7 @@ fn fetch_streaming(b: BBox, panoramax: Option<String>, mapillary: Option<(String
 }
 
 #[cfg(test)]
-fn fetch(b: BBox, panoramax: Option<String>, mapillary: Option<(String, TileCache)>) -> Result<(Vec<Photo>, Failed), String> {
+fn fetch(b: BBox, panoramax: Option<(Server, String)>, mapillary: Option<(String, TileCache)>) -> Result<(Vec<Photo>, Failed), String> {
     let (tx, rx) = channel();
     fetch_streaming(b, panoramax, mapillary, tx, None);
     let mut out = Vec::new();
@@ -688,7 +723,7 @@ impl Photos {
             let (tx, rx) = channel();
             let token = with_mly.then(|| (self.mapillary_token.clone(), self.tiles.clone()));
             let ctx = ctx.clone();
-            let server = with_pano.then(|| panoramax_server(&self.panoramax));
+            let server = with_pano.then(|| (panoramax_server(&self.panoramax), self.panoramax_token.clone()));
             std::thread::spawn(move || fetch_streaming(ask, server, token, tx, Some(ctx)));
             self.rx = Some(rx);
             self.fresh = true;
@@ -712,6 +747,7 @@ impl Photos {
         if !self.pictures.contains(&p.image) && self.loading.insert(p.image.clone()) {
             let url = p.image.clone();
             let token = self.mapillary_token.clone();
+            let bearer = (p.source == Source::Panoramax.tag() && same_origin(&url, &panoramax_server(&self.panoramax).api)).then(|| self.panoramax_token.clone());
             let max_side = crate::pictures::max_side(ctx);
             crate::loader::reply(&tx, ctx, move || {
                 let r = (|| -> Result<egui::ColorImage, String> {
@@ -725,7 +761,7 @@ impl Photos {
                         Some(id) => mapillary_picture(id, &token)?,
                         None => url.clone(),
                     };
-                    let bytes = http().get(&fetch_url).call().map_err(|e| why(e, &fetch_url))?.into_body().with_config().limit(32 << 20).read_to_vec().map_err(|e| why(e, &fetch_url))?;
+                    let bytes = with_token(http().get(&fetch_url), bearer.as_deref()).call().map_err(|e| why(e, &fetch_url))?.into_body().with_config().limit(32 << 20).read_to_vec().map_err(|e| why(e, &fetch_url))?;
                     crate::pictures::texture_image(&bytes, max_side)
                 })();
                 (url, r)
@@ -765,7 +801,7 @@ impl Photos {
                 }
                 if p.source == Source::Local.tag() {
                     crate::ui::web_link(ui, crate::i18n::tr("Open the file"), &p.image).on_hover_text(&p.page);
-                } else {
+                } else if !p.page.is_empty() {
                     crate::ui::web_link(ui, &trf("Open on {site}", &[("site", &p.source)]), &p.page).on_hover_text(&p.id);
                 }
             });
@@ -808,6 +844,8 @@ mod tests {
         assert_eq!(on_panoramax_server(other.clone(), "panoramax.openstreetmap.fr"), other);
         let lookalike = format!("{PANORAMAX}.example.com/x");
         assert_eq!(on_panoramax_server(lookalike.clone(), "explore.panoramax.fr"), lookalike);
+        assert_eq!(on_panoramax_server(url(), "https://panoramax.ign.fr/api"), "https://panoramax.ign.fr/#focus=pic&pic=5c3032f9");
+        assert_eq!(on_panoramax_server(url(), "https://example.org/stac"), url());
     }
 
     #[test]
@@ -858,7 +896,7 @@ mod tests {
     fn live_mapillary() {
         let token = std::env::var("MAPACHE_MAPILLARY_TOKEN").expect("MAPACHE_MAPILLARY_TOKEN");
         let b = BBox::from_degrees(19.425, -99.145, 19.440, -99.120);
-        let (photos, warning) = fetch(b, Some(PANORAMAX.into()), Some((token, Default::default()))).unwrap();
+        let (photos, warning) = fetch(b, Some((panoramax_server(""), String::new())), Some((token, Default::default()))).unwrap();
         let mly = photos.iter().filter(|p| p.source == Source::Mapillary.tag()).count();
         eprintln!("{} photos, {mly} from Mapillary, warning {warning:?}", photos.len());
         assert!(mly > 0, "no Mapillary photos; warning {warning:?}");
@@ -869,13 +907,50 @@ mod tests {
 
     #[test]
     fn panoramax_server_from_the_settings() {
-        assert_eq!(panoramax_server(""), PANORAMAX);
-        assert_eq!(panoramax_server(" explore.panoramax.fr/ "), "https://explore.panoramax.fr");
-        assert_eq!(panoramax_server("http://localhost:5000"), "http://localhost:5000");
-        assert_eq!(panoramax_server("https://explore.panoramax.fr/#focus=map&map=17/48.85/2.35"), "https://explore.panoramax.fr");
-        assert_eq!(panoramax_server("https://explore.panoramax.fr/api/search?bbox=1,2,3,4"), "https://explore.panoramax.fr");
-        assert_eq!(panoramax_server("panoramax.ign.fr/api/"), "https://panoramax.ign.fr");
-        assert_eq!(panoramax_server("file:///etc"), PANORAMAX);
+        let pano = |host: &str| Server { api: format!("{host}/api"), web: Some(host.to_string()) };
+        assert_eq!(panoramax_server(""), pano(PANORAMAX));
+        assert_eq!(panoramax_server(" explore.panoramax.fr/ "), pano("https://explore.panoramax.fr"));
+        assert_eq!(panoramax_server("http://localhost:5000"), pano("http://localhost:5000"));
+        assert_eq!(panoramax_server("https://explore.panoramax.fr/#focus=map&map=17/48.85/2.35"), pano("https://explore.panoramax.fr"));
+        assert_eq!(panoramax_server("https://explore.panoramax.fr/api/search?bbox=1,2,3,4"), pano("https://explore.panoramax.fr"));
+        assert_eq!(panoramax_server("panoramax.ign.fr/api/"), pano("https://panoramax.ign.fr"));
+        assert_eq!(panoramax_server("api.panoramax.xyz/api"), pano(PANORAMAX));
+        let stac = Server { api: "https://example.org/v1/stac".into(), web: None };
+        assert_eq!(panoramax_server("https://example.org/v1/stac"), stac);
+        assert_eq!(panoramax_server("example.org/v1/stac/search?bbox=1,2,3,4"), stac);
+        assert_eq!(panoramax_server("file:///etc"), pano(PANORAMAX));
+    }
+
+    #[test]
+    fn a_token_only_for_its_server() {
+        assert!(same_origin("https://panoramax.ign.fr/api/pictures/a/sd.jpg", "https://Panoramax.IGN.fr/api"));
+        assert!(!same_origin("https://storage.example.com/a/sd.jpg", "https://panoramax.ign.fr/api"));
+        assert!(!same_origin("http://panoramax.ign.fr/a.jpg", "https://panoramax.ign.fr/api"));
+        assert!(!same_origin("https://panoramax.ign.fr:8443/a.jpg", "https://panoramax.ign.fr/api"));
+        assert!(!same_origin("mapillary:123", "https://panoramax.ign.fr/api"));
+    }
+
+    #[test]
+    fn a_stac_root_searched_with_its_token() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let asked = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).unwrap();
+            let body = r#"{"features":[{"id":"abc","geometry":{"type":"Point","coordinates":[2.345,48.855]},"properties":{},"assets":{"thumb":{"href":"https://x/t.jpg"}}}]}"#;
+            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: application/geo+json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        let b = BBox::from_degrees(48.85, 2.34, 48.86, 2.35);
+        let server = panoramax_server(&format!("http://127.0.0.1:{port}/v1/stac"));
+        let (photos, failed) = fetch(b, Some((server, " secret ".into())), None).unwrap();
+        assert!(failed.is_empty(), "{failed:?}");
+        assert_eq!((photos.len(), photos[0].page.as_str()), (1, ""));
+        let request = asked.join().unwrap().to_ascii_lowercase();
+        assert!(request.starts_with("get /v1/stac/search?bbox="), "{request}");
+        assert!(request.contains("authorization: bearer secret\r\n"), "{request}");
     }
 
     #[test]
@@ -883,7 +958,7 @@ mod tests {
         use std::io::{Read, Write};
         let b = BBox::from_degrees(48.85, 2.34, 48.86, 2.35);
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let (photos, failed) = fetch(b, Some(format!("http://127.0.0.1:{closed}")), None).unwrap();
+        let (photos, failed) = fetch(b, Some((panoramax_server(&format!("http://127.0.0.1:{closed}")), String::new())), None).unwrap();
         assert!(photos.is_empty());
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].0, Source::Panoramax);
@@ -897,7 +972,7 @@ mod tests {
             let page = "<html><body>This site is blocked</body></html>";
             let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len());
         });
-        let (_, failed) = fetch(b, Some(format!("http://127.0.0.1:{port}")), None).unwrap();
+        let (_, failed) = fetch(b, Some((panoramax_server(&format!("http://127.0.0.1:{port}")), String::new())), None).unwrap();
         assert_eq!(failed, [(Source::Panoramax, format!("127.0.0.1:{port} didn't answer with photos. The network may be filtering it"))]);
     }
 
@@ -906,7 +981,7 @@ mod tests {
         let pano: Value = serde_json::from_str(r#"{"features":[{"id":"abc","geometry":{"type":"Point","coordinates":[2.35,48.85]},
           "properties":{"view:azimuth":102,"datetime":"2025-07-08T07:49:03+00:00","license":"CC-BY-SA-4.0"},
           "assets":{"sd":{"href":"https://x/sd.jpg"}},"providers":[{"name":"Ana"}]}]}"#).unwrap();
-        let p = &parse_panoramax(&pano, "https://explore.panoramax.fr")[0];
+        let p = &parse_panoramax(&pano, Some("https://explore.panoramax.fr"))[0];
         assert_eq!((p.id.as_str(), p.azimuth, p.date.as_str(), p.author.as_str()), ("abc", Some(102.0), "2025-07-08", "Ana"));
         assert_eq!(p.page, "https://explore.panoramax.fr/#focus=pic&pic=abc");
         assert!((p.at.lat() - 48.85).abs() < 1e-9);

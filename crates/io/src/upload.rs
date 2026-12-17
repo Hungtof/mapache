@@ -203,7 +203,7 @@ fn upload_in_parts(server: &Server, token: &str, osc: &Prepared, tags: &Tags, ta
         while start < end_of_changeset {
             let end = (start + part.max(1)).min(end_of_changeset);
             let mut xml = Vec::new();
-            crate::osmchange::write_elements(&mut xml, &elements[start..end], id, &ids).expect("writing to memory");
+            crate::osmchange::write_elements(&mut xml, &elements[start..end], id, &ids, None).expect("writing to memory");
             let known: Vec<_> = ids.iter().map(|(&(kind, _), &new)| (kind, new)).collect();
             let xml = String::from_utf8(xml).expect("utf-8");
             let answer = c.upload_part(id, xml.clone(), &known);

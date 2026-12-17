@@ -38,7 +38,13 @@ notes → +**.
   by default; if your network blocks it or you prefer a specific
   instance, enter another server (such as `explore.panoramax.fr` — you
   can paste a browser URL directly) in **Settings → Services → Street
-  photos**.
+  photos**. You can also give the full address of a STAC API, such as
+  `panoramax.ign.fr/api` or another server's `…/stac`: photos are
+  searched at that address plus `/search` (a server that isn't
+  Panoramax has no viewer, so its photos have no **Open on** link). If
+  the server asks for a token, enter it under **Panoramax token**. It is
+  sent as `Authorization: Bearer` only to that server, never to other
+  hosts where its pictures may be stored.
 - **Your photos…**: loads all JPEGs from a local folder, placed at
   their GPS coordinates and oriented along their compass bearing.
 

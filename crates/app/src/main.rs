@@ -115,7 +115,7 @@ fn main() -> eframe::Result {
     if let (true, Some(f)) = (shot, &state) {
         let _ = std::fs::remove_file(f);
     }
-    let ran = eframe::run_native(
+    let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || eframe::run_native(
         "Mapache",
         eframe::NativeOptions {
             viewport,
@@ -137,10 +137,22 @@ fn main() -> eframe::Result {
             let app = App::new(files, cc.egui_ctx.clone());
             Ok(Box::new(app))
         }),
-    );
+    )));
+    let ran = match ran {
+        Ok(ran) => ran,
+        Err(panic) => {
+            if !shot {
+                log::ended(log::Ended::Panic);
+            }
+            std::panic::resume_unwind(panic)
+        }
+    };
     if let Err(e) = &ran {
         log::write(&format!("Mapache couldn't start: {e}"));
         log::closed();
+        if !shot {
+            log::ended(log::Ended::NoWindow(e.to_string()));
+        }
     }
     ran
 }
@@ -535,6 +547,7 @@ impl App {
         app.sync_account();
         app.photos.mapillary_token = photos::mapillary_token(&app.settings.mapillary_token);
         app.photos.panoramax = app.settings.panoramax_server.clone();
+        app.photos.panoramax_token = app.settings.panoramax_token.clone();
         app.editor.ignored = app.settings.ignored_issues.iter().cloned().collect();
         if !app.autosave.disabled && (app.debug.screenshot.is_none() || std::env::var_os("MAPACHE_SHOW_RECOVERY").is_some()) {
             app.recover = autosave::recoverable().into_iter().map(|f| (f, true)).collect();
@@ -4622,7 +4635,7 @@ impl eframe::App for App {
                     can_sign_in: mapache_io::osm_auth::client_id(&server).is_some(),
                     busy: self.loading.is_some(),
                     blocker: self.editor.layer().and_then(|l| l.upload_blocker(&server)).map(|b| i18n::tr_msg(&b)),
-                    can_match: self.editor.layer().filter(|l| l.server().is_none() && l.ds.has_server_objects() && !l.ds.upload_never).map(|_| server.key()),
+                    can_match: self.editor.layer().filter(|l| l.server().is_none() && l.ds.has_server_objects() && !l.ds.upload_never && !mapache_editor::download::to_match(&l.ds).is_empty()).map(|_| server.key()),
                     open_changesets: self.changesets.open_ones(),
                     allowance,
                     imagery_used: self.editor.layer().and_then(|l| self.imagery_used.get(&l.uid)).map(|u| u.1.as_slice()).unwrap_or_default(),
@@ -5388,6 +5401,7 @@ impl eframe::App for App {
                     .collect(),
                 mapillary_token: &self.settings.mapillary_token,
                 panoramax_server: &self.settings.panoramax_server,
+                panoramax_token: &self.settings.panoramax_token,
                 keymap_preset: &self.settings.keymap_preset,
                 drag_pans: self.map.drag_pans,
                 pad_pans: self.map.pad_pans,
@@ -5645,6 +5659,11 @@ impl eframe::App for App {
                     settings_ui::Out::SetPanoramaxServer(s) => {
                         self.settings.panoramax_server = s.clone();
                         self.photos.set_panoramax(s);
+                        self.save_settings();
+                    }
+                    settings_ui::Out::SetPanoramaxToken(t) => {
+                        self.settings.panoramax_token = t.clone();
+                        self.photos.set_panoramax_token(t);
                         self.save_settings();
                     }
                     settings_ui::Out::SignIn(key, user) => {

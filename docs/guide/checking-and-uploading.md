@@ -109,10 +109,13 @@ filled in until you pick one.
   the layer, so an edit that touched several objects (a split, a join)
   never reaches the map half done. To keep unrelated work in separate
   changesets, upload after each piece of work.
-- **`.osc` export**: **Export .osc…** saves the pending changes to a file instead of uploading. If
-  you open a file from another editor that does not specify which server
-  its objects came from, click **Check it against** to verify those
-  objects and versions on the target server before uploading.
+- **`.osc` export**: **Export .osc…** saves the pending changes to a file instead of uploading. The file
+  says which server its objects came from, so it reopens ready to upload
+  there. A file from another editor (or exported by an earlier Mapache)
+  doesn't say it: click **Check it against** (here, or in the layer's
+  menu in Layers) to verify its objects and versions on the target
+  server before uploading. Until then, downloads go into a new layer instead of that
+  one.
 - **Automated edits**: when 10 or more objects were changed
   automatically (with **Find and Replace in Tags**, a macro, sidewalks
   generated for many streets or an AI agent), the review window flags it

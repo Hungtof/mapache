@@ -240,7 +240,13 @@ ambos editores. Consulta la referencia completa en
   capas abiertas, ediciones, imágenes y la vista en un único archivo
   `.mapache`. Cada capa de datos solo puede subirse al servidor del que
   procede; haz clic derecho en una capa → **Fusionar con la capa
-  activa** para combinar dos capas.
+  activa** para combinar dos capas. Una capa de un archivo que no dice
+  de qué servidor es (un extracto, un archivo de otro editor) muestra un
+  signo de interrogación: haz clic derecho en ella → **Comprobarlo con**
+  para ver si sus objetos son de ese servidor, aunque hayan cambiado allí
+  después, y así poder subirla allí y que las descargas vayan a ella. Un
+  archivo sin versiones (de Overpass sin metadatos) no se puede
+  comprobar.
 
 ### Copiar, pegar y edición masiva de etiquetas
 

@@ -321,6 +321,51 @@ pub fn download_referrers(server: &Server, ids: &[mapache_core::OsmId]) -> Resul
     Ok(ds)
 }
 
+pub fn download_versions(server: &Server, wanted: &[(mapache_core::OsmId, u32)]) -> Result<Versions, String> {
+    let api = server.api();
+    let mut out = Versions::default();
+    for kind in [mapache_core::OsmType::Node, mapache_core::OsmType::Way, mapache_core::OsmType::Relation] {
+        let of: Vec<(i64, u32)> = wanted.iter().filter(|(i, _)| i.kind == kind).map(|(i, v)| (i.id, *v)).collect();
+        for chunk in of.chunks(100) {
+            fetch_versions(&api, kind, chunk, &mut out)?;
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Default)]
+pub struct Versions {
+    pub ds: DataSet,
+    pub absent: Vec<mapache_core::OsmId>,
+    pub hidden: Vec<mapache_core::OsmId>,
+    pub unasked: Vec<mapache_core::OsmId>,
+}
+
+fn fetch_versions(api: &str, kind: mapache_core::OsmType, items: &[(i64, u32)], out: &mut Versions) -> Result<(), String> {
+    if !out.absent.is_empty() {
+        out.unasked.extend(items.iter().map(|&(id, _)| mapache_core::OsmId { kind, id }));
+        return Ok(());
+    }
+    let name = kind.name();
+    let list: Vec<String> = items.iter().map(|(id, v)| format!("{id}v{v}")).collect();
+    let status = match crate::http::slow_agent().get(&format!("{api}/{name}s?{name}s={}", list.join(","))).call() {
+        Ok(resp) => {
+            out.ds.merge(&osm_xml::read_with(BufReader::new(resp.into_body().into_reader()), None)?.0);
+            return Ok(());
+        }
+        Err(ureq::Error::StatusCode(s @ (403 | 404 | 410))) => s,
+        Err(e) => return Err(format!("download failed: {e}")),
+    };
+    if let [(id, _)] = items {
+        let id = mapache_core::OsmId { kind, id: *id };
+        if status == 403 { out.hidden.push(id) } else { out.absent.push(id) }
+        return Ok(());
+    }
+    let (a, b) = items.split_at(items.len() / 2);
+    fetch_versions(api, kind, a, out)?;
+    fetch_versions(api, kind, b, out)
+}
+
 fn fetch_many(api: &str, kind: mapache_core::OsmType, ids: &[i64], ds: &mut DataSet) -> Result<Vec<mapache_core::OsmId>, String> {
     let mut gone = Vec::new();
     for chunk in ids.chunks(200) {
@@ -414,6 +459,35 @@ mod tests {
         let seen = h.join().unwrap();
         assert!(seen[0].starts_with("GET /api/0.6/node/1/ways") && seen[1].starts_with("GET /api/0.6/node/1/relations"), "{seen:?}");
         assert!(seen[2].starts_with("GET /api/0.6/nodes?nodes=1,2"), "{}", seen[2]);
+    }
+
+    #[test]
+    fn objects_at_versions_stop_at_the_first_absent() {
+        let (server, h) = crate::upload::tests::fake_api(vec![(404, String::new()), (404, String::new())]);
+        let id = |s: &str| s.parse::<mapache_core::OsmId>().unwrap();
+        let got = download_versions(&server, &[(id("n1"), 1), (id("n2"), 1), (id("w5"), 1)]).unwrap();
+        assert_eq!((got.absent, got.unasked), (vec![id("n1")], vec![id("n2"), id("w5")]));
+        assert_eq!(h.join().unwrap().len(), 2, "the list, then its first half");
+    }
+
+    #[test]
+    fn objects_at_versions_and_those_the_server_wont_give() {
+        let xml = |body: &str| format!(r#"<osm version="0.6">{body}</osm>"#);
+        let (server, h) = crate::upload::tests::fake_api(vec![
+            (404, String::new()),
+            (200, xml(r#"<node id="1" version="2" lat="1" lon="1"/>"#)),
+            (403, String::new()),
+            (200, xml(r#"<node id="2" version="1" lat="2" lon="2"/>"#)),
+            (403, String::new()),
+            (404, String::new()),
+        ]);
+        let id = |s: &str| s.parse::<mapache_core::OsmId>().unwrap();
+        let got = download_versions(&server, &[(id("n1"), 2), (id("n2"), 1), (id("n3"), 4), (id("w10"), 3)]).unwrap();
+        assert!(got.ds.find(id("n1")).is_some() && got.ds.find(id("n2")).is_some());
+        assert_eq!((got.hidden, got.absent), (vec![id("n3")], vec![id("w10")]));
+        let seen: Vec<String> = h.join().unwrap().iter().map(|r| r.lines().next().unwrap_or_default().to_string()).collect();
+        let asked: Vec<&str> = seen.iter().map(|l| l.split_whitespace().nth(1).unwrap_or_default()).collect();
+        assert_eq!(asked, ["/api/0.6/nodes?nodes=1v2,2v1,3v4", "/api/0.6/nodes?nodes=1v2", "/api/0.6/nodes?nodes=2v1,3v4", "/api/0.6/nodes?nodes=2v1", "/api/0.6/nodes?nodes=3v4", "/api/0.6/ways?ways=10v3"]);
     }
 
     #[test]

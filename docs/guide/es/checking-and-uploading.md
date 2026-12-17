@@ -117,9 +117,13 @@ hasta que eliges uno.
   trabajos distintos en conjuntos de cambios distintos, sube al terminar
   cada uno.
 - **Exportación `.osc`**: **Exportar .osc…** guarda los cambios en un archivo en
-  lugar de subirlos. Si abres un archivo de otro editor que no indica a
-  qué servidor pertenecen sus objetos, usa **Comprobarlo con** para
-  verificar sus versiones en el servidor destino antes de subir.
+  lugar de subirlos. El archivo
+  indica a qué servidor pertenecen sus objetos, así que al reabrirlo está
+  listo para subirse allí. Un archivo de otro editor (o exportado por un
+  Mapache anterior) no lo indica: usa **Comprobarlo con** (aquí, o en el
+  menú de la capa en Capas) para verificar sus objetos y versiones en el
+  servidor destino antes de subir.
+  Hasta entonces, las descargas van a una capa nueva en lugar de a esa.
 - **Ediciones automatizadas**: si 10 objetos o más se cambiaron de forma
   automática (con **Buscar y reemplazar en etiquetas**, una macro, las
   aceras generadas para muchas calles o un agente de IA), la ventana de

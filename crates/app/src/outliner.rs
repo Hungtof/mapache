@@ -77,6 +77,7 @@ pub(crate) const QUICK_FILTERS: &[(&str, &str, &str, bool)] = &[
 pub struct Outliner {
     levels: Option<((u64, u64), Vec<i32>)>,
     row_editable: bool,
+    row_check: Option<String>,
     row_moves: Option<(bool, bool)>,
     pub tab: Tab,
     pub show_bounds: bool,
@@ -120,6 +121,7 @@ pub struct Outliner {
     pub poi_changed: bool,
     changes: (crate::throttle::Throttled<(u64, u64), mapache_editor::review::Review>, Option<mapache_editor::review::ChangeKind>),
     change_count: crate::throttle::Throttled<(u64, u64), usize>,
+    checkable: std::collections::HashMap<u64, crate::throttle::Throttled<u64, bool>>,
 }
 
 struct RelTree {
@@ -180,6 +182,7 @@ impl Default for Outliner {
         Outliner {
             levels: None,
             row_editable: false,
+            row_check: None,
             row_moves: None,
             tab: Tab::Layers,
             view: mapache_core::BBox::EMPTY,
@@ -223,6 +226,7 @@ impl Default for Outliner {
             poi_changed: false,
             changes: Default::default(),
             change_count: Default::default(),
+            checkable: Default::default(),
         }
     }
 }
@@ -235,6 +239,7 @@ struct RowOut {
     fit: bool,
     rename: Option<String>,
     merge: bool,
+    check: bool,
     edit: bool,
     convert: bool,
     move_up: bool,
@@ -664,13 +669,32 @@ impl Outliner {
                 let active = editor.active_index();
                 for (i, l) in editor.layers().iter().enumerate() {
                     let foreign = l.server().is_some_and(|s| s != editor.server.web);
-                    let icon = if foreign { "globe" } else if l.is_dirty() { "file-pen" } else { "file" };
-                    let tip = match (foreign, l.is_dirty()) {
-                        (true, _) => trf("From {from} · can't be uploaded to {server}", &[("from", &tr(&mapache_editor::server_label(l.server().unwrap_or_default()))), ("server", &tr(&mapache_editor::server_label(&editor.server.web)))]),
-                        (false, true) => tr("Unsaved changes").to_string(),
-                        (false, false) => tr("Data layer").to_string(),
+                    let unknown = l.server().is_none() && l.ds.has_server_objects() && !l.ds.upload_never;
+                    let checkable = unknown && {
+                        let (&c, wait) = self.checkable.entry(l.uid).or_default().get(l.ds.generation(), std::time::Instant::now(), crate::throttle::EVERY, || mapache_editor::download::can_check(&l.ds));
+                        if let Some(wait) = wait {
+                            ui.ctx().request_repaint_after(wait);
+                        }
+                        c
                     };
+                    let here = tr(&mapache_editor::server_label(&editor.server.web)).to_string();
+                    let icon = if foreign { "globe" } else if unknown { "file-question-mark" } else if l.is_dirty() { "file-pen" } else { "file" };
+                    let tip = match (foreign, unknown, l.is_dirty()) {
+                        (true, ..) => trf("From {from} · can't be uploaded to {server}", &[("from", &tr(&mapache_editor::server_label(l.server().unwrap_or_default()))), ("server", &here)]),
+                        (false, true, _) if checkable => trf("From a file that doesn't say its server · its menu checks it against {server}", &[("server", &here)]),
+                        (false, true, _) => tr("From a file that doesn't say its server").to_string(),
+                        (false, false, true) => tr("Unsaved changes").to_string(),
+                        (false, false, false) => tr("Data layer").to_string(),
+                    };
+                    self.row_check = checkable.then(|| here.clone());
                     let r = self.row(ui, Kind::Data, i, icon, &l.name, l.visible, active == Some(i), &tip, None);
+                    self.row_check = None;
+                    if r.check {
+                        if active != Some(i) {
+                            calls.push(ActionCall::new("layer.activate", json!({ "index": i })));
+                        }
+                        calls.push(ActionCall::new("osm.match_server", json!({ "server": editor.server.key() })));
+                    }
                     if r.clicked && active != Some(i) {
                         calls.push(ActionCall::new("layer.activate", json!({ "index": i })));
                     }
@@ -688,6 +712,7 @@ impl Outliner {
                     }
                     self.relations(ui, editor, i, active == Some(i), calls, cmds);
                 }
+                self.checkable.retain(|uid, _| editor.layers().iter().any(|l| l.uid == *uid));
             }
             let n = editor.references().len();
             if section_header(ui, "reference", tr("Reference"), tr("Add a reference layer"), Some(n), |ui| {
@@ -1418,6 +1443,12 @@ impl Outliner {
             }
             if kind == Kind::Data && !active && ui.button(icons::with("merge", tr("Merge into the active layer"))).on_hover_text(tr("Its data and edits join the active layer, and this one goes")).clicked() {
                 out.merge = true;
+                ui.close();
+            }
+            if let Some(server) = self.row_check.as_deref().filter(|_| kind == Kind::Data)
+                && ui.button(icons::with("search-check", &trf("Check it against {server}", &[("server", &server)]))).on_hover_text(tr("Asks the server for the objects the upload would touch or use, and for some others as they were at the file's versions. If they match, the layer is that server's, so it can be uploaded there and downloads go into it.")).clicked()
+            {
+                out.check = true;
                 ui.close();
             }
             ui.separator();

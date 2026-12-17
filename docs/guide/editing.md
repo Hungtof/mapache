@@ -222,7 +222,12 @@ See [Keyboard shortcuts](shortcuts.md) for the complete reference.
   layers, edits, imagery, and your current view into a single `.mapache`
   file. Each data layer can only upload to the server its data came
   from; right-click a layer → **Merge into the active layer** to combine
-  two layers.
+  two layers. A layer from a file that doesn't say its server (an
+  extract, a file from another editor) shows a question mark:
+  right-click it → **Check it against** to see whether its objects are
+  that server's, even if they've changed there since, so it can be
+  uploaded there and downloads go into it. A file without versions (from
+  Overpass without metadata) can't be checked.
 
 ### Copy, paste, and bulk tag editing
 

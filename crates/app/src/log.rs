@@ -141,6 +141,29 @@ fn hide_keys(s: &str) -> String {
     out
 }
 
+pub enum Ended {
+    NoWindow(String),
+    Panic,
+}
+
+pub fn ended(how: Ended) {
+    crate::i18n::set(crate::i18n::resolve(&mapache_editor::config::Settings::load().language));
+    let what = match &how {
+        Ended::NoWindow(e) => format!("{}\n\n{e}", crate::i18n::tr("Mapache couldn't open its window, so it can't start.")),
+        Ended::Panic => crate::i18n::tr("Mapache stopped because of an internal error.").to_string(),
+    };
+    let report = match path() {
+        Some(p) => crate::i18n::trf("What happened is written in its log ({log}). Please report the problem at github.com/oxcar/mapache/issues with what the log says.", &[("log", &p.display())]),
+        None => crate::i18n::tr("Please report the problem at github.com/oxcar/mapache/issues.").to_string(),
+    };
+    let _ = rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("Mapache")
+        .set_description(format!("{what}\n\n{report}"))
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

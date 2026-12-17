@@ -566,7 +566,7 @@ impl ReviewPanel {
                         ui.label(RichText::new(icons::with("ban", &trf("Can't upload: {why}.", &[("why", &crate::i18n::tr_msg(b))]))).color(red));
                         if let Some(key) = &acc.can_match {
                             ui.add_space(crate::theme::space::S);
-                            let tip = tr("Asks the server for the objects the upload would touch. If all are there at the same versions, the layer can be uploaded there.");
+                            let tip = tr("Asks the server for the objects the upload would touch or use, and for some others as they were at the file's versions. If they match, the layer is that server's, so it can be uploaded there and downloads go into it.");
                             if ui.add_enabled(!acc.busy, egui::Button::new(icons::with("search-check", &trf("Check it against {server}", &[("server", &acc.server)])))).on_hover_text(tip).clicked() {
                                 out.push(Out::Call(ActionCall::new("osm.match_server", serde_json::json!({ "server": key }))));
                             }

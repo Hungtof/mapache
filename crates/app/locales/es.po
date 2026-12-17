@@ -9,8 +9,12 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: crates/editor/src/actions.rs
-msgid " (the active one has data from a file)"
-msgstr " (la activa tiene datos de un archivo)"
+msgid " (the active one has data from a file that doesn't say its server)"
+msgstr " (la activa tiene datos de un archivo que no dice de qué servidor son)"
+
+#: crates/editor/src/actions.rs
+msgid " (the active one has data from a file that doesn't say its server, so check it against {0} first, from its menu in Layers)"
+msgstr " (la activa tiene datos de un archivo que no dice de qué servidor son, así que compruébala con {0} primero, desde su menú en Capas)"
 
 #: crates/editor/src/actions.rs
 msgid " (the active one has data from {0})"
@@ -1098,9 +1102,9 @@ msgstr "Preguntando…"
 msgid "Asks each one a tiny query to see how long it takes and how recent its data is"
 msgstr "Envía a cada una una consulta mínima para ver cuánto tarda y lo recientes que son sus datos"
 
-#: crates/app/src/review.rs
-msgid "Asks the server for the objects the upload would touch. If all are there at the same versions, the layer can be uploaded there."
-msgstr "Pide al servidor los objetos que tocaría la subida. Si están todos y con las mismas versiones, la capa se puede subir allí."
+#: crates/app/src/outliner.rs crates/app/src/review.rs
+msgid "Asks the server for the objects the upload would touch or use, and for some others as they were at the file's versions. If they match, the layer is that server's, so it can be uploaded there and downloads go into it."
+msgstr "Pide al servidor los objetos que tocaría o usaría la subida, y algunos otros tal como estaban en las versiones del archivo. Si coinciden, la capa es de ese servidor, así que se puede subir allí y las descargas van a ella."
 
 #: crates/tools/src/geometry/align.rs
 msgid "At least 3 nodes are needed"
@@ -1628,7 +1632,7 @@ msgstr "Comprobar una subida dudosa"
 msgid "Check for updates"
 msgstr "Buscar actualizaciones"
 
-#: crates/app/src/review.rs
+#: crates/app/src/outliner.rs crates/app/src/review.rs
 msgid "Check it against {server}"
 msgstr "Comprobarlo con {server}"
 
@@ -3574,6 +3578,14 @@ msgid "From"
 msgstr "Desde"
 
 #: crates/app/src/outliner.rs
+msgid "From a file that doesn't say its server"
+msgstr "Procede de un archivo que no dice de qué servidor es"
+
+#: crates/app/src/outliner.rs
+msgid "From a file that doesn't say its server · its menu checks it against {server}"
+msgstr "Procede de un archivo que no dice de qué servidor es · su menú lo comprueba con {server}"
+
+#: crates/app/src/outliner.rs
 msgid "From an address…"
 msgstr "Desde una URL…"
 
@@ -4975,6 +4987,10 @@ msgstr "Mapache no puede reproyectar desde la proyección de este WMS (SRS/CRS).
 msgid "Mapache closed without saving these layers. Their last autosave can be reopened."
 msgstr "Mapache se cerró sin guardar estas capas. Se puede reabrir su último autoguardado."
 
+#: crates/app/src/log.rs
+msgid "Mapache couldn't open its window, so it can't start."
+msgstr "Mapache no pudo abrir su ventana, así que no puede iniciarse."
+
 #: crates/io/src/overpass.rs
 msgid "Mapache doesn't fill in {0}; it fills in {1}"
 msgstr "Mapache no rellena {0}; rellena {1}"
@@ -5002,6 +5018,10 @@ msgstr "Mapache lee el XML de Overpass, así que escribe [out:xml] o no indiques
 #: crates/app/src/main.rs
 msgid "Mapache session"
 msgstr "Sesión de Mapache"
+
+#: crates/app/src/log.rs
+msgid "Mapache stopped because of an internal error."
+msgstr "Mapache se detuvo por un error interno."
 
 #: crates/app/src/main.rs
 msgid "Mapache will use {map} again."
@@ -6343,6 +6363,10 @@ msgstr "Solo cambios"
 msgid "Only fixme"
 msgstr "Solo fixme"
 
+#: crates/app/src/settings_ui.rs
+msgid "Only for a server that asks for one"
+msgstr "Solo para un servidor que lo pida"
+
 #: crates/app/src/props.rs
 msgid "Only for other geometries:"
 msgstr "Solo para otras geometrías:"
@@ -6838,12 +6862,16 @@ msgid "Panoramax photos"
 msgstr "Fotos de Panoramax"
 
 #: crates/app/src/settings_ui.rs
-msgid "Panoramax photos come from its catalog of every Panoramax server. If your network blocks it, give another server, such as explore.panoramax.fr."
-msgstr "Las fotos de Panoramax vienen de su catálogo, que reúne todos los servidores de Panoramax. Si tu red lo bloquea, indica otro servidor, como explore.panoramax.fr."
+msgid "Panoramax photos come from its catalog of every Panoramax server. If your network blocks it, give another server, such as explore.panoramax.fr, or the address of a STAC API (ending in /api, /stac…). A server that asks for a token gets the one below, and only that server."
+msgstr "Las fotos de Panoramax vienen de su catálogo, que reúne todos los servidores de Panoramax. Si tu red lo bloquea, indica otro servidor, como explore.panoramax.fr, o la dirección de una API STAC (que acaba en /api, /stac…). Un servidor que pida un token recibe el de abajo, y solo ese servidor."
 
 #: crates/app/src/settings_ui.rs
 msgid "Panoramax server"
 msgstr "Servidor de Panoramax"
+
+#: crates/app/src/settings_ui.rs
+msgid "Panoramax token"
+msgstr "Token de Panoramax"
 
 #: crates/app/src/lanes_ui.rs
 msgid "Parallel"
@@ -7118,6 +7146,10 @@ msgstr "Enlucido"
 #: crates/app/src/building_ui.rs
 msgid "Plastic"
 msgstr "Plástico"
+
+#: crates/app/src/log.rs
+msgid "Please report the problem at github.com/oxcar/mapache/issues."
+msgstr "Informa del problema en github.com/oxcar/mapache/issues."
 
 #: crates/app/src/shapes_ui.rs
 msgid "Plumb"
@@ -11326,6 +11358,10 @@ msgstr "Te damos la bienvenida a Mapache"
 msgid "What agents may do"
 msgstr "Qué pueden hacer los agentes"
 
+#: crates/app/src/log.rs
+msgid "What happened is written in its log ({log}). Please report the problem at github.com/oxcar/mapache/issues with what the log says."
+msgstr "Lo que pasó está escrito en su registro ({log}). Informa del problema en github.com/oxcar/mapache/issues con lo que dice el registro."
+
 #: crates/app/src/props.rs
 msgid "What the OSM wiki says about it"
 msgstr "Lo que dice la wiki de OSM"
@@ -13340,6 +13376,10 @@ msgstr "los datos de esta capa vienen de un archivo que no dice de qué servidor
 msgid "this layer's data comes from {0}, another map than {1}, so it can't be uploaded there"
 msgstr "los datos de esta capa vienen de {0}, un mapa distinto de {1}, así que no se pueden subir allí"
 
+#: crates/editor/src/download.rs
+msgid "this layer's objects have no versions (as Overpass gives them without metadata), so they can't be checked against a server"
+msgstr "los objetos de esta capa no tienen versiones (como los da Overpass sin metadatos), así que no se pueden comprobar con un servidor"
+
 #: crates/editor/src/actions.rs
 msgid "those nodes are not a segment of the way"
 msgstr "esos nodos no son un tramo de la vía"
@@ -15156,6 +15196,10 @@ msgstr "⚠ ajustes no guardados ({e})"
 #: crates/app/src/main.rs
 msgid "⚠ signed in, but the account could not be saved: {e}"
 msgstr "⚠ sesión iniciada, pero no se pudo guardar la cuenta: {e}"
+
+#: crates/editor/src/download.rs
+msgid "⚠ {0} hides every object checked, so it can't say whether this layer's data is its"
+msgstr "⚠ {0} oculta todos los objetos comprobados, así que no puede decir si los datos de esta capa son suyos"
 
 #: crates/editor/src/download.rs
 msgid "⚠ {0} of {1} objects aren't on {2} as in this layer ({list}), so it still can't be uploaded there"

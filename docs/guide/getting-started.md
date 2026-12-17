@@ -130,3 +130,8 @@ didn't close properly, with no error above it, means something else ended
 it, such as running out of memory. Paste those lines in an
 [issue](https://github.com/oxcar/mapache/issues), from the last "started"
 before the crash.
+
+If Mapache can't open its window (a graphics driver it can't use, for
+instance), or an internal error stops it, a message says so and where the
+log is. When Mapache doesn't start at all, open `mapache.log` from that
+folder in a text editor and paste its last lines in the issue.

@@ -136,6 +136,9 @@ impl Layer {
         if !self.ds.has_server_objects() || self.ds.server.as_deref() == Some(target.web.as_str()) {
             return None;
         }
+        if self.ds.server.is_none() && crate::download::to_match(&self.ds).is_empty() {
+            return None;
+        }
         Some(match &self.ds.server {
             Some(from) => format!(
                 "this layer's data comes from {}; it can't be uploaded to {} (its IDs don't exist there)",

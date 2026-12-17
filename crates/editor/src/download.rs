@@ -33,7 +33,7 @@ pub enum Fetched {
     Areas { ds: DataSet, areas: Vec<BBox> },
     Referrers(DataSet),
     Members { rels: Vec<OsmId>, ds: DataSet, gone: usize },
-    ServerMatch { ds: DataSet, gone: Vec<OsmId>, ids: Vec<OsmId>, server: Server },
+    ServerMatch { ds: DataSet, gone: Vec<OsmId>, ids: Vec<OsmId>, then: Box<mapache_io::api::Versions>, sample: Vec<(OsmId, u32)>, server: Server },
 }
 
 impl Fetched {
@@ -117,7 +117,7 @@ fn ids_text(ids: &[OsmId]) -> String {
     t
 }
 
-fn to_match(ds: &DataSet) -> Vec<OsmId> {
+pub fn to_match(ds: &DataSet) -> Vec<OsmId> {
     let c = ds.changes();
     let mut out: Vec<Prim> = c.modified.iter().chain(&c.deleted).copied().collect();
     for &p in c.created.iter().chain(&c.modified) {
@@ -133,31 +133,90 @@ fn to_match(ds: &DataSet) -> Vec<OsmId> {
     ids
 }
 
+const SAMPLE: [usize; 3] = [50, 30, 20];
+
+fn untouched(m: &mapache_core::Meta) -> bool {
+    m.id > 0 && m.version > 0 && m.is_live() && !m.is_modified()
+}
+
+pub fn sample(ds: &DataSet) -> Vec<(OsmId, u32)> {
+    let kinds: [Vec<Prim>; 3] = [ds.node_indices().map(Prim::Node).collect(), ds.way_indices().map(Prim::Way).collect(), ds.relation_indices().map(Prim::Relation).collect()];
+    let mut out = Vec::new();
+    for (all, quota) in kinds.iter().zip(SAMPLE) {
+        let fit: Vec<Prim> = all.iter().copied().filter(|&p| untouched(&ds.meta(p))).collect();
+        let n = fit.len().min(quota);
+        out.extend((0..n).map(|i| fit[i * fit.len() / n]).map(|p| (ds.osm_id(p), ds.meta(p).version)));
+    }
+    out
+}
+
+pub fn to_check(ds: &DataSet) -> (Vec<OsmId>, Vec<(OsmId, u32)>) {
+    let ids = to_match(ds);
+    let mut sample = sample(ds);
+    for &id in &ids {
+        if let Some(m) = ds.find(id).map(|p| ds.meta(p)).filter(untouched)
+            && !sample.iter().any(|(s, _)| *s == id)
+        {
+            sample.push((id, m.version));
+        }
+    }
+    (ids, sample)
+}
+
+pub fn can_check(ds: &DataSet) -> bool {
+    let any = |mut it: Box<dyn Iterator<Item = Prim> + '_>| it.any(|p| untouched(&ds.meta(p)));
+    any(Box::new(ds.node_indices().map(Prim::Node))) || any(Box::new(ds.way_indices().map(Prim::Way))) || any(Box::new(ds.relation_indices().map(Prim::Relation))) || !to_match(ds).is_empty()
+}
+
 impl Editor {
-    fn apply_server_match(&mut self, theirs: &DataSet, gone: &[OsmId], ids: &[OsmId], server: &Server) -> Value {
+    fn apply_server_match(&mut self, theirs: &DataSet, gone: &[OsmId], ids: &[OsmId], then: &mapache_io::api::Versions, sample: &[(OsmId, u32)], server: &Server) -> Value {
         let Some(l) = self.layer_mut() else { return Value::Null };
         if l.server().is_some() {
             return json!({ "matched": false });
         }
-        let differ: Vec<String> = ids
+        let mut differ: Vec<String> = ids
             .iter()
             .filter(|&&id| {
-                let ours = l.ds.find(id).map(|p| l.ds.meta(p).version);
-                let there = (!gone.contains(&id)).then(|| theirs.find(id).map(|p| theirs.meta(p).version)).flatten();
-                ours.is_none() || ours != there
+                let there = (!gone.contains(&id)).then(|| theirs.find(id).map(|p| theirs.meta(p)).filter(|m| m.is_live()).map(|m| m.version)).flatten();
+                match l.ds.find(id).map(|p| l.ds.meta(p)) {
+                    None => true,
+                    Some(m) if m.is_incomplete() || untouched(&m) => there.is_none(),
+                    Some(m) => Some(m.version) != there,
+                }
             })
             .map(|id| id.to_string())
             .collect();
+        let shown_sample: Vec<&(OsmId, u32)> = sample.iter().filter(|(id, _)| !then.hidden.contains(id) && !then.unasked.contains(id)).collect();
+        differ.extend(
+            shown_sample
+                .iter()
+                .filter(|&&&(id, v)| {
+                    let ours = l.ds.find(id);
+                    let theirs_then = (!then.absent.contains(&id)).then(|| then.ds.find(id)).flatten().filter(|&q| then.ds.meta(q).version == v && then.ds.meta(q).is_live());
+                    match (ours, theirs_then) {
+                        (Some(p), Some(q)) => !crate::actions::same_content(&l.ds, p, &then.ds, q),
+                        _ => true,
+                    }
+                })
+                .map(|(id, _)| id.to_string()),
+        );
+        let mut seen = std::collections::HashSet::new();
+        differ.retain(|id| seen.insert(id.clone()));
+        let checked = ids.iter().chain(shown_sample.iter().map(|(id, _)| id)).collect::<std::collections::HashSet<_>>().len();
+        if checked == 0 {
+            self.emit(Event::Message(format!("⚠ {} hides every object checked, so it can't say whether this layer's data is its", crate::server_label(&server.web))));
+            return json!({ "matched": false, "checked": 0 });
+        }
         if differ.is_empty() {
             l.ds.server = Some(server.web.clone());
             self.emit(Event::Message(format!("This layer's data is {}'s, so it can be uploaded there", crate::server_label(&server.web))));
             self.emit(Event::LayersChanged);
-            return json!({ "matched": true, "checked": ids.len(), "server": server.web });
+            return json!({ "matched": true, "checked": checked, "server": server.web });
         }
         let shown: Vec<&str> = differ.iter().take(5).map(String::as_str).collect();
         let list = shown.join(", ") + if differ.len() > shown.len() { "…" } else { "" };
-        self.emit(Event::Message(format!("⚠ {} of {} objects aren't on {} as in this layer ({list}), so it still can't be uploaded there", differ.len(), ids.len(), crate::server_label(&server.web))));
-        json!({ "matched": false, "checked": ids.len(), "differ": differ })
+        self.emit(Event::Message(format!("⚠ {} of {} objects aren't on {} as in this layer ({list}), so it still can't be uploaded there", differ.len(), checked, crate::server_label(&server.web))));
+        json!({ "matched": false, "checked": checked, "differ": differ })
     }
 
     pub fn plan_download(&self, id: &str, p: &Value) -> Option<Result<Download, String>> {
@@ -255,15 +314,21 @@ impl Editor {
                 if l.server().is_some() {
                     return Err("this layer already says which server its data comes from".into());
                 }
-                let ids = to_match(&l.ds);
-                if ids.is_empty() {
-                    return Err("this layer has no objects of a server to check (new objects upload anywhere)".into());
+                let (ids, sample) = to_check(&l.ds);
+                if ids.is_empty() && sample.is_empty() {
+                    return Err(if l.ds.has_server_objects() {
+                        "this layer's objects have no versions (as Overpass gives them without metadata), so they can't be checked against a server".into()
+                    } else {
+                        "this layer has no objects of a server to check (new objects upload anywhere)".into()
+                    });
                 }
                 let server = self.server_param(p)?;
                 let (s, list) = (server.clone(), ids.clone());
-                plan(json!({ "server": server.key() }), String::new(), ids.len(), server, Box::new(move |_| {
-                    let (ds, gone) = mapache_io::api::download_latest(&s, &list)?;
-                    Ok(Fetched::ServerMatch { ds, gone, ids: list, server: s })
+                plan(json!({ "server": server.key() }), String::new(), ids.len() + sample.len(), server, Box::new(move |_| {
+                    let then = Box::new(if sample.is_empty() { Default::default() } else { mapache_io::api::download_versions(&s, &sample)? });
+                    let list = if then.absent.is_empty() { list } else { Vec::new() };
+                    let (ds, gone) = if list.is_empty() { (DataSet::new(), Vec::new()) } else { mapache_io::api::download_latest(&s, &list)? };
+                    Ok(Fetched::ServerMatch { ds, gone, ids: list, then, sample, server: s })
                 }))
             }
             "osm.update_areas" => {
@@ -363,7 +428,7 @@ impl Editor {
                 r
             }
             Fetched::Update { ds, gone } => self.apply_update(ds, &gone),
-            Fetched::ServerMatch { ds, gone, ids, server } => self.apply_server_match(&ds, &gone, &ids, &server),
+            Fetched::ServerMatch { ds, gone, ids, then, sample, server } => self.apply_server_match(&ds, &gone, &ids, &then, &sample, &server),
             Fetched::Areas { ds, areas } => {
                 let (r, absent) = self.apply_area_update(ds, &areas);
                 let then = (!absent.is_empty()).then(|| {
@@ -409,29 +474,103 @@ mod tests {
         mapache_io::osm_xml::read(xml.as_bytes()).unwrap().0
     }
 
+    fn ids(list: &[&str]) -> Vec<OsmId> {
+        list.iter().map(|i| i.parse().unwrap()).collect()
+    }
+
+    fn check(e: &mut Editor, now: &str, gone: &[&str], then: &str, absent: &[&str], hidden: &[&str]) -> Value {
+        let (wanted, sample) = to_check(&e.layer().unwrap().ds);
+        let then = mapache_io::api::Versions { ds: data(then), absent: ids(absent), hidden: ids(hidden), unasked: Vec::new() };
+        e.apply_server_match(&data(now), &ids(gone), &wanted, &then, &sample, &Server::live())
+    }
+
+    fn file_layer(xml: &str) -> Editor {
+        let mut e = Editor::new();
+        e.add_layer(crate::Layer::new("file", data(xml), None));
+        e
+    }
+
     #[test]
     fn a_files_data_is_a_servers_when_its_objects_are_there() {
         let file = r#"<osm><node id="1" version="2" lat="1" lon="1" action="modify"/><node id="2" version="1" lat="1" lon="2"/><node id="3" version="5" lat="2" lon="2"/><node id="4" version="1" lat="3" lon="3"/><way id="-1" action="modify"><nd ref="2"/><nd ref="3"/><tag k="highway" v="path"/></way></osm>"#;
-        let mut e = Editor::new();
-        e.add_layer(crate::Layer::new("file", data(file), None));
-        let ids: Vec<String> = to_match(&e.layer().unwrap().ds).iter().map(|i| i.to_string()).collect();
-        assert_eq!(ids, ["n1", "n2", "n3"], "changed, and what the new way uses; not node 4");
-        let live = Server::live();
-        let other = data(r#"<osm><node id="1" version="2" lat="1" lon="1"/><node id="2" version="1" lat="1" lon="2"/><node id="3" version="6" lat="2" lon="2"/></osm>"#);
-        let wanted = to_match(&e.layer().unwrap().ds);
-        let r = e.apply_server_match(&other, &[], &wanted, &live);
-        assert_eq!(r["differ"], json!(["n3"]));
+        let mut e = file_layer(file);
+        let (wanted, sample) = to_check(&e.layer().unwrap().ds);
+        assert_eq!(wanted, ids(&["n1", "n2", "n3"]), "changed, and what the new way uses; not node 4");
+        assert_eq!(sample, [("n2".parse().unwrap(), 1), ("n3".parse().unwrap(), 5), ("n4".parse().unwrap(), 1)], "untouched, used or not, at their versions");
+        let then = r#"<osm><node id="2" version="1" lat="1" lon="2"/><node id="3" version="5" lat="2" lon="2"/><node id="4" version="1" lat="3" lon="3"/></osm>"#;
+        let r = check(&mut e, r#"<osm><node id="1" version="3" lat="1" lon="1"/><node id="2" version="1" lat="1" lon="2"/><node id="3" version="5" lat="2" lon="2"/></osm>"#, &[], then, &[], &[]);
+        assert_eq!(r["differ"], json!(["n1"]));
         assert!(e.layer().unwrap().server().is_none());
-        let r = e.apply_server_match(&DataSet::new(), &wanted, &wanted, &live);
+        let r = check(&mut e, r#"<osm><node id="1" version="2" lat="1" lon="1"/><node id="2" version="1" lat="1" lon="2"/><node id="3" version="6" lat="2" lon="2"/></osm>"#, &[], r#"<osm><node id="2" version="1" lat="1" lon="2"/><node id="3" version="5" lat="9" lon="9"/><node id="4" version="1" lat="3" lon="3"/></osm>"#, &[], &[]);
+        assert_eq!(r["differ"], json!(["n3"]));
+        let r = check(&mut e, "<osm/>", &["n1", "n2", "n3"], "<osm/>", &["n2", "n3", "n4"], &[]);
         assert_eq!(r["matched"], json!(false));
-        let same = data(r#"<osm><node id="1" version="2" lat="1" lon="1"/><node id="2" version="1" lat="1" lon="2"/><node id="3" version="5" lat="2" lon="2"/></osm>"#);
-        let r = e.apply_server_match(&same, &[], &wanted, &live);
-        assert_eq!(r["matched"], json!(true));
-        assert_eq!(e.layer().unwrap().server(), Some(live.web.as_str()));
-        assert!(e.layer().unwrap().upload_blocker(&live).is_none());
-        let mut fresh = Editor::new();
-        fresh.add_layer(crate::Layer::new("new", data(r#"<osm><node id="-1" lat="1" lon="1"/></osm>"#), None));
+        assert_eq!((r["checked"].clone(), r["differ"].clone()), (json!(4), json!(["n1", "n2", "n3", "n4"])));
+        let r = check(&mut e, r#"<osm><node id="1" version="2" lat="1" lon="1"/><node id="2" version="1" lat="1" lon="2"/><node id="3" version="6" lat="2.5" lon="2"/></osm>"#, &[], then, &[], &[]);
+        assert_eq!(r["matched"], json!(true), "{r}");
+        assert_eq!(e.layer().unwrap().server(), Some(Server::live().web.as_str()));
+        assert!(e.layer().unwrap().upload_blocker(&Server::live()).is_none());
+        let fresh = file_layer(r#"<osm><node id="-1" lat="1" lon="1"/></osm>"#);
+        assert!(!can_check(&fresh.layer().unwrap().ds));
         assert!(fresh.plan_download("osm.match_server", &json!({})).unwrap().is_err());
+    }
+
+    #[test]
+    fn an_unedited_file_is_checked_at_its_versions() {
+        let file = r#"<osm><node id="7" version="2" lat="1" lon="1"><tag k="amenity" v="bench"/></node><node id="8" version="1" lat="1" lon="2"/><way id="20" version="3"><nd ref="7"/><nd ref="8"/><tag k="highway" v="path"/></way></osm>"#;
+        let mut e = file_layer(file);
+        assert!(can_check(&e.layer().unwrap().ds));
+        assert!(to_match(&e.layer().unwrap().ds).is_empty(), "nothing to upload");
+        assert!(e.plan_download("osm.match_server", &json!({})).unwrap().is_ok());
+        let then = r#"<osm><node id="7" version="2" lat="1" lon="1"><tag k="amenity" v="bench"/></node><node id="8" version="1" lat="1" lon="2"/><way id="20" version="3"><nd ref="7"/><nd ref="8"/><tag k="highway" v="path"/></way></osm>"#;
+        let other = then.replace("bench", "waste_basket");
+        assert_eq!(check(&mut e, "<osm/>", &[], &other, &[], &[])["differ"], json!(["n7"]));
+        assert_eq!(check(&mut e, "<osm/>", &[], then, &["w20"], &[])["differ"], json!(["w20"]));
+        let r = check(&mut e, "<osm/>", &[], "<osm/>", &[], &["n7", "n8", "w20"]);
+        assert_eq!((r["matched"].clone(), r["checked"].clone()), (json!(false), json!(0)));
+        let r = check(&mut e, "<osm/>", &[], then, &[], &["n8"]);
+        assert_eq!((r["matched"].clone(), r["checked"].clone()), (json!(true), json!(2)), "{r}");
+        let bare = file_layer(r#"<osm><node id="7" lat="1" lon="1"/></osm>"#);
+        assert!(!can_check(&bare.layer().unwrap().ds));
+        assert!(bare.plan_download("osm.match_server", &json!({})).unwrap().err().unwrap().contains("no versions"));
+    }
+
+    #[test]
+    fn a_new_layers_download_points_to_the_check_it_can_have() {
+        let said = |file: &str, never: bool| {
+            let mut e = file_layer(file);
+            e.layer_mut().unwrap().ds.upload_never = never;
+            e.take_events();
+            e.add_downloaded(data(r#"<osm><node id="99" version="1" lat="0" lon="0"/></osm>"#), "area", false, &Server::live());
+            e.take_events().into_iter().find_map(|ev| if let crate::Event::Message(m) = ev { Some(m) } else { None }).unwrap()
+        };
+        assert!(said(r#"<osm><node id="7" version="2" lat="1" lon="1"/></osm>"#, false).contains("check it against"));
+        assert!(!said(r#"<osm><node id="7" lat="1" lon="1"/></osm>"#, false).contains("check it against"), "without versions");
+        assert!(!said(r#"<osm><node id="7" version="2" lat="1" lon="1"/></osm>"#, true).contains("check it against"), "never uploaded");
+    }
+
+    #[test]
+    fn a_sample_is_spread_and_capped() {
+        let nodes: String = (1..=500).map(|i| format!(r#"<node id="{i}" version="1" lat="0" lon="0"/>"#)).collect();
+        let ds = data(&format!("<osm>{nodes}<node id=\"900\" version=\"1\" lat=\"0\" lon=\"0\" action=\"modify\"/></osm>"));
+        let s = sample(&ds);
+        assert_eq!(s.len(), SAMPLE[0]);
+        assert_eq!((s[0].0.id, s[1].0.id), (1, 11), "spread over the file");
+        assert!(s.iter().all(|(i, _)| i.id != 900), "not one edited here");
+    }
+
+    #[test]
+    fn a_node_a_file_only_uses_only_has_to_be_there() {
+        let file = r#"<osm><node id="1" version="3" lat="1" lon="1"/><way id="10" version="4" action="modify"><nd ref="1"/><nd ref="2"/><tag k="highway" v="path"/></way></osm>"#;
+        let mut e = file_layer(file);
+        assert_eq!(to_match(&e.layer().unwrap().ds), ids(&["n1", "n2", "w10"]));
+        let then = r#"<osm><node id="1" version="3" lat="1" lon="1"/></osm>"#;
+        let r = check(&mut e, r#"<osm><node id="1" version="3" lat="1" lon="1"/><way id="10" version="4"><nd ref="1"/></way></osm>"#, &["n2"], then, &[], &[]);
+        assert_eq!(r["differ"], json!(["n2"]));
+        let r = check(&mut e, r#"<osm><node id="1" version="3" lat="1" lon="1"/><node id="2" version="8" visible="false"/><way id="10" version="4"><nd ref="1"/></way></osm>"#, &[], then, &[], &[]);
+        assert_eq!(r["differ"], json!(["n2"]));
+        let r = check(&mut e, r#"<osm><node id="1" version="3" lat="1" lon="1"/><node id="2" version="7" lat="2" lon="2"/><way id="10" version="4"><nd ref="1"/><nd ref="2"/></way></osm>"#, &[], then, &[], &[]);
+        assert_eq!(r["matched"], json!(true), "{r}");
     }
 
     #[test]

@@ -39,7 +39,13 @@ archivo de sesión. Las fotos y las notas se añaden como capas desde
   Panoramax) por defecto; si tu red lo bloquea o prefieres otra
   instancia, indica otro servidor (como `explore.panoramax.fr`; puedes
   pegar directamente una URL del navegador) en **Ajustes → Servicios →
-  Fotos a pie de calle**.
+  Fotos a pie de calle**. También puedes dar la dirección completa de
+  una API STAC, como `panoramax.ign.fr/api` o la `…/stac` de otro
+  servidor: las fotos se buscan en esa dirección más `/search` (un
+  servidor que no es Panoramax no tiene visor, así que sus fotos no
+  tienen el enlace **Abrir en**). Si el servidor pide un token, ponlo
+  en **Token de Panoramax**. Se envía como `Authorization: Bearer` solo
+  a ese servidor, nunca a otros donde puedan guardarse sus imágenes.
 - **Tus fotos…**: carga los archivos JPEG de una carpeta local,
   colocados en su posición GPS y orientados según su dirección.
 

@@ -83,9 +83,13 @@ pub fn elements(ds: &DataSet, changes: &Changes) -> Vec<Element> {
     out
 }
 
-pub fn write_elements<W: Write>(w: &mut W, elements: &[Element], changeset: u64, ids: &HashMap<(OsmType, i64), i64>) -> io::Result<()> {
+pub fn write_elements<W: Write>(w: &mut W, elements: &[Element], changeset: u64, ids: &HashMap<(OsmType, i64), i64>, server: Option<&str>) -> io::Result<()> {
     let id = |kind: OsmType, id: i64| ids.get(&(kind, id)).copied().unwrap_or(id);
-    w.write_all(b"<?xml version='1.0' encoding='UTF-8'?>\n<osmChange version=\"0.6\" generator=\"Mapache\">\n")?;
+    w.write_all(b"<?xml version='1.0' encoding='UTF-8'?>\n<osmChange version=\"0.6\" generator=\"Mapache\"")?;
+    if let Some(s) = server {
+        write!(w, " server=\"{}\"", esc(s))?;
+    }
+    w.write_all(b">\n")?;
     let mut open: Option<Section> = None;
     for e in elements {
         if open != Some(e.section) {
@@ -124,7 +128,7 @@ pub fn write_elements<W: Write>(w: &mut W, elements: &[Element], changeset: u64,
 }
 
 pub fn write<W: Write>(ds: &DataSet, changes: &Changes, changeset: u64, w: &mut W) -> io::Result<()> {
-    write_elements(w, &elements(ds, changes), changeset, &HashMap::new())
+    write_elements(w, &elements(ds, changes), changeset, &HashMap::new(), ds.server.as_deref().filter(|_| changeset == 0))
 }
 
 pub fn to_string(ds: &DataSet, changes: &Changes, changeset: u64) -> String {
@@ -286,7 +290,8 @@ pub fn parse_diff_result(xml: &str) -> Result<Vec<UploadResult>, String> {
 
 pub fn read_as_edits(xml: &str) -> Result<mapache_core::DataSet, String> {
     let mut out = String::with_capacity(xml.len() + 1024);
-    out.push_str("<osm version=\"0.6\" generator=\"osmChange\">\n");
+    out.push_str("<osm version=\"0.6\" generator=\"osmChange\"");
+    let mut head = true;
     let mut r = Reader::from_str(xml);
     let mut action: Option<&str> = None;
     let mut depth = 0usize;
@@ -301,6 +306,13 @@ pub fn read_as_edits(xml: &str) -> Result<mapache_core::DataSet, String> {
                     copy_start(&mut out, name, e, None, empty)?;
                     depth += usize::from(!empty);
                     continue;
+                }
+                if std::mem::take(&mut head) {
+                    let server = e.attributes().flatten().find(|a| name == "osmChange" && a.key.as_ref() == "server").map(|a| crate::osm_xml::unescape(&a.value));
+                    if let Some(s) = server {
+                        out.push_str(&format!(" server=\"{}\"", esc(&s)));
+                    }
+                    out.push_str(">\n");
                 }
                 match name {
                     "create" | "modify" => action = (!empty).then_some("modify"),
@@ -324,6 +336,9 @@ pub fn read_as_edits(xml: &str) -> Result<mapache_core::DataSet, String> {
             Event::Eof => break,
             _ => {}
         }
+    }
+    if head {
+        out.push_str(">\n");
     }
     out.push_str("</osm>\n");
     let (ds, _) = crate::osm_xml::read(out.as_bytes())?;
@@ -365,6 +380,21 @@ mod tests {
         assert_eq!((c.created.len(), c.modified.len(), c.deleted.len()), (1, 1, 1), "{c:?}");
         let n = ds.find_node(-1).unwrap();
         assert_eq!(ds.tag(mapache_core::Prim::Node(n), "amenity"), Some("bench"));
+    }
+
+    #[test]
+    fn a_file_says_its_server() {
+        let mut ds = read_as_edits(r#"<osmChange version="0.6"><modify><node id="5" version="3" lat="1.5" lon="2.5"/></modify></osmChange>"#).unwrap();
+        assert_eq!(ds.server, None);
+        ds.server = Some("https://master.apis.dev.openstreetmap.org".into());
+        let file = to_string(&ds, &ds.changes(), 0);
+        assert!(file.contains(r#"<osmChange version="0.6" generator="Mapache" server="https://master.apis.dev.openstreetmap.org">"#), "{file}");
+        let back = read_as_edits(&file).unwrap();
+        assert_eq!(back.server, ds.server);
+        assert_eq!(back.changes().modified.len(), 1);
+        assert!(!to_string(&ds, &ds.changes(), 42).contains("server="), "an upload's");
+        let odd = read_as_edits(r#"<osmChange version="0.6" server="file:///x"><modify><node id="5" version="3" lat="1.5" lon="2.5"/></modify></osmChange>"#).unwrap();
+        assert_eq!(odd.server, None);
     }
 
     #[test]

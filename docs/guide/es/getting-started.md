@@ -142,3 +142,9 @@ y no hay ningún error encima, lo cerró otra cosa, por ejemplo la falta de
 memoria. Pega esas líneas en un
 [issue](https://github.com/oxcar/mapache/issues), desde el último
 "started" anterior al cierre.
+
+Si Mapache no puede abrir su ventana (por ejemplo, con un controlador
+gráfico que no puede usar) o un error interno lo detiene, un mensaje lo
+dice e indica dónde está el registro. Si Mapache no llega a iniciarse,
+abre `mapache.log` de esa carpeta con un editor de texto y pega sus
+últimas líneas en el issue.

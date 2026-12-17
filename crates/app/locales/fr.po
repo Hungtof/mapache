@@ -9,7 +9,11 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #: crates/editor/src/actions.rs
-msgid " (the active one has data from a file)"
+msgid " (the active one has data from a file that doesn't say its server)"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid " (the active one has data from a file that doesn't say its server, so check it against {0} first, from its menu in Layers)"
 msgstr ""
 
 #: crates/editor/src/actions.rs
@@ -1098,8 +1102,8 @@ msgstr ""
 msgid "Asks each one a tiny query to see how long it takes and how recent its data is"
 msgstr ""
 
-#: crates/app/src/review.rs
-msgid "Asks the server for the objects the upload would touch. If all are there at the same versions, the layer can be uploaded there."
+#: crates/app/src/outliner.rs crates/app/src/review.rs
+msgid "Asks the server for the objects the upload would touch or use, and for some others as they were at the file's versions. If they match, the layer is that server's, so it can be uploaded there and downloads go into it."
 msgstr ""
 
 #: crates/tools/src/geometry/align.rs
@@ -1628,7 +1632,7 @@ msgstr ""
 msgid "Check for updates"
 msgstr ""
 
-#: crates/app/src/review.rs
+#: crates/app/src/outliner.rs crates/app/src/review.rs
 msgid "Check it against {server}"
 msgstr ""
 
@@ -3574,6 +3578,14 @@ msgid "From"
 msgstr ""
 
 #: crates/app/src/outliner.rs
+msgid "From a file that doesn't say its server"
+msgstr ""
+
+#: crates/app/src/outliner.rs
+msgid "From a file that doesn't say its server · its menu checks it against {server}"
+msgstr ""
+
+#: crates/app/src/outliner.rs
 msgid "From an address…"
 msgstr ""
 
@@ -4964,6 +4976,10 @@ msgstr ""
 msgid "Mapache closed without saving these layers. Their last autosave can be reopened."
 msgstr ""
 
+#: crates/app/src/log.rs
+msgid "Mapache couldn't open its window, so it can't start."
+msgstr ""
+
 #: crates/io/src/overpass.rs
 msgid "Mapache doesn't fill in {0}; it fills in {1}"
 msgstr ""
@@ -4990,6 +5006,10 @@ msgstr ""
 
 #: crates/app/src/main.rs
 msgid "Mapache session"
+msgstr ""
+
+#: crates/app/src/log.rs
+msgid "Mapache stopped because of an internal error."
 msgstr ""
 
 #: crates/app/src/main.rs
@@ -6332,6 +6352,10 @@ msgstr ""
 msgid "Only fixme"
 msgstr ""
 
+#: crates/app/src/settings_ui.rs
+msgid "Only for a server that asks for one"
+msgstr ""
+
 #: crates/app/src/props.rs
 msgid "Only for other geometries:"
 msgstr ""
@@ -6827,11 +6851,15 @@ msgid "Panoramax photos"
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
-msgid "Panoramax photos come from its catalog of every Panoramax server. If your network blocks it, give another server, such as explore.panoramax.fr."
+msgid "Panoramax photos come from its catalog of every Panoramax server. If your network blocks it, give another server, such as explore.panoramax.fr, or the address of a STAC API (ending in /api, /stac…). A server that asks for a token gets the one below, and only that server."
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
 msgid "Panoramax server"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Panoramax token"
 msgstr ""
 
 #: crates/app/src/lanes_ui.rs
@@ -7106,6 +7134,10 @@ msgstr ""
 
 #: crates/app/src/building_ui.rs
 msgid "Plastic"
+msgstr ""
+
+#: crates/app/src/log.rs
+msgid "Please report the problem at github.com/oxcar/mapache/issues."
 msgstr ""
 
 #: crates/app/src/shapes_ui.rs
@@ -11315,6 +11347,10 @@ msgstr ""
 msgid "What agents may do"
 msgstr ""
 
+#: crates/app/src/log.rs
+msgid "What happened is written in its log ({log}). Please report the problem at github.com/oxcar/mapache/issues with what the log says."
+msgstr ""
+
 #: crates/app/src/props.rs
 msgid "What the OSM wiki says about it"
 msgstr ""
@@ -13327,6 +13363,10 @@ msgstr ""
 msgid "this layer's data comes from {0}, another map than {1}, so it can't be uploaded there"
 msgstr ""
 
+#: crates/editor/src/download.rs
+msgid "this layer's objects have no versions (as Overpass gives them without metadata), so they can't be checked against a server"
+msgstr ""
+
 #: crates/editor/src/actions.rs
 msgid "those nodes are not a segment of the way"
 msgstr ""
@@ -15142,6 +15182,10 @@ msgstr ""
 
 #: crates/app/src/main.rs
 msgid "⚠ signed in, but the account could not be saved: {e}"
+msgstr ""
+
+#: crates/editor/src/download.rs
+msgid "⚠ {0} hides every object checked, so it can't say whether this layer's data is its"
 msgstr ""
 
 #: crates/editor/src/download.rs

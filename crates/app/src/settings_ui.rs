@@ -29,6 +29,7 @@ pub struct SettingsWindow {
     note: Option<String>,
     mapillary: Option<String>,
     panoramax: Option<String>,
+    panoramax_token: Option<String>,
     overpass_other: bool,
     overpass_bad: bool,
     overpass_probes: Vec<(String, crate::loader::Pending<mapache_io::overpass::Probe>, Option<mapache_io::overpass::Probe>)>,
@@ -99,6 +100,7 @@ pub enum Out {
     MakeDefault(String, String),
     SetMapillaryToken(String),
     SetPanoramaxServer(String),
+    SetPanoramaxToken(String),
     SetStartImagery(Option<String>),
     SetStartLayer(bool),
     SetStartWindow(bool),
@@ -151,6 +153,7 @@ pub struct State<'a> {
     pub accounts: Vec<AccountRow>,
     pub mapillary_token: &'a str,
     pub panoramax_server: &'a str,
+    pub panoramax_token: &'a str,
     pub keymap_preset: &'a str,
     pub drag_pans: bool,
     pub pad_pans: bool,
@@ -374,7 +377,7 @@ impl SettingsWindow {
         } else {
             tr("Mapillary works with Mapache's own token. A client token of yours (mapillary.com → Developers → register an app), if given, is used instead.")
         };
-        let help = format!("{} {mapillary}", tr("Panoramax photos come from its catalog of every Panoramax server. If your network blocks it, give another server, such as explore.panoramax.fr."));
+        let help = format!("{} {mapillary}", tr("Panoramax photos come from its catalog of every Panoramax server. If your network blocks it, give another server, such as explore.panoramax.fr, or the address of a STAC API (ending in /api, /stac…). A server that asks for a token gets the one below, and only that server."));
         crate::theme::group_title(ui, tr("Street photos"), Some(&help));
         crate::ui::FormGrid::new("street_photos").columns(3).show(ui, |ui| {
             ui.label(tr("Panoramax server"));
@@ -382,6 +385,13 @@ impl SettingsWindow {
             ui.add_sized([320.0, crate::theme::ROW], crate::ui::TextEdit::singleline(server).hint_text(crate::photos::PANORAMAX).font(egui::TextStyle::Monospace));
             if ui.add_enabled(server.trim() != st.panoramax_server, egui::Button::new(tr("Save"))).clicked() {
                 out.push(Out::SetPanoramaxServer(server.trim().to_string()));
+            }
+            ui.end_row();
+            ui.label(tr("Panoramax token"));
+            let token = self.panoramax_token.get_or_insert_with(|| st.panoramax_token.to_string());
+            ui.add_sized([320.0, crate::theme::ROW], crate::ui::TextEdit::singleline(token).password(true).hint_text(tr("Only for a server that asks for one")).font(egui::TextStyle::Monospace));
+            if ui.add_enabled(token.trim() != st.panoramax_token, egui::Button::new(tr("Save"))).clicked() {
+                out.push(Out::SetPanoramaxToken(token.trim().to_string()));
             }
             ui.end_row();
             ui.label(tr("Mapillary token"));
