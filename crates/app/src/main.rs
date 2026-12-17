@@ -13,6 +13,7 @@ mod changesets_ui;
 mod continuity;
 mod debug;
 mod file_dialog;
+mod graphics;
 mod icons;
 mod styles_ui;
 mod poi;
@@ -97,6 +98,9 @@ fn version_label() -> String {
 }
 
 fn main() -> eframe::Result {
+    if let Some(api) = graphics::probe_arg() {
+        graphics::probe_main(&api);
+    }
     mapache_io::api::set_version(env!("MAPACHE_VERSION"));
     log::start(env!("MAPACHE_VERSION"));
     let files: Vec<PathBuf> = std::env::args().skip(1).filter(|a| !a.starts_with("-psn_")).map(PathBuf::from).collect();
@@ -120,6 +124,7 @@ fn main() -> eframe::Result {
         eframe::NativeOptions {
             viewport,
             renderer: eframe::Renderer::Wgpu,
+            wgpu_options: wgpu_options(graphics::choose(env!("MAPACHE_VERSION"))),
             persist_window: !shot,
             persistence_path: state,
             ..Default::default()
@@ -155,6 +160,14 @@ fn main() -> eframe::Result {
         }
     }
     ran
+}
+
+fn wgpu_options(backends: Option<egui_wgpu::wgpu::Backends>) -> egui_wgpu::WgpuConfiguration {
+    let mut options = egui_wgpu::WgpuConfiguration::default();
+    if let (Some(backends), egui_wgpu::WgpuSetup::CreateNew(new)) = (backends, &mut options.wgpu_setup) {
+        new.instance_descriptor.backends = backends;
+    }
+    options
 }
 
 fn download_line(d: &mapache_editor::download::Download) -> String {
@@ -4048,10 +4061,12 @@ impl eframe::App for App {
         } else if let Some(e) = self.autosave.flush(&self.editor) {
             eprintln!("autosave at exit: {e}");
         }
+        graphics::works();
         log::closed();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        graphics::frame_drawn();
         let ctx = ui.ctx().clone();
         if !self.tabs.is_empty() {
             let tabs = std::mem::take(&mut self.tabs);

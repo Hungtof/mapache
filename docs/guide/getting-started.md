@@ -135,3 +135,12 @@ If Mapache can't open its window (a graphics driver it can't use, for
 instance), or an internal error stops it, a message says so and where the
 log is. When Mapache doesn't start at all, open `mapache.log` from that
 folder in a text editor and paste its last lines in the issue.
+
+On Windows and Linux, Mapache tries the graphics interfaces it can use
+and keeps one that works. If it still closes right away without a
+message, open it again: it then leaves out the one it was using. To pick
+one yourself on Windows, open a command prompt in the folder with
+`mapache.exe` and run `set WGPU_BACKEND=gl`, then `mapache.exe` (or
+`dx12` or `vulkan` instead of `gl`); on Linux, start it from a terminal
+with `WGPU_BACKEND=gl` before its name (or `vulkan`). Say in the issue
+which one worked.

@@ -41,6 +41,8 @@ mapache-mod-view3d.workspace = true
 mapache-mod-lanes.workspace = true
 eframe = { workspace = true, features = ["persistence"] }
 egui-wgpu.workspace = true
+# Waiting for wgpu in the copy that tries a graphics API (`graphics`).
+pollster = "1.0"
 bytemuck.workspace = true
 rfd.workspace = true
 serde_json.workspace = true
@@ -56,6 +58,11 @@ resvg = { version = "0.48", default-features = false }
 muda = "0.21"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSArray", "NSLocale", "NSNotification", "NSString", "NSURL"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The display's connection for the copy that tries OpenGL (`graphics`),
+# as eframe's window has it; the same winit as eframe's.
+winit = { version = "0.30", default-features = false }
 
 [dev-dependencies]
 mapache-core = { workspace = true, features = ["testkit"] }

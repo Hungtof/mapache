@@ -148,3 +148,12 @@ gráfico que no puede usar) o un error interno lo detiene, un mensaje lo
 dice e indica dónde está el registro. Si Mapache no llega a iniciarse,
 abre `mapache.log` de esa carpeta con un editor de texto y pega sus
 últimas líneas en el issue.
+
+En Windows y Linux, Mapache prueba las interfaces gráficas que puede
+usar y se queda con una que funcione. Si aun así se cierra enseguida sin
+ningún mensaje, vuelve a abrirlo: entonces deja de lado la que estaba
+usando. Para elegir una tú en Windows, abre una línea de comandos en la
+carpeta de `mapache.exe` y ejecuta `set WGPU_BACKEND=gl` y luego
+`mapache.exe` (o `dx12` o `vulkan` en lugar de `gl`); en Linux, ábrelo
+desde una terminal con `WGPU_BACKEND=gl` delante de su nombre (o
+`vulkan`). Di en el issue cuál funcionó.

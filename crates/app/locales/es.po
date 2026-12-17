@@ -12650,7 +12650,7 @@ msgstr "ninguna instancia de Overpass pudo responder, así que inténtalo más t
 msgid "no Overpass instance could be reached, so check your internet connection"
 msgstr "no se pudo conectar con ninguna instancia de Overpass, así que revisa tu conexión a internet"
 
-#: crates/io/src/overpass.rs
+#: crates/app/src/graphics.rs
 msgid "no answer in 20 s"
 msgstr "sin respuesta en 20 s"
 
