@@ -265,6 +265,7 @@ pub struct MapView {
     pub scroll_reversed: bool,
     pub far_drag: Option<f64>,
     scroll_from_pad: bool,
+    scroll_at: f64,
     pub pad_zoomed: bool,
     gesture: Gesture,
     drawing: Option<Drawing>,
@@ -369,6 +370,7 @@ impl Default for MapView {
             scroll_reversed: false,
             far_drag: Some(FAR_DRAG_M),
             scroll_from_pad: false,
+            scroll_at: f64::NEG_INFINITY,
             pad_zoomed: false,
             gesture: Gesture::Idle,
             drawing: None,
@@ -1568,18 +1570,22 @@ impl MapView {
     }
 
     fn zoom_and_keys(&mut self, ui: &egui::Ui, response: &egui::Response) {
-        let pad = ui.input(|i| {
-            i.raw.events.iter().rev().find_map(|e| match e {
-                egui::Event::MouseWheel { unit, source, .. } => Some(match source {
-                    egui::MouseWheelSource::Trackpad | egui::MouseWheelSource::Momentum => true,
-                    egui::MouseWheelSource::Wheel => false,
-                    egui::MouseWheelSource::Unknown => *unit == egui::MouseWheelUnit::Point,
-                }),
-                _ => None,
-            })
+        let (now, wheel) = ui.input(|i| {
+            let wheel: Vec<_> = i
+                .raw
+                .events
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::MouseWheel { unit, delta, source, .. } => Some((*unit, *delta, *source)),
+                    _ => None,
+                })
+                .collect();
+            (i.time, wheel)
         });
-        if let Some(pad) = pad {
-            self.scroll_from_pad = pad;
+        for (unit, delta, source) in wheel {
+            let going_on = (now - self.scroll_at < SCROLL_GAP).then_some(self.scroll_from_pad);
+            self.scroll_from_pad = scroll_from_pad(unit, delta, source, going_on);
+            self.scroll_at = now;
         }
         if let Some(p) = response.hover_pos() {
             let (mut scroll, mut pinch, cmd) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers.command || i.modifiers.ctrl));
@@ -4281,6 +4287,37 @@ pub fn square_corners(ds: &DataSet, w: WayIdx) -> Vec<usize> {
             off <= STORED_SLACK_M / la + STORED_SLACK_M / lb
         })
         .collect()
+}
+
+const SCROLL_GAP: f64 = 0.3;
+
+fn scroll_from_pad(unit: egui::MouseWheelUnit, delta: Vec2, source: egui::MouseWheelSource, going_on: Option<bool>) -> bool {
+    match source {
+        egui::MouseWheelSource::Trackpad | egui::MouseWheelSource::Momentum => true,
+        egui::MouseWheelSource::Wheel => false,
+        egui::MouseWheelSource::Unknown => match unit {
+            egui::MouseWheelUnit::Point => true,
+            egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => delta.x != 0.0 || delta.y.fract() != 0.0 || going_on.unwrap_or(false),
+        },
+    }
+}
+
+#[cfg(test)]
+mod scroll_tests {
+    use super::*;
+    use egui::{MouseWheelSource as S, MouseWheelUnit as U};
+
+    #[test]
+    fn windows_touchpad_and_wheel_told_apart() {
+        assert!(!scroll_from_pad(U::Line, Vec2::new(0.0, 1.0), S::Unknown, None));
+        assert!(!scroll_from_pad(U::Line, Vec2::new(0.0, -2.0), S::Unknown, Some(false)));
+        assert!(scroll_from_pad(U::Line, Vec2::new(0.0, 0.083), S::Unknown, None));
+        assert!(scroll_from_pad(U::Line, Vec2::new(-0.25, 0.0), S::Unknown, None));
+        assert!(scroll_from_pad(U::Line, Vec2::new(0.0, 1.0), S::Unknown, Some(true)));
+        assert!(scroll_from_pad(U::Point, Vec2::new(0.0, 3.0), S::Unknown, None));
+        assert!(!scroll_from_pad(U::Line, Vec2::new(0.0, 0.5), S::Wheel, Some(true)));
+        assert!(scroll_from_pad(U::Line, Vec2::new(0.0, 1.0), S::Momentum, None));
+    }
 }
 
 #[cfg(test)]
