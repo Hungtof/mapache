@@ -221,7 +221,7 @@ impl Wiki {
         let mut go: Option<(String, Option<String>)> = None;
         let (mut back, mut retry) = (false, false);
         let mut want_image = None;
-        crate::theme::window(ctx, icons::with("book-open", tr("Wiki")), egui::Id::unique("wiki_card")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        crate::theme::window(ctx, "book-open", tr("Wiki"), egui::Id::unique("wiki_card")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if let Some((k, v)) = self.back.last() {
                     back = ui.button(icons::icon("arrow-left")).on_hover_text(trf("Back to {tag}", &[("tag", &tag_text(k, v.as_deref()))])).clicked();

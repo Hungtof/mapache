@@ -9,14 +9,14 @@ Mapache's desktop interface lives in `crates/app/src/ui/`. Existing `crate::them
 | `ui/tokens.rs` | Spacing, typography, radii, control heights, input/modal widths, strokes, `Status`, theme-aware `color::*`, and shared `diagram::*` palettes. |
 | `ui/style.rs` | Font loading (`Inter`, `JetBrains Mono`, `Lucide`) and light/dark `egui::Visuals` setup. |
 | `ui/state.rs` | Persisted section fold states (`is_open`, `set_open`) and per-panel preferences (`pref`, `set_pref`). |
-| `ui/buttons.rs` | Five-tier button hierarchy, segmented controls (`segments`, `segmented`, `segmented_pick`, `segments_width`), `select_width`, `square_icon_button` (a framed icon button one row high, its name on hover), `choice_group`, chips, icon buttons, `stepper` (− and + around a value that each step edits, where a `Number` would edit while dragged), and `switch`. |
+| `ui/buttons.rs` | Five-tier button hierarchy, segmented controls (`segments`, `segmented`, `segmented_pick`, `segments_width`), `select_width`, `square_icon_button` (a framed icon button one row high, its name on hover), `wide_button` (as wide as the row, a field's height), `choice_group`, chips, icon buttons, `stepper` (− and + around a value that each step edits, where a `Number` would edit while dragged), and `switch`. |
 | `ui/inputs.rs` | `search_field`, `Number` stepper/drag value (Shift: ten steps an arrow click; dragged, slower, or ten times as fast with `shift_faster`, as a point's coordinates), `commit_field`, `copy_block`, `text_viewer`, and `ellipsize`. |
 | `ui/feedback.rs` | `notice`, `notice_raw`, `notice_small`, `notice_with`, `alert_card`, `loading_row`, `empty_state`, `sign_in_prompt`, and `ResponseExt` tooltips. |
 | `ui/forms.rs` | `form_grid` and `FormGrid` (more columns, tight rows, a labels' column as wide as another grid's), `ValueCombo` (a tag's values, "—" for none), `recent_menu`, `option_row`, and `percent_slider` (its number as wide as its widest, so dragging it never resizes a panel). |
 | `ui/headers.rs` | `panel_title`, `group_title`, `group_gap`, `section_title*`, `collapsible*`, `info`, `more`, and `indent_marked`. |
 | `ui/layout.rs` | `Scroll` builder (and `ScrollOutputExt::overflows_y`), `virtual_rows`, `table`, `contained`, and the side panels `left_panel` / `right_panel`. |
 | `ui/lists.rs` | `row`, `row_sized`, `row_with` (`RowOpts` for soft selection, drag-reorder, and flash), `list_row`, `drop_line`, and `comment_row`. |
-| `ui/chrome.rs` | Frames, `window`, `plain_window`, `maximizable_window`, `modal`, `confirm`, `dialog_title`, `dialog_buttons`, `inline_confirm`, pills (`pill`, `status_pill`, `warning_pill`), and `user_link`. |
+| `ui/chrome.rs` | Frames, `window` (an icon before every window's title, required), `plain_window`, `maximizable_window`, `modal`, `confirm`, `dialog_title`, `dialog_buttons`, `inline_confirm`, pills (`pill`, `status_pill`, `warning_pill`), and `user_link`. |
 | `ui/paint.rs` | Low-level rotated-text painting helpers (`turned`, `turned_origin`). |
 
 ## Design Tokens

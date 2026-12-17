@@ -273,7 +273,7 @@ mod tests {
                 p = right_panel("props").default_size(340.0).min_size(310.0).show(ui, wide).response.rect.width();
                 egui::CentralPanel::default().show(ui, |_| {});
                 let ctx = ui.ctx().clone();
-                w = crate::ui::window(&ctx, "Wide", egui::Id::unique("wide_window")).default_width(300.0).resizable(resizable).show(&ctx, wide).map_or(0.0, |r| r.response.rect.width());
+                w = crate::ui::window(&ctx, "square", "Wide", egui::Id::unique("wide_window")).default_width(300.0).resizable(resizable).show(&ctx, wide).map_or(0.0, |r| r.response.rect.width());
             });
             out.textures_delta.clear();
             panel.push(p);

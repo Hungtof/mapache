@@ -39,7 +39,7 @@ impl ReplaceWindow {
         if !has_selection {
             self.all = true;
         }
-        crate::theme::window(ctx, tr("Find and replace in tags"), egui::Id::unique("replace_tags_window")).open(&mut open).collapsible(false).default_width(crate::ui::width::MODAL_MD).show(ctx, |ui| {
+        crate::theme::window(ctx, "replace", tr("Find and replace in tags"), egui::Id::unique("replace_tags_window")).open(&mut open).collapsible(false).default_width(crate::ui::width::MODAL_MD).show(ctx, |ui| {
             let field = |ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str, query: bool| {
                 ui.horizontal(|ui| {
                     ui.label(crate::theme::hint(label));

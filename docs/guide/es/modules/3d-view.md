@@ -26,7 +26,7 @@ activado), Árboles y Lugares.
   MDT del IGN** usa el modelo de terreno desnudo de mayor precisión del
   IGN.
 - **Bajo tierra**: muestra túneles y plantas subterráneas.
-- **Mostrar estimaciones**: tiñe de naranja los elementos dibujados con
+- **Mostrar sin etiquetar**: tiñe de naranja los elementos dibujados con
   valores estimados por defecto (alturas de edificios o árboles,
   anchuras de calles o capas de puentes sin etiquetar) para detectar qué
   falta por mapear.

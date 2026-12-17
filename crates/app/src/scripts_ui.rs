@@ -39,7 +39,7 @@ impl SaveWindow {
         let mut save = None;
         let mut open = self.open;
         let mut cancelled = false;
-        crate::theme::window(ctx, tr("Save Steps as Macro"), egui::Id::unique("save_script")).open(&mut open).default_width(520.0).show(ctx, |ui| {
+        crate::theme::window(ctx, "file-code", tr("Save Steps as Macro"), egui::Id::unique("save_script")).open(&mut open).default_width(520.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(crate::theme::strong(tr("Steps of this session"), crate::theme::size::SECTION));
                 crate::theme::info(ui, tr("The actions you ran in this session. Opening and saving files and downloads are left out, so the macro works on whatever is open where it runs; tick them to keep them."));
@@ -119,7 +119,7 @@ impl RunWindow {
         let mut run = false;
         let mut close = false;
         let mut open = true;
-        crate::theme::window(ctx, trf("Macro {name}", &[("name", name)]), egui::Id::unique("run_script")).open(&mut open).default_width(crate::ui::width::MODAL_MD).show(ctx, |ui| {
+        crate::theme::window(ctx, "file-code", trf("Macro {name}", &[("name", name)]), egui::Id::unique("run_script")).open(&mut open).default_width(crate::ui::width::MODAL_MD).show(ctx, |ui| {
             ui.label(trn("{n} action", "{n} actions", calls.len()));
             let reach = match (access.iter().any(|a| a == "files"), access.iter().any(|a| a == "network")) {
                 (true, true) => Some(tr("It opens or saves files and uses the network.")),

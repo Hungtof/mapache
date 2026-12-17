@@ -495,6 +495,65 @@ fn route_masters_stop_areas_and_groups_have_panels() {
 }
 
 #[test]
+fn stop_areas_with_a_member_twice() {
+    let mut s = street();
+    let station = s.b.node(19.0002, -98.998, &[("public_transport", "station"), ("name", "Centro")]);
+    let (stop, platform, other) = (Prim::Node(s.n[2]), Prim::Node(s.platform[0]), Prim::Node(s.platform[1]));
+    let area_tags = [("type", "public_transport"), ("public_transport", "stop_area"), ("name", "Centro")];
+    let area = s.b.rel(&[(stop, "stop"), (platform, ""), (Prim::Node(station), ""), (stop, "stop"), (platform, "platform"), (Prim::Node(station), ""), (Prim::Node(station), "")], &area_tags);
+    let mixed = s.b.rel(&[(other, "platform"), (stop, "stop"), (other, "platform_entry_only")], &area_tags);
+    let clean = s.b.rel(&[(stop, "stop"), (platform, "platform")], &area_tags);
+    let group = s.b.rel(&[(Prim::Relation(clean), ""), (Prim::Relation(mixed), ""), (Prim::Relation(clean), "")], &[("type", "public_transport"), ("public_transport", "stop_area_group")]);
+    let (ghost, ghost2) = (Prim::Node(s.b.ds.load_node_ref(9001)), Prim::Node(s.b.ds.load_node_ref(9002)));
+    let away = s.b.rel(&[(stop, "stop"), (ghost, "platform"), (ghost, ""), (ghost2, "stop"), (ghost2, "platform")], &area_tags);
+    s.b.ds.finish_load();
+    let ds = &s.b.ds;
+    let d = route::duplicate_members(ds, area);
+    assert_eq!(d.extra, [1, 3, 5, 6], "the platform's copy without a role goes, not the first");
+    assert!(d.conflicting.is_empty());
+    assert_eq!(d.removable(ds, area), [platform, stop, Prim::Node(station)]);
+    assert_eq!(route::duplicate_members(ds, mixed), route::Duplicates { extra: vec![], conflicting: vec![other] });
+    assert_eq!(route::duplicate_members(ds, clean), route::Duplicates::default());
+    let issues = |r: RelIdx| {
+        let mut out = Vec::new();
+        crate::checks::check(ds, Prim::Relation(r), &mut out);
+        out.into_iter().filter(|i| i.code == "pt_stop_area_duplicate").collect::<Vec<_>>()
+    };
+    let i = issues(area);
+    assert_eq!(i.len(), 1);
+    assert_eq!((i[0].severity, i[0].message.as_str(), i[0].detail.as_str()), (mapache_validator::Severity::Error, "Stop area has the same member twice", "4 extra copies"));
+    let fix = i[0].fix.as_ref().expect("fix");
+    assert_eq!((fix.action.as_str(), fix.params["indices"].clone()), ("relation.remove_members", serde_json::json!([1, 3, 5, 6])));
+    let i = issues(mixed);
+    assert_eq!(i.len(), 1);
+    assert_eq!((i[0].message.as_str(), i[0].prims.clone()), ("Stop area has the same member twice with different roles", vec![Prim::Relation(mixed), other]));
+    assert!(i[0].fix.is_none());
+    assert!(issues(clean).is_empty());
+    assert_eq!(route::duplicate_members(ds, away), route::Duplicates { extra: vec![2], conflicting: vec![ghost2] });
+    let i = issues(away);
+    assert_eq!(i.iter().map(|i| i.prims.clone()).collect::<Vec<_>>(), vec![vec![Prim::Relation(away)], vec![Prim::Relation(away)]], "only what can be selected");
+    assert_eq!(i[0].fix.as_ref().unwrap().params["indices"], serde_json::json!([2]));
+    let i = issues(group);
+    assert_eq!((i.len(), i[0].message.as_str(), i[0].prims.clone()), (1, "Stop area group has the same member twice", vec![Prim::Relation(group), Prim::Relation(clean)]));
+    let mut e = mapache_editor::Editor::new();
+    e.add_module(Box::new(crate::PublicTransport), true);
+    e.add_layer(mapache_editor::Layer::new("t", s.b.ds, None));
+    for (r, left) in [(area, vec![(stop, "stop"), (Prim::Node(station), ""), (platform, "platform")]), (group, vec![(Prim::Relation(clean), ""), (Prim::Relation(mixed), "")])] {
+        e.set_selection(vec![Prim::Relation(r)]);
+        let ins = e.inspectors().remove(0);
+        assert!(ins.rows.iter().any(|row| row.status == mapache_editor::module::Status::Error && row.icon == "copy"));
+        let b = ins.buttons.iter().find(|b| b.action == "relation.remove_members").expect("the button").clone();
+        e.run_id(&b.action, b.params).unwrap();
+        let ds = &e.layer().unwrap().ds;
+        assert_eq!(ds.relation(r).members.iter().map(|m| (m.prim, ds.str(m.role))).collect::<Vec<_>>(), left);
+    }
+    e.set_selection(vec![Prim::Relation(mixed)]);
+    let ins = e.inspectors().remove(0);
+    assert!(ins.rows.iter().any(|row| row.text == "Same member twice with different roles" && row.prims == [other]));
+    assert!(!ins.buttons.iter().any(|b| b.action == "relation.remove_members"));
+}
+
+#[test]
 fn names_the_other_way_round() {
     use crate::edit::swap_name;
     assert_eq!(swap_name("Bus 1: A → B", Some("A"), Some("B")), "Bus 1: B → A");

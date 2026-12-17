@@ -49,7 +49,10 @@ line.
   selected routes; **Create return route** duplicates a route in the
   opposite direction and adds it to the line.
 - **Stop areas (`public_transport=stop_area`)**: lists the area's stops,
-  platforms, and every route serving them.
+  platforms, and every route serving them. A member listed twice, here
+  or in a group of stop areas, is marked as an error: **Remove the extra
+  copies** keeps one, a copy with a role over one without. When the
+  copies have different roles, remove the wrong one yourself.
 
 ![A bus route selected: its stops numbered on the map, its checks and its stops in the panel](../images/public-transport.jpg)
 
@@ -59,5 +62,6 @@ The validator checks PTv2 relations for gaps, one-way violations, ways
 the route's vehicle cannot use, stops out of order or off the route,
 invalid member roles, missing required tags or `public_transport:version`,
 routes missing a `route_master`, metadata mismatches on a `route_master`,
-and incomplete `stop_area` relations. Legacy PTv1 routes are left
+incomplete `stop_area` relations, and stop areas or groups that list a
+member twice. Legacy PTv1 routes are left
 untouched.

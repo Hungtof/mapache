@@ -1584,7 +1584,7 @@ impl Props {
         };
         if !solo {
             let text = trn("Focus on this object", "Focus on these objects", sel.len());
-            if ui.add_sized([ui.available_width(), crate::theme::ROW], egui::Button::new(icons::with("focus", &text))).clicked() {
+            if crate::ui::wide_button(ui, true, icons::with("focus", &text)).clicked() {
                 isolate = true;
             }
             ui.add_space(crate::theme::space::S);

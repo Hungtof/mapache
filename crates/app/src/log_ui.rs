@@ -36,7 +36,7 @@ impl LogWindow {
         }
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
         let mut out = None;
-        crate::theme::window(ctx, tr("Log"), egui::Id::unique("log_window")).open(&mut self.open).default_size([720.0, 420.0]).show(ctx, |ui| {
+        crate::theme::window(ctx, "scroll-text", tr("Log"), egui::Id::unique("log_window")).open(&mut self.open).default_size([720.0, 420.0]).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if ui.add_enabled(!self.lines.is_empty(), egui::Button::new(icons::with("copy", tr("Copy")))).clicked() {
                     ui.ctx().copy_text(self.lines.join("\n"));

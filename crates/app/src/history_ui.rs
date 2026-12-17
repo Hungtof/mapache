@@ -18,7 +18,7 @@ impl HistoryWindow {
         let site = &server.web;
         let web = mapache_io::url::object_page(site, *id);
         let site_name = site.trim_start_matches("https://");
-        crate::theme::window(ctx, trf("History of {id}", &[("id", id)]), egui::Id::unique("history_window")).open(&mut open).default_size([460.0, 520.0]).collapsible(false).show(ctx, |ui| {
+        crate::theme::window(ctx, "history", trf("History of {id}", &[("id", id)]), egui::Id::unique("history_window")).open(&mut open).default_size([460.0, 520.0]).collapsible(false).show(ctx, |ui| {
             crate::ui::web_link(ui, &trf("Open on {site}", &[("site", &site_name)]), &web);
             ui.add_space(crate::theme::space::S);
             let versions = match result {

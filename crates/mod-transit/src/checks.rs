@@ -12,10 +12,31 @@ pub fn check(ds: &DataSet, p: Prim, out: &mut Vec<Issue>) {
         master_checks(ds, r, out);
     } else if route::is_stop_area(ds, r) {
         stop_area_checks(ds, r, out);
+    } else if route::is_stop_area_group(ds, r) {
+        duplicate_checks(ds, r, out);
     }
 }
 
+fn duplicate_checks(ds: &DataSet, r: RelIdx, out: &mut Vec<Issue>) {
+    let d = route::duplicate_members(ds, r);
+    let group = route::is_stop_area_group(ds, r);
+    if !d.extra.is_empty() {
+        let message = if group { "Stop area group has the same member twice" } else { "Stop area has the same member twice" };
+        let detail = mapache_editor::trn("{n} extra copy", "{n} extra copies", d.extra.len());
+        out.push(issue(Severity::Error, "pt_stop_area_duplicate", message, detail, with_route(r, d.removable(ds, r)), duplicates_fix(ds, r, &d)));
+    }
+    if !d.conflicting.is_empty() {
+        let message = if group { "Stop area group has the same member twice with different roles" } else { "Stop area has the same member twice with different roles" };
+        out.push(issue(Severity::Error, "pt_stop_area_duplicate", message, "remove the copy with the wrong role".into(), with_route(r, d.conflicting.iter().copied().filter(|&p| ds.is_live(p))), None));
+    }
+}
+
+pub(crate) fn duplicates_fix(ds: &DataSet, r: RelIdx, d: &route::Duplicates) -> Option<Fix> {
+    (!d.extra.is_empty()).then(|| Fix::new("Remove the extra copies", "relation.remove_members", json!({ "relation": ds.osm_id(Prim::Relation(r)).to_string(), "indices": d.extra })))
+}
+
 fn stop_area_checks(ds: &DataSet, r: RelIdx, out: &mut Vec<Issue>) {
+    duplicate_checks(ds, r, out);
     let p = Prim::Relation(r);
     if ds.tag(p, "name").is_none() {
         out.push(issue(Severity::Warning, "pt_stop_area_name", "Stop area without name", String::new(), vec![p], None).on_key("name"));

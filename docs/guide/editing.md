@@ -359,7 +359,8 @@ see its ID and tags.
   some of them have. Public transport stops keep their order. The
   **Reverse** icon
   beside it flips the member order while keeping route stops at the
-  front and preserving roles. When members aren't downloaded, a yellow
+  front, each stop position with its platform in the order they had,
+  and preserving roles. When members aren't downloaded, a yellow
   download icon with their number fetches them; for a superroute or a
   route master, its routes come whole, with their ways.
 - **Multi-member editing**: click members with `⇧` (range) or

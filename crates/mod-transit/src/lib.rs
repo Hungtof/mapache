@@ -41,6 +41,7 @@ impl Module for PublicTransport {
             ("pt_order", "Stops out of order"),
             ("pt_stop_area_name", "Stop area without name"),
             ("pt_stop_area_roles", "Wrong roles in stop area"),
+            ("pt_stop_area_duplicate", "Same member twice in a stop area or group"),
             ("pt_master_member", "Route master member is not a route"),
             ("pt_master_mode", "Route type differs from its route master"),
             ("pt_master_ref", "Route ref differs from its route master"),

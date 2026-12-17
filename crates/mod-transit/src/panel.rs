@@ -12,28 +12,12 @@ pub struct StopGroup {
 }
 
 pub fn stop_groups(ds: &DataSet, a: &Analysis) -> Vec<StopGroup> {
-    let mut out: Vec<StopGroup> = Vec::new();
-    for &(i, p, role) in &a.stops {
-        let Some(at) = route::place(ds, p) else { continue };
-        let name = ds.tag(p, "name").map(str::to_string);
-        if let Some(g) = out.last_mut() {
-            let free = !g.members.iter().any(|m| m.2 == role);
-            let near = route::dist_m(g.at, at) < 80.0;
-            let same_name = name.is_some() && name == g.name;
-            if free && (near || same_name) {
-                g.members.push((i, p, role));
-                if g.name.is_none() || role == Role::Platform && name.is_some() {
-                    g.name = name.or(g.name.take());
-                }
-                if role == Role::Stop {
-                    g.at = at;
-                }
-                continue;
-            }
-        }
-        out.push(StopGroup { members: vec![(i, p, role)], name, at });
-    }
-    out
+    let placed: Vec<(usize, Prim, Role)> = a.stops.iter().copied().filter(|&(_, p, _)| route::place(ds, p).is_some()).collect();
+    let list: Vec<(Prim, bool)> = placed.iter().map(|&(_, p, role)| (p, role == Role::Stop)).collect();
+    mapache_core::route_roles::stop_groups(ds, &list)
+        .into_iter()
+        .filter_map(|g| Some(StopGroup { members: g.items.iter().map(|&k| placed[k]).collect(), name: g.name, at: g.at? }))
+        .collect()
 }
 
 fn ll(p: LatLon) -> [f64; 2] {

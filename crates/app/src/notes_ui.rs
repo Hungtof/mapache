@@ -144,7 +144,7 @@ impl Notes {
         let busy = self.write_rx.is_some();
         if let Some(at) = self.new_at {
             let mut open = true;
-            crate::theme::window(ctx, tr("New note"), egui::Id::unique("new_note_window")).open(&mut open).default_width(360.0).collapsible(false).show(ctx, |ui| {
+            crate::theme::window(ctx, "message-square-plus", tr("New note"), egui::Id::unique("new_note_window")).open(&mut open).default_width(360.0).collapsible(false).show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(trf("At {lat}, {lon} (the blue pin)", &[("lat", &format!("{:.6}", at.lat())), ("lon", &format!("{:.6}", at.lon()))])).weak());
                     if ui.button(icons::with("map-pin", tr("Move pin"))).on_hover_text(tr("Then click on the map where the note should go")).clicked() {
@@ -190,7 +190,7 @@ impl Notes {
             }
         }
         let mut open = true;
-        crate::theme::window(ctx, trf("Note {id}", &[("id", &id)]), egui::Id::unique("note_window")).open(&mut open).default_size([380.0, 420.0]).collapsible(false).show(ctx, |ui| {
+        crate::theme::window(ctx, "message-square", trf("Note {id}", &[("id", &id)]), egui::Id::unique("note_window")).open(&mut open).default_size([380.0, 420.0]).collapsible(false).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 // TRANSLATORS: a note's state, in a small pill.
                 let (text, status) = if note.open { (crate::i18n::trc("note", "open"), crate::ui::Status::Error) } else { (crate::i18n::trc("note", "resolved"), crate::ui::Status::Good) };

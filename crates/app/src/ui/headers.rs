@@ -4,7 +4,7 @@ use super::state::{is_open, set_open};
 use super::tokens::{ROW, ROW_RADIUS, hint, size, space, strong};
 
 pub fn panel_title(ui: &mut egui::Ui, title: impl Into<String>, right: impl FnOnce(&mut egui::Ui)) {
-    header(ui, strong(title, size::TITLE), None, right);
+    header(ui, strong(title, size::TITLE), None, None, right);
     ui.add_space(space::S);
 }
 
@@ -77,7 +77,14 @@ pub fn section_title(ui: &mut egui::Ui, title: impl Into<String>, count: Option<
     if ui.min_rect().height() > 0.0 {
         ui.add_space(space::M);
     }
-    header(ui, strong(title, size::SECTION), count, right);
+    header(ui, strong(title, size::SECTION), count, None, right);
+}
+
+pub fn section_title_about(ui: &mut egui::Ui, title: impl Into<String>, count: Option<usize>, about: &str, right: impl FnOnce(&mut egui::Ui)) {
+    if ui.min_rect().height() > 0.0 {
+        ui.add_space(space::M);
+    }
+    header(ui, strong(title, size::SECTION), count, Some(about), right);
 }
 
 pub fn section_title_info(ui: &mut egui::Ui, title: impl Into<String>, about: &str) {
@@ -100,7 +107,7 @@ fn info_header(ui: &mut egui::Ui, title: impl Into<String>, about: &str) {
 
 pub fn section_after_rule(ui: &mut egui::Ui, title: impl Into<String>, count: Option<usize>, right: impl FnOnce(&mut egui::Ui)) {
     group_gap(ui);
-    header(ui, strong(title, size::SECTION), count, right);
+    header(ui, strong(title, size::SECTION), count, None, right);
 }
 
 pub fn collapsible(ui: &mut egui::Ui, id: &str, title: impl Into<String>, count: Option<usize>, right: impl FnOnce(&mut egui::Ui)) -> bool {
@@ -142,7 +149,7 @@ pub fn collapsible_with(ui: &mut egui::Ui, id: &str, title: impl Into<String>, c
     open
 }
 
-fn header(ui: &mut egui::Ui, title: egui::RichText, count: Option<usize>, right: impl FnOnce(&mut egui::Ui)) {
+fn header(ui: &mut egui::Ui, title: egui::RichText, count: Option<usize>, about: Option<&str>, right: impl FnOnce(&mut egui::Ui)) {
     let w = ui.available_width();
     ui.allocate_ui_with_layout(egui::vec2(w, ROW), egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.set_min_size(egui::vec2(w, ROW));
@@ -152,6 +159,9 @@ fn header(ui: &mut egui::Ui, title: egui::RichText, count: Option<usize>, right:
             ui.add(egui::Label::new(title).truncate()).on_hover_text(full);
             if let Some(n) = count {
                 ui.label(hint(n.to_string()));
+            }
+            if let Some(about) = about {
+                info(ui, about);
             }
         });
     });

@@ -1052,7 +1052,7 @@ impl View3d {
                         ui.radio_value(&mut self.terrain_source, Source::Ign, tr("Spain: IGN MDT")).on_hover_text(tr("The IGN's bare-earth model, 5 m apart (LiDAR); Terrain Tiles outside Spain and at sea"));
                     });
                 });
-                ui.checkbox(&mut self.guessed, tr("Show guesses")).on_hover_text(tr("Tint in orange what is drawn with a usual value because it isn't tagged, such as a building's height, a road's width, a tree's height or a bridge's layer"));
+                ui.checkbox(&mut self.guessed, tr("Show untagged")).on_hover_text(tr("Tint in orange what is drawn with a usual value because it isn't tagged, such as a building's height, a road's width, a tree's height or a bridge's layer"));
             });
             let km = |r: u32| if r < 1000 { format!("{r} m") } else { format!("{} km", r / 1000) };
             let reaches: Vec<String> = REACHES.iter().map(|&r| crate::icons::with("radius", &km(r))).collect();
@@ -1088,20 +1088,6 @@ impl View3d {
             let h = ui.spacing().interact_size.y;
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), h), egui::Layout::right_to_left(egui::Align::Center), |ui| self.bar_right(ui, layers, out));
         }
-        let n: usize = self.shown_meshes().map(|m| m.objects).sum();
-        let hint = crate::i18n::trnf("{n} object within {r} m", "{n} objects within {r} m", n, &[("n", &n), ("r", &self.reach)]);
-        ui.horizontal(|ui| {
-            ui.label(crate::theme::hint(hint));
-            if self.relief_on() {
-                let note = match self.terrain.as_ref().and_then(|t| t.last_error.clone()).filter(|_| self.datum.is_none()) {
-                    Some(e) => e,
-                    None if self.terrain_source == crate::terrain::Source::Ign => tr(crate::terrain::IGN_CREDIT).to_string(),
-                    None => tr(crate::terrain::CREDIT).to_string(),
-                };
-                ui.label(crate::theme::hint("·"));
-                ui.add(egui::Label::new(crate::theme::hint(note)).truncate()).on_hover_text(crate::terrain::CREDITS);
-            }
-        });
         if layers.is_empty() {
             ui.add_space(crate::theme::space::L);
             ui.label(crate::theme::hint(tr("Nothing to draw. Turn on the 3D view or Buildings module in Settings → Modules")));
@@ -1125,7 +1111,27 @@ impl View3d {
             let top = self.shown_meshes().filter(|m| !m.flat).flat_map(|m| &m.tris).filter(|t| t.prim == p).flat_map(|t| t.p).map(|q| q[2]).fold(0.0f32, f32::max);
             if top > 0.5 { trf("{name} · {h} m", &[("name", &name), ("h", &format!("{top:.0}"))]) } else { name }
         });
-        ui.add(egui::Label::new(crate::theme::hint(what.unwrap_or_default())).truncate());
+        let n: usize = self.shown_meshes().map(|m| m.objects).sum();
+        let count = crate::i18n::trnf("{n} object within {r} m", "{n} objects within {r} m", n, &[("n", &n), ("r", &self.reach)]);
+        let note = self.relief_on().then(|| match self.terrain.as_ref().and_then(|t| t.last_error.clone()).filter(|_| self.datum.is_none()) {
+            Some(e) => e,
+            None if self.terrain_source == crate::terrain::Source::Ign => tr(crate::terrain::IGN_CREDIT).to_string(),
+            None => tr(crate::terrain::CREDIT).to_string(),
+        });
+        let (row, _) = ui.allocate_exact_size(Vec2::new(rect.width(), ui.text_style_height(&egui::TextStyle::Body)), Sense::hover());
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        ui.label(crate::theme::hint(count));
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            if let Some(note) = &note {
+                ui.add(egui::Label::new(crate::theme::hint(note)).truncate()).on_hover_text(crate::terrain::CREDITS);
+            }
+            if let Some(what) = what {
+                if note.is_some() {
+                    ui.label(crate::theme::hint("·"));
+                }
+                ui.add(egui::Label::new(crate::theme::hint(what)).truncate());
+            }
+        });
         if let Some(p) = picked
             && resp.clicked()
         {

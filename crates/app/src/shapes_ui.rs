@@ -54,6 +54,84 @@ fn tool_tip(ui: &mut egui::Ui, name: &str, what: &str) {
     ui.label(what);
 }
 
+const PANEL_GAP: f32 = space::S;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Panel {
+    NewShape,
+    Shapes,
+    Shape,
+    Vertices,
+    Axes,
+    Grid,
+    Background,
+    Place,
+}
+
+impl Panel {
+    const ALL: [Panel; 8] = [Panel::NewShape, Panel::Shapes, Panel::Shape, Panel::Vertices, Panel::Axes, Panel::Grid, Panel::Background, Panel::Place];
+    const PREF: &str = "shapes_panels";
+
+    fn id(self) -> &'static str {
+        match self {
+            Panel::NewShape => "new_shape",
+            Panel::Shapes => "shapes",
+            Panel::Shape => "shape",
+            Panel::Vertices => "vertices",
+            Panel::Axes => "axes",
+            Panel::Grid => "grid",
+            Panel::Background => "background",
+            Panel::Place => "place",
+        }
+    }
+
+    fn order() -> Vec<Panel> {
+        let saved: Vec<String> = crate::ui::state::pref(Self::PREF).unwrap_or_default();
+        let mut order: Vec<Panel> = saved.iter().filter_map(|id| Self::ALL.into_iter().find(|p| p.id() == id)).collect();
+        order.dedup();
+        order.extend(Self::ALL.into_iter().filter(|p| !saved.iter().any(|id| id == p.id())));
+        order
+    }
+
+    fn reorder(mut order: Vec<Panel>, moved: Panel, before: Option<Panel>) -> Vec<Panel> {
+        order.retain(|&p| p != moved);
+        let at = before.and_then(|b| order.iter().position(|&p| p == b)).unwrap_or(order.len());
+        order.insert(at, moved);
+        order
+    }
+}
+
+struct NumberPairs {
+    name_w: f32,
+    field: f32,
+}
+
+impl NumberPairs {
+    fn new(ui: &egui::Ui, names: &[&str], values: &[String], reserve: f32) -> Self {
+        let sp = ui.spacing().item_spacing.x;
+        let name_w = names.iter().map(|t| egui::WidgetText::from(*t).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x).fold(0.0, f32::max);
+        let needs = values.iter().map(|t| crate::theme::Number::<f64>::width_for(ui, t)).fold(0.0, f32::max);
+        let field = ((ui.available_width() - 2.0 * (name_w + sp) - space::L - reserve) / 2.0).max(needs);
+        NumberPairs { name_w, field }
+    }
+
+    fn name(&self, ui: &mut egui::Ui, t: &str) -> egui::Response {
+        ui.allocate_ui_with_layout(Vec2::new(self.name_w, crate::theme::ROW), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(self.name_w);
+            ui.label(t)
+        })
+        .inner
+    }
+
+    fn gap(ui: &mut egui::Ui) {
+        ui.add_space(space::L - ui.spacing().item_spacing.x);
+    }
+}
+
+fn on_map(design: &Design, at: LatLon, rotation: f64) -> Vec<Vec<LatLon>> {
+    design.shapes.iter().flat_map(|s| &s.rings).map(|r| r.pts.iter().map(|&p| mapache_mod_shapes::place::to_map(at, rotation, p)).collect()).collect()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum EditTool {
     Level,
@@ -145,6 +223,7 @@ pub struct ShapesWindow {
     pivot: Option<[f64; 2]>,
     frame: Option<(LatLon, f64)>,
     pub want_click: bool,
+    pub map_preview: Vec<Vec<LatLon>>,
     shown_at: Option<Rect>,
     maximized: bool,
     pub room: Rect,
@@ -155,6 +234,8 @@ pub struct ShapesWindow {
     photo_error: Option<String>,
     hidden: Vec<bool>,
     strip_hover: Option<EditTool>,
+    anchor_hover: bool,
+    moving: Option<Panel>,
     calib: Option<(Option<[f64; 2]>, Option<[f64; 2]>)>,
     calib_m: f64,
     calib_level: bool,
@@ -192,6 +273,7 @@ impl Default for ShapesWindow {
             pivot: None,
             frame: None,
             want_click: false,
+            map_preview: Vec::new(),
             shown_at: None,
             maximized: false,
             room: Rect::NOTHING,
@@ -202,6 +284,8 @@ impl Default for ShapesWindow {
             photo_error: None,
             hidden: Vec::new(),
             strip_hover: None,
+            moving: None,
+            anchor_hover: false,
             calib: None,
             calib_m: 10.0,
             calib_level: false,
@@ -253,7 +337,7 @@ impl ShapesWindow {
         };
     }
 
-    pub fn place_call(&self, at: LatLon) -> ActionCall {
+    fn centred(&self) -> Design {
         let mut d = self.design.clone();
         if let Some(b) = ops::bounds(&d) {
             let (cx, cy) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
@@ -263,7 +347,15 @@ impl ShapesWindow {
                 }
             }
         }
-        ActionCall::new("tool.shape_place", json!({ "design": d, "at": [at.lat(), at.lon()], "rotation": self.rotation }))
+        d
+    }
+
+    pub fn place_call(&self, at: LatLon) -> ActionCall {
+        ActionCall::new("tool.shape_place", json!({ "design": self.centred(), "at": [at.lat(), at.lon()], "rotation": self.rotation }))
+    }
+
+    pub fn centred_on_map(&self, at: LatLon) -> Vec<Vec<LatLon>> {
+        on_map(&self.centred(), at, self.rotation)
     }
 
     fn change(&mut self, f: impl FnOnce(&mut Self)) {
@@ -353,8 +445,8 @@ impl ShapesWindow {
             EditTool::MirrorLeftRight | EditTool::MirrorTopBottom => {
                 let axis = if t == EditTool::MirrorLeftRight { Axis::Vertical } else { Axis::Horizontal };
                 let b = d.shapes.get(self.active).and_then(ops::shape_bounds)?;
-                let at = if axis == Axis::Vertical { b[0] + (b[2] - b[0]) * self.anchor.0 as f64 / 2.0 } else { b[1] + (b[3] - b[1]) * (1.0 - self.anchor.1 as f64 / 2.0) };
-                ops::flip(&mut d.shapes[self.active], axis, at);
+                let a = self.anchor_in(b);
+                ops::flip(&mut d.shapes[self.active], axis, if axis == Axis::Vertical { a[0] } else { a[1] });
             }
             EditTool::Delete => {
                 let mut all = self.sel.clone();
@@ -540,6 +632,7 @@ impl ShapesWindow {
 
     pub fn ui(&mut self, ctx: &egui::Context, map_middle: LatLon, imagery: &mut crate::imagery::Imagery) -> Vec<ActionCall> {
         let mut out = Vec::new();
+        self.map_preview.clear();
         if !self.open {
             return out;
         }
@@ -602,7 +695,7 @@ impl ShapesWindow {
 
     fn grid_and_symmetry(&mut self, ui: &mut egui::Ui) {
         crate::theme::block(ui, |ui| {
-            crate::theme::section_title(ui, tr("Grid and symmetry"), None, |_| {});
+            self.panel_head(ui, Panel::Grid, icons::with("grid-3x3", tr("Grid and symmetry")), None, tr("Grid: how far apart the lines are; with Snap on (the magnet above the drawing) vertices go to them. Symmetry: a vertex moved, its mirror across the design's middle moves too, and one on the axis stays on it"));
             crate::ui::FormGrid::new("shapes_grid").tight().show(ui, |ui| {
                 ui.label(tr("Grid"));
                 let r = ui.add(crate::theme::Number::new(&mut self.grid).step(0.1).range(GRID_STEPS).speed(0.05).fixed_decimals(1).suffix(" m"));
@@ -617,7 +710,7 @@ impl ShapesWindow {
                 ui.end_row();
             });
         });
-        ui.add_space(space::M);
+        ui.add_space(PANEL_GAP);
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui, rect: Rect, resp: &egui::Response, imagery: &mut crate::imagery::Imagery) {
@@ -841,7 +934,7 @@ impl ShapesWindow {
                         painter.add(egui::Shape::line(line, stroke));
                     }
                 }
-                if !open_ring && self.dims {
+                if !open_ring && self.dims && s == self.active {
                     for i in 0..ring.pts.len() {
                         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
                         if a.distance(b) < 48.0 {
@@ -875,6 +968,16 @@ impl ShapesWindow {
                     }
                 }
             }
+        }
+        if let Some(b) = self.design.shapes.get(self.active).and_then(ops::shape_bounds).filter(|_| self.anchor_hover) {
+            let amber = crate::ui::diagram::highlight_amber(ui);
+            let (lo, hi) = (to_screen([b[0], b[1]]), to_screen([b[2], b[3]]));
+            let r = Rect::from_two_pos(lo, hi);
+            let edge = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+            painter.extend(egui::Shape::dashed_line(&edge, Stroke::new(1.0, amber), 6.0, 4.0));
+            let a = to_screen(self.anchor_in(b));
+            painter.rect_filled(Rect::from_center_size(a, Vec2::splat(11.0)), 1.0, amber);
+            painter.rect_stroke(Rect::from_center_size(a, Vec2::splat(11.0)), 1.0, Stroke::new(1.0, Color32::BLACK), egui::StrokeKind::Outside);
         }
         if let Some((axis, at)) = self.drag.as_ref().and_then(|d| d.2.as_ref().map(|p| (p.1, p.2))).or(self.axis()) {
             let line = if axis == Axis::Vertical {
@@ -987,94 +1090,103 @@ impl ShapesWindow {
     }
 
     fn background(&mut self, ui: &mut egui::Ui, map_middle: LatLon) {
-        crate::theme::section_after_rule(ui, tr("Under it"), None, |_| {});
-        let mut on = self.bg_imagery;
-        if ui.checkbox(&mut on, tr("The map's imagery")).on_hover_text(tr("The imagery layer shown on the map, where the design lies (a new one goes in the middle of the map, as it is now)")).changed() {
-            self.bg_imagery = on;
-            if on && self.frame.is_none() && self.bg_frame.is_none() {
-                let c = ops::bounds(&self.design).map_or([0.0, 0.0], |b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-                let at = mapache_mod_shapes::place::to_map(map_middle, self.rotation, [-c[0], -c[1]]);
-                self.bg_frame = Some((at, self.rotation));
-            }
-            if !on {
-                self.bg_frame = None;
-            }
-        }
-        if self.bg_imagery {
+        crate::theme::block(ui, |ui| {
+            self.panel_head(ui, Panel::Background, icons::with("image", tr("Background image")), None, tr("Something to trace, under the design: the map's imagery where the design lies, or a picture of your own such as a floor plan. Calibrate sets the picture's size from two points a known distance apart"));
             ui.horizontal(|ui| {
-                ui.label(tr("Opacity"));
-                ui.add(egui::Slider::new(&mut self.bg_opacity, 0.1..=1.0).show_value(false));
-            });
-        }
-        if let Some(path) = std::env::var_os("MAPACHE_SHAPES_PHOTO").filter(|_| self.photo.is_none() && self.photo_error.is_none()) {
-            self.load_photo(ui.ctx(), std::path::Path::new(&path));
-        }
-        if ui.button(icons::with("image", tr("Photo…"))).on_hover_text(tr("A PNG or JPEG picture of yours under the design (a plan to trace)")).clicked()
-            && let Some(path) = crate::file_dialog::FileDialog::new().add_filter(tr("Pictures"), &["png", "jpg", "jpeg"]).pick_file()
-        {
-            self.load_photo(ui.ctx(), &path);
-        }
-        if let Some(e) = &self.photo_error {
-            ui.label(crate::theme::hint(e));
-        }
-        let mut remove = false;
-        if let Some(ph) = &mut self.photo {
-            ui.label(crate::theme::hint(&ph.name));
-            egui::Grid::new("shapes_photo").num_columns(4).spacing([space::S, space::XS]).show(ui, |ui| {
-                ui.label(tr("Wide"));
-                ui.add(crate::theme::Number::new(&mut ph.width).step(0.1).range(0.1..=100_000.0).speed(0.05).fixed_decimals(2).suffix(" m"));
-                ui.label("R:");
-                ui.add(crate::theme::Number::new(&mut ph.turn).range(-360.0..=360.0).speed(0.2).fixed_decimals(1).suffix("°"));
-                ui.end_row();
-                ui.label("X:");
-                ui.add(crate::theme::Number::new(&mut ph.center[0]).step(0.1).speed(0.05).fixed_decimals(2).suffix(" m"));
-                ui.label("Y:");
-                ui.add(crate::theme::Number::new(&mut ph.center[1]).step(0.1).speed(0.05).fixed_decimals(2).suffix(" m"));
-                ui.end_row();
-            });
-            ui.horizontal(|ui| {
-                ui.label(tr("Opacity"));
-                ui.add(egui::Slider::new(&mut ph.opacity, 0.1..=1.0).show_value(false));
-                if ui.small_button(icons::icon("x")).on_hover_text(tr("Remove photo")).clicked() {
-                    remove = true;
-                }
-            });
-            match self.calib {
-                None => {
-                    if ui.button(icons::with("ruler", tr("Calibrate"))).on_hover_text(tr("Click two points on the photo a known distance apart, then say that distance")).clicked() {
-                        self.calib = Some((None, None));
+                let mut on = self.bg_imagery;
+                if ui.checkbox(&mut on, tr("The map's imagery")).on_hover_text(tr("The imagery layer shown on the map, where the design lies (a new one goes in the middle of the map, as it is now)")).changed() {
+                    self.bg_imagery = on;
+                    if on && self.frame.is_none() && self.bg_frame.is_none() {
+                        let c = ops::bounds(&self.design).map_or([0.0, 0.0], |b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
+                        let at = mapache_mod_shapes::place::to_map(map_middle, self.rotation, [-c[0], -c[1]]);
+                        self.bg_frame = Some((at, self.rotation));
+                    }
+                    if !on {
+                        self.bg_frame = None;
                     }
                 }
-                Some((a, b)) => {
-                    ui.label(crate::theme::hint(match (a, b) {
-                        (None, _) => tr("Click the first point (A) on the photo"),
-                        (Some(_), None) => tr("Click the second point (B)"),
-                        _ => tr("How far apart are A and B really?"),
-                    }));
-                    let mut apply = false;
+                ui.spacing_mut().slider_width = (ui.available_width() - 1.0).max(0.0);
+                ui.add_enabled(self.bg_imagery, egui::Slider::new(&mut self.bg_opacity, 0.1..=1.0).show_value(false)).on_hover_text(tr("Opacity"));
+            });
+            if let Some(path) = std::env::var_os("MAPACHE_SHAPES_PHOTO").filter(|_| self.photo.is_none() && self.photo_error.is_none()) {
+                self.load_photo(ui.ctx(), std::path::Path::new(&path));
+            }
+            if crate::ui::wide_button(ui, true, icons::with("image", tr("Photo…"))).on_hover_text(tr("A PNG or JPEG picture of yours under the design (a plan to trace)")).clicked()
+                && let Some(path) = crate::file_dialog::FileDialog::new().add_filter(tr("Pictures"), &["png", "jpg", "jpeg"]).pick_file()
+            {
+                self.load_photo(ui.ctx(), &path);
+            }
+            if let Some(e) = &self.photo_error {
+                ui.label(crate::theme::hint(e));
+            }
+            let mut remove = false;
+            if let Some(ph) = &mut self.photo {
+                ui.label(crate::theme::hint(&ph.name));
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::splat(space::S);
+                    let texts = [format!("{:.2} m", ph.center[0]), format!("{:.2} m", ph.center[1]), format!("{:.2} m", ph.width), format!("{:.1}°", ph.turn)];
+                    let pairs = NumberPairs::new(ui, &["X", "Y", "W", "R"], &texts, 0.0);
                     ui.horizontal(|ui| {
-                        if let (Some(_), Some(_)) = (a, b) {
-                            ui.add(crate::theme::Number::new(&mut self.calib_m).step(0.1).range(0.01..=100_000.0).speed(0.05).fixed_decimals(3).suffix(" m"));
-                            apply = ui.button(tr("Apply")).clicked();
+                        pairs.name(ui, "X").on_hover_text(tr("Where its middle is"));
+                        ui.add(crate::theme::Number::new(&mut ph.center[0]).step(0.1).speed(0.05).fixed_decimals(2).suffix(" m").width(pairs.field));
+                        NumberPairs::gap(ui);
+                        pairs.name(ui, "W").on_hover_text(tr("Width"));
+                        ui.add(crate::theme::Number::new(&mut ph.width).step(0.1).range(0.1..=100_000.0).speed(0.05).fixed_decimals(2).suffix(" m").width(pairs.field));
+                    });
+                    ui.horizontal(|ui| {
+                        pairs.name(ui, "Y").on_hover_text(tr("Where its middle is"));
+                        ui.add(crate::theme::Number::new(&mut ph.center[1]).step(0.1).speed(0.05).fixed_decimals(2).suffix(" m").width(pairs.field));
+                        NumberPairs::gap(ui);
+                        pairs.name(ui, "R").on_hover_text(tr("Turn, degrees counter-clockwise"));
+                        ui.add(crate::theme::Number::new(&mut ph.turn).range(-360.0..=360.0).speed(0.2).fixed_decimals(1).suffix("°").width(pairs.field));
+                    });
+                });
+                ui.horizontal(|ui| {
+                    ui.label(tr("Opacity"));
+                    ui.spacing_mut().slider_width = (ui.available_width() - crate::theme::ROW - ui.spacing().item_spacing.x - 1.0).max(0.0);
+                    ui.add(egui::Slider::new(&mut ph.opacity, 0.1..=1.0).show_value(false));
+                    if crate::ui::square_icon_button(ui, "x", false).on_hover_text(tr("Remove photo")).clicked() {
+                        remove = true;
+                    }
+                });
+                match self.calib {
+                    None => {
+                        if crate::ui::wide_button(ui, true, icons::with("ruler", tr("Calibrate"))).on_hover_text(tr("Click two points on the photo a known distance apart, then say that distance")).clicked() {
+                            self.calib = Some((None, None));
                         }
-                        if ui.button(tr("Cancel")).clicked() {
+                    }
+                    Some((a, b)) => {
+                        ui.label(crate::theme::hint(match (a, b) {
+                            (None, _) => tr("Click the first point (A) on the photo"),
+                            (Some(_), None) => tr("Click the second point (B)"),
+                            _ => tr("How far apart are A and B really?"),
+                        }));
+                        let mut apply = false;
+                        ui.horizontal(|ui| {
+                            if let (Some(_), Some(_)) = (a, b) {
+                                ui.add(crate::theme::Number::new(&mut self.calib_m).step(0.1).range(0.01..=100_000.0).speed(0.05).fixed_decimals(3).suffix(" m"));
+                                apply = ui.button(tr("Apply")).clicked();
+                            }
+                            if ui.button(tr("Cancel")).clicked() {
+                                self.calib = None;
+                            }
+                        });
+                        if let (Some(_), Some(_)) = (a, b) {
+                            ui.checkbox(&mut self.calib_level, tr("A→B along x")).on_hover_text(tr("Also turn the photo about A so A→B runs along x (a plan scanned askew)"));
+                        }
+                        if let (true, Some(a), Some(b)) = (apply, a, b) {
+                            ph.calibrate(a, b, self.calib_m, self.calib_level);
                             self.calib = None;
                         }
-                    });
-                    if let (Some(_), Some(_)) = (a, b) {
-                        ui.checkbox(&mut self.calib_level, tr("A→B along x")).on_hover_text(tr("Also turn the photo about A so A→B runs along x (a plan scanned askew)"));
-                    }
-                    if let (true, Some(a), Some(b)) = (apply, a, b) {
-                        ph.calibrate(a, b, self.calib_m, self.calib_level);
-                        self.calib = None;
                     }
                 }
             }
-        }
-        if remove {
-            self.photo = None;
-            self.calib = None;
-        }
+            if remove {
+                self.photo = None;
+                self.calib = None;
+            }
+        });
+        ui.add_space(PANEL_GAP);
     }
 
     fn draw_dims(&self, painter: &egui::Painter, to_screen: &impl Fn([f64; 2]) -> Pos2, ink: Color32, accent: Color32) {
@@ -1149,120 +1261,199 @@ impl ShapesWindow {
     }
 
     fn side(&mut self, ui: &mut egui::Ui, map_middle: LatLon, out: &mut Vec<ActionCall>) {
-        self.new_shapes(ui);
-        self.grid_and_symmetry(ui);
-        self.shape_list(ui);
-        self.transform(ui);
-        if self.sel.len() == 1 {
-            let v = *self.sel.iter().next().unwrap();
-            if let Some(p) = self.design.point(v) {
-                crate::theme::section_after_rule(ui, tr("Vertex"), None, |_| {});
-                let mut q = p;
-                let mut changed = false;
-                crate::ui::FormGrid::new("shapes_vertex").tight().show(ui, |ui| {
-                    for (k, name) in [(0, "x"), (1, "y")] {
-                        ui.label(name);
-                        let r = ui.add(crate::theme::Number::new(&mut q[k]).step(0.1).speed(0.05).fixed_decimals(3).suffix(" m"));
-                        changed |= self.tweak(&r);
-                    }
-                    ui.end_row();
-                });
-                if changed {
-                    let pairs = self.pairs(&[v]);
-                    if let Some(at) = self.design.point_mut(v) {
-                        *at = q;
-                    }
-                    self.follow(pairs);
-                }
-                let ring = self.design.shapes[v.shape].rings[v.ring].clone();
-                let mut len = ops::side(&ring, v.i);
-                let mut ang = ops::angle(&ring, v.i);
-                crate::ui::FormGrid::new("shapes_side_angle").tight().show(ui, |ui| {
-                    ui.label(tr("Side to the next")).on_hover_text(tr("Its end moves along it"));
-                    let r = ui.add(crate::theme::Number::new(&mut len).step(0.1).range(0.01..=100_000.0).speed(0.05).fixed_decimals(3).suffix(" m"));
-                    if self.tweak(&r) {
-                        let next = Vertex { i: (v.i + 1) % ring.pts.len(), ..v };
-                        let pairs = self.pairs(&[next]);
-                        ops::set_side(&mut self.design.shapes[v.shape].rings[v.ring], v.i, len);
-                        self.follow(pairs);
-                    }
-                    ui.end_row();
-                    ui.label(tr("Angle inside")).on_hover_text(tr("The side to the next turns about this vertex"));
-                    let r = ui.add(crate::theme::Number::new(&mut ang).range(1.0..=359.0).speed(0.5).fixed_decimals(2).suffix("°"));
-                    if self.tweak(&r) {
-                        let next = Vertex { i: (v.i + 1) % ring.pts.len(), ..v };
-                        let pairs = self.pairs(&[next]);
-                        ops::set_angle(&mut self.design.shapes[v.shape].rings[v.ring], v.i, ang);
-                        self.follow(pairs);
-                    }
-                    ui.end_row();
-                });
+        let mut drawn: Vec<(Panel, Rect)> = Vec::new();
+        for p in Panel::order() {
+            let top = ui.cursor().top();
+            match p {
+                Panel::NewShape => self.new_shapes(ui),
+                Panel::Shapes => self.shape_list(ui),
+                Panel::Shape => self.transform(ui),
+                Panel::Vertices => self.vertices(ui),
+                Panel::Axes => self.plane_turn(ui),
+                Panel::Grid => self.grid_and_symmetry(ui),
+                Panel::Background => self.background(ui, map_middle),
+                Panel::Place => self.place(ui, map_middle, out),
             }
-        } else if self.sel.len() == 2 {
-            let mut it = self.sel.iter().filter_map(|&v| self.design.point(v));
-            if let (Some(a), Some(b)) = (it.next(), it.next()) {
-                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-                crate::theme::section_after_rule(ui, tr("Between the two"), None, |_| {});
-                ui.label(trf("{d} m apart · Δx {x} m · Δy {y} m", &[("d", &format!("{:.3}", dx.hypot(dy))), ("x", &format!("{:.3}", dx.abs())), ("y", &format!("{:.3}", dy.abs()))]));
-                ui.label(crate::theme::hint(tr("Level, Plumb or Spread them above")));
+            let bottom = ui.cursor().top() - PANEL_GAP - ui.spacing().item_spacing.y;
+            if bottom > top {
+                drawn.push((p, Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=bottom)));
             }
-        } else if self.sel.len() > 1 {
-            crate::theme::group_gap(ui);
-            ui.label(crate::theme::hint(crate::i18n::trn("{n} vertex selected. Level, Plumb or Spread it above", "{n} vertices selected. Level, Plumb or Spread them above", self.sel.len())));
         }
-        self.plane_turn(ui);
-        self.background(ui, map_middle);
-        let problem = if self.drawing.is_some() { Some(tr("Finish drawing first").to_string()) } else { self.design.problem().map(|p| crate::i18n::tr_msg(&p)) };
-        if let Some((at, rotation)) = self.frame {
-            let from: Vec<&str> = self.design.shapes.iter().filter_map(|s| s.source.as_deref()).collect();
-            crate::theme::section_after_rule(ui, tr("On the map"), None, |_| {});
-            ui.label(crate::theme::hint(trf("Opened from {ids}; shapes added here go on the map as new", &[("ids", &from.join(", "))])));
-            let r = ui.add_enabled(problem.is_none(), egui::Button::new(icons::with("check", tr("Put back on the map"))));
-            if let Some(p) = &problem {
-                ui.label(crate::theme::hint(p));
-            }
-            if r.on_hover_text(crate::i18n::trf("One step on the map, undone with {undo} there. It moves, adds or takes out nodes and keeps tags", &[("undo", &crate::keymap::shown("edit.undo", "Cmd+Z"))])).clicked() {
-                out.push(ActionCall::new("tool.shape_apply", json!({ "design": self.design, "at": [at.lat(), at.lon()], "rotation": rotation })));
-            }
-            if ui.button(icons::with("file-plus", tr("Make it a new design"))).on_hover_text(tr("Forget where it came from (placing it makes new areas)")).clicked() {
-                self.frame = None;
-                for s in &mut self.design.shapes {
-                    s.source = None;
-                    for r in &mut s.rings {
-                        r.ids.clear();
-                        r.way = None;
-                    }
-                }
-            }
+        self.move_panel(ui, &drawn);
+    }
+
+    fn panel_head(&mut self, ui: &mut egui::Ui, panel: Panel, title: String, count: Option<usize>, about: &str) {
+        let mut grip = None;
+        crate::theme::section_title_about(ui, title, count, about, |ui| {
+            let glyph = RichText::new(icons::icon("grip-vertical")).size(size::ROW_ICON).color(ui.visuals().weak_text_color());
+            grip = Some(ui.add(egui::Label::new(glyph).sense(Sense::drag()).selectable(false)));
+        });
+        let Some(r) = grip else { return };
+        if r.drag_started() {
+            self.moving = Some(panel);
+        }
+        if r.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else {
+            r.on_hover_cursor(egui::CursorIcon::Grab).on_hover_ui(|ui| tool_tip(ui, tr("Move"), tr("Drag it up or down to put the panel elsewhere; the order is kept")));
+        }
+    }
+
+    fn move_panel(&mut self, ui: &egui::Ui, drawn: &[(Panel, Rect)]) {
+        let Some(moving) = self.moving else { return };
+        let Some(y) = ui.ctx().pointer_latest_pos().map(|p| p.y) else { return };
+        let others: Vec<(Panel, Rect)> = drawn.iter().copied().filter(|&(p, _)| p != moving).collect();
+        let at = others.iter().filter(|(_, r)| r.center().y < y).count();
+        if ui.input(|i| !i.pointer.any_down()) {
+            self.moving = None;
+            let order = Panel::reorder(Panel::order(), moving, others.get(at).map(|o| o.0));
+            let ids: Vec<&str> = order.iter().map(|p| p.id()).collect();
+            crate::ui::state::set_pref(Panel::PREF, &ids);
+            ui.ctx().request_repaint();
             return;
         }
-        crate::theme::section_after_rule(ui, tr("Place on the map"), None, |_| {});
-        ui.horizontal(|ui| {
-            ui.label(tr("Turned"));
-            ui.add(crate::theme::Number::new(&mut self.rotation).range(-360.0..=360.0).speed(0.5).fixed_decimals(1).suffix("°")).on_hover_text(tr("Degrees clockwise"));
+        let accent = ui.visuals().selection.stroke.color;
+        if let Some((_, r)) = drawn.iter().find(|&&(p, _)| p == moving) {
+            ui.painter().rect_stroke(*r, crate::theme::radius::L, Stroke::new(1.5, accent.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+        }
+        let line = match at {
+            0 => others.first().map(|(_, r)| r.top() - PANEL_GAP / 2.0 - 1.0),
+            n => others.get(n - 1).map(|(_, r)| r.bottom() + PANEL_GAP / 2.0 + 1.0),
+        };
+        if let Some(line) = line {
+            ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(2.0, accent));
+        }
+    }
+
+    fn vertices(&mut self, ui: &mut egui::Ui) {
+        if self.sel.is_empty() || self.sel.iter().all(|&v| self.design.point(v).is_none()) {
+            return;
+        }
+        let (glyph, title, count) = if self.sel.len() == 1 { ("circle-dot", tr("Vertex"), None) } else { ("circle-dot", tr("Vertices"), Some(self.sel.len())) };
+        crate::theme::block(ui, |ui| {
+            let about = trf("The vertex picked: where it is, how long the side to the next one is and the angle inside it; changing the side or the angle moves the next vertex. With two picked, how far apart they are. {shift}+click picks more, and the tools at the drawing's left level, plumb or spread them", &[("shift", &crate::icons::shortcut("Shift"))]);
+            self.panel_head(ui, Panel::Vertices, icons::with(glyph, title), count, &about);
+            if self.sel.len() == 1 {
+                let v = *self.sel.iter().next().unwrap();
+                if let Some(p) = self.design.point(v) {
+                    let mut q = p;
+                    let mut changed = false;
+                    crate::ui::FormGrid::new("shapes_vertex").tight().show(ui, |ui| {
+                        for (k, name) in [(0, "x"), (1, "y")] {
+                            ui.label(name);
+                            let r = ui.add(crate::theme::Number::new(&mut q[k]).step(0.1).speed(0.05).fixed_decimals(3).suffix(" m"));
+                            changed |= self.tweak(&r);
+                        }
+                        ui.end_row();
+                    });
+                    if changed {
+                        let pairs = self.pairs(&[v]);
+                        if let Some(at) = self.design.point_mut(v) {
+                            *at = q;
+                        }
+                        self.follow(pairs);
+                    }
+                    let ring = self.design.shapes[v.shape].rings[v.ring].clone();
+                    let mut len = ops::side(&ring, v.i);
+                    let mut ang = ops::angle(&ring, v.i);
+                    crate::ui::FormGrid::new("shapes_side_angle").tight().show(ui, |ui| {
+                        ui.label(tr("Side to the next")).on_hover_text(tr("Its end moves along it"));
+                        let r = ui.add(crate::theme::Number::new(&mut len).step(0.1).range(0.01..=100_000.0).speed(0.05).fixed_decimals(3).suffix(" m"));
+                        if self.tweak(&r) {
+                            let next = Vertex { i: (v.i + 1) % ring.pts.len(), ..v };
+                            let pairs = self.pairs(&[next]);
+                            ops::set_side(&mut self.design.shapes[v.shape].rings[v.ring], v.i, len);
+                            self.follow(pairs);
+                        }
+                        ui.end_row();
+                        ui.label(tr("Angle inside")).on_hover_text(tr("The side to the next turns about this vertex"));
+                        let r = ui.add(crate::theme::Number::new(&mut ang).range(1.0..=359.0).speed(0.5).fixed_decimals(2).suffix("°"));
+                        if self.tweak(&r) {
+                            let next = Vertex { i: (v.i + 1) % ring.pts.len(), ..v };
+                            let pairs = self.pairs(&[next]);
+                            ops::set_angle(&mut self.design.shapes[v.shape].rings[v.ring], v.i, ang);
+                            self.follow(pairs);
+                        }
+                        ui.end_row();
+                    });
+                }
+            } else if self.sel.len() == 2 {
+                let mut it = self.sel.iter().filter_map(|&v| self.design.point(v));
+                if let (Some(a), Some(b)) = (it.next(), it.next()) {
+                    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                    ui.label(trf("{d} m apart · Δx {x} m · Δy {y} m", &[("d", &format!("{:.3}", dx.hypot(dy))), ("x", &format!("{:.3}", dx.abs())), ("y", &format!("{:.3}", dy.abs()))]));
+                }
+            }
         });
-        let ok = problem.is_none();
-        if let (Some((at, rotation)), true) = (self.bg_frame, self.bg_imagery)
-            && ui.add_enabled(ok, egui::Button::new(icons::with("layers", tr("Place over the imagery")))).on_hover_text(tr("Where it lies on the imagery under it here")).clicked()
-        {
-            out.push(ActionCall::new("tool.shape_place", json!({ "design": self.design, "at": [at.lat(), at.lon()], "rotation": rotation })));
-        }
-        let r = ui.add_enabled(ok, egui::Button::new(icons::with("mouse-pointer-click", tr("Place with a click on the map"))));
-        if r.on_hover_text(tr("Its middle goes where you click (Esc gives up). Without tags, choose its type after")).clicked() {
-            self.want_click = true;
-        }
-        let r = ui.add_enabled(ok, egui::Button::new(icons::with("map-pin", tr("Place in the middle of the map"))));
-        if let Some(p) = &problem {
-            ui.label(crate::theme::hint(p));
-        }
-        if r.on_hover_text(tr("Placed untagged, so choose its type after. Move or turn it there with the usual tools")).clicked() {
-            out.push(self.place_call(map_middle));
-        }
+        ui.add_space(PANEL_GAP);
+    }
+
+    fn place(&mut self, ui: &mut egui::Ui, map_middle: LatLon, out: &mut Vec<ActionCall>) {
+        crate::theme::block(ui, |ui| {
+            let problem = if self.drawing.is_some() { Some(tr("Finish drawing first").to_string()) } else { self.design.problem().map(|p| crate::i18n::tr_msg(&p)) };
+            let note = problem.as_ref().filter(|_| self.drawing.is_some() || !self.design.shapes.is_empty());
+            if let Some((at, rotation)) = self.frame {
+                let from: Vec<String> = self.design.shapes.iter().filter_map(|s| s.source.clone()).collect();
+                self.panel_head(ui, Panel::Place, icons::with("map", tr("On the map")), None, tr("The design was opened from areas on the map. Put back on the map changes them to match it, in one step you can undo, keeping their tags. Make it a new design forgets them, so placing it makes new areas"));
+                ui.label(crate::theme::hint(trf("Opened from {ids}; shapes added here go on the map as new", &[("ids", &from.join(", "))])));
+                let r = crate::ui::wide_button(ui, problem.is_none(), icons::with("check", tr("Put back on the map")));
+                if let Some(p) = note {
+                    ui.label(crate::theme::hint(p));
+                }
+                if r.hovered() && problem.is_none() {
+                    self.map_preview = on_map(&self.design, at, rotation);
+                }
+                if r.on_hover_text(crate::i18n::trf("One step on the map, undone with {undo} there. It moves, adds or takes out nodes and keeps tags", &[("undo", &crate::keymap::shown("edit.undo", "Cmd+Z"))])).clicked() {
+                    out.push(ActionCall::new("tool.shape_apply", json!({ "design": self.design, "at": [at.lat(), at.lon()], "rotation": rotation })));
+                }
+                if crate::ui::wide_button(ui, true, icons::with("file-plus", tr("Make it a new design"))).on_hover_text(tr("Forget where it came from (placing it makes new areas)")).clicked() {
+                    self.frame = None;
+                    for s in &mut self.design.shapes {
+                        s.source = None;
+                        for r in &mut s.rings {
+                            r.ids.clear();
+                            r.way = None;
+                        }
+                    }
+                }
+                return;
+            }
+            self.panel_head(ui, Panel::Place, icons::with("map-pin", tr("Place shape on the map")), None, tr("Each shape becomes an untagged area on the map, with holes a multipolygon; choose its type after. Turned turns it clockwise there. With the pointer on a button, the map shows where it would go"));
+            ui.horizontal(|ui| {
+                ui.label(tr("Turned"));
+                ui.add(crate::theme::Number::new(&mut self.rotation).range(-360.0..=360.0).speed(0.5).fixed_decimals(1).suffix("°")).on_hover_text(tr("Degrees clockwise"));
+            });
+            let ok = problem.is_none();
+            if let (Some((at, rotation)), true) = (self.bg_frame, self.bg_imagery) {
+                let r = crate::ui::wide_button(ui, ok, icons::with("layers", tr("Place over the imagery")));
+                if r.hovered() && ok {
+                    self.map_preview = on_map(&self.design, at, rotation);
+                }
+                if r.on_hover_text(tr("Where it lies on the imagery under it here")).clicked() {
+                    out.push(ActionCall::new("tool.shape_place", json!({ "design": self.design, "at": [at.lat(), at.lon()], "rotation": rotation })));
+                }
+            }
+            let r = crate::ui::wide_button(ui, ok, icons::with("mouse-pointer-click", tr("Place with a click on the map")));
+            if r.on_hover_text(tr("Its middle goes where you click (Esc gives up). Without tags, choose its type after")).clicked() {
+                self.want_click = true;
+            }
+            let r = crate::ui::wide_button(ui, ok, icons::with("map-pin", tr("Place in the middle of the map")));
+            if r.hovered() && ok {
+                self.map_preview = self.centred_on_map(map_middle);
+            }
+            if let Some(p) = note {
+                ui.label(crate::theme::hint(p));
+            }
+            if r.on_hover_text(tr("Placed untagged, so choose its type after. Move or turn it there with the usual tools")).clicked() {
+                out.push(self.place_call(map_middle));
+            }
+        });
+        ui.add_space(PANEL_GAP);
     }
 
     fn new_shapes(&mut self, ui: &mut egui::Ui) {
         crate::theme::block(ui, |ui| {
-            crate::theme::section_title(ui, tr("New shape"), None, |_| {});
+            self.panel_head(ui, Panel::NewShape, icons::with("square-plus", tr("New shape")), None, tr("A rectangle or a regular polygon of the sizes given, or a shape drawn corner by corner on the drawing. A hole is drawn inside the shape picked. Esc finishes drawing"));
             let row = |ui: &mut egui::Ui, (glyph, name): (&str, &str), add: &str, numbers: &mut dyn FnMut(&mut egui::Ui, f32, usize) -> egui::Response| -> bool {
                 ui.horizontal(|ui| {
                     ui.add_sized(Vec2::splat(crate::theme::ROW), egui::Label::new(RichText::new(icons::icon(glyph)).size(size::ICON))).on_hover_text(name);
@@ -1300,10 +1491,9 @@ impl ShapesWindow {
             if add_poly {
                 self.add_shape(ops::regular(self.poly.0, self.poly.1));
             }
-            ui.horizontal(|ui| {
+            {
                 let idle = self.drawing.is_none();
-                let half = Vec2::new((ui.available_width() - ui.spacing().item_spacing.x) / 2.0, crate::theme::ROW);
-                if ui.add_enabled_ui(idle, |ui| ui.add_sized(half, egui::Button::new(icons::with("pen-line", tr("Draw a shape"))))).inner.on_hover_text(tr("Click on the plane to add its corners, then Esc")).clicked() {
+                if crate::ui::wide_button(ui, idle, icons::with("pen-line", tr("Draw a shape"))).on_hover_text(tr("Click on the plane to add its corners, then Esc")).clicked() {
                     self.change(|w| {
                         w.design.shapes.push(Shape { rings: vec![Ring::default()], source: None });
                         w.active = w.design.shapes.len() - 1;
@@ -1312,7 +1502,7 @@ impl ShapesWindow {
                     });
                 }
                 let can_hole = idle && self.design.shapes.get(self.active).is_some_and(|s| s.rings.first().is_some_and(|r| r.pts.len() >= 3));
-                if ui.add_enabled_ui(can_hole, |ui| ui.add_sized(half, egui::Button::new(icons::with("square-dashed", tr("Draw a hole"))))).inner.on_hover_text(tr("For a hole in the shape picked, click its corners inside it, then Esc")).clicked() {
+                if crate::ui::wide_button(ui, can_hole, icons::with("square-dashed", tr("Draw a hole"))).on_hover_text(tr("For a hole in the shape picked, click its corners inside it, then Esc")).clicked() {
                     self.change(|w| {
                         let s = w.active;
                         w.design.shapes[s].rings.push(Ring::default());
@@ -1320,15 +1510,15 @@ impl ShapesWindow {
                         w.sel.clear();
                     });
                 }
-            });
+            }
         });
-        ui.add_space(space::M);
+        ui.add_space(PANEL_GAP);
     }
 
     fn shape_list(&mut self, ui: &mut egui::Ui) {
         let mut remove = None;
         crate::theme::block(ui, |ui| {
-            crate::theme::section_title(ui, tr("Shapes"), Some(self.design.shapes.len()), |_| {});
+            self.panel_head(ui, Panel::Shapes, icons::with("layers", tr("Shapes")), Some(self.design.shapes.len()), tr("The design's shapes, each placed as an area of its own. Click one to pick it. The eye hides it here while you work on the others; it is placed all the same"));
             if self.design.shapes.is_empty() {
                 ui.label(crate::theme::hint(tr("None yet")));
             }
@@ -1369,6 +1559,7 @@ impl ShapesWindow {
                 }
             }
         });
+        ui.add_space(PANEL_GAP);
         if let Some(s) = remove {
             self.change(|w| {
                 w.design.shapes.remove(s);
@@ -1379,7 +1570,6 @@ impl ShapesWindow {
                 w.drawing = None;
             });
         }
-        ui.add_space(space::M);
     }
 
     fn shown(&self, s: usize) -> bool {
@@ -1396,16 +1586,19 @@ impl ShapesWindow {
         }
     }
 
+    fn anchor_in(&self, b: [f64; 4]) -> [f64; 2] {
+        [b[0] + (b[2] - b[0]) * self.anchor.0 as f64 / 2.0, b[1] + (b[3] - b[1]) * (1.0 - self.anchor.1 as f64 / 2.0)]
+    }
+
     fn transform(&mut self, ui: &mut egui::Ui) {
         let Some(b) = self.design.shapes.get(self.active).and_then(ops::shape_bounds) else { return };
         if self.shown_for != Some(self.active) {
             (self.turned, self.slant, self.shown_for) = (0.0, 0.0, Some(self.active));
         }
         let (w, h) = (b[2] - b[0], b[3] - b[1]);
-        let (fx, fy) = (self.anchor.0 as f64 / 2.0, 1.0 - self.anchor.1 as f64 / 2.0);
-        let at = [b[0] + w * fx, b[1] + h * fy];
+        let at = self.anchor_in(b);
         crate::theme::block(ui, |ui| {
-            crate::theme::section_title(ui, trf("Shape {n}", &[("n", &(self.active + 1))]), None, |_| {});
+            self.panel_head(ui, Panel::Shape, icons::with("vector-square", &trf("Shape {n}", &[("n", &(self.active + 1))])), None, tr("The shape picked as a whole, from its anchor, the point picked in the small box: X and Y where the anchor is, W and H its size, R a turn and S a slant about it. The link keeps W and H in proportion"));
             ui.horizontal_top(|ui| {
                 let (r, resp) = ui.allocate_exact_size(Vec2::splat(56.0), Sense::click());
                 let p = ui.painter_at(r);
@@ -1421,6 +1614,10 @@ impl ShapesWindow {
                         p.rect_filled(Rect::from_center_size(spot(c, row), Vec2::splat(s)), 1.0, fill);
                     }
                 }
+                if self.anchor_hover != resp.hovered() {
+                    self.anchor_hover = resp.hovered();
+                    ui.ctx().request_repaint();
+                }
                 if let Some(q) = resp.on_hover_text(tr("Where X and Y are measured from, and what turning, slanting and resizing keep in place")).interact_pointer_pos().filter(|_| ui.input(|i| i.pointer.primary_clicked())) {
                     let pick = |v: f32, lo: f32, len: f32| (((v - lo) / len * 2.0).round().clamp(0.0, 2.0)) as u8;
                     self.anchor = (pick(q.x, inner.left(), inner.width()), pick(q.y, inner.top(), inner.height()));
@@ -1430,19 +1627,10 @@ impl ShapesWindow {
                 ui.vertical(|ui| {
                     let sp = space::S;
                     ui.spacing_mut().item_spacing = Vec2::splat(sp);
-                    let names = ["X", "Y", "W", "H", "R", "S"];
-                    let name_w = names.iter().map(|t| egui::WidgetText::from(*t).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x).fold(0.0, f32::max);
                     let lock_w = crate::theme::ROW + sp;
                     let texts = [format!("{:.2} m", at[0]), format!("{:.2} m", at[1]), format!("{w:.2} m"), format!("{h:.2} m"), format!("{:.1}°", self.turned), format!("{:.1}°", self.slant)];
-                    let needs = texts.iter().map(|t| crate::theme::Number::<f64>::width_for(ui, t)).fold(0.0, f32::max);
-                    let field = ((ui.available_width() - 2.0 * (name_w + sp) - space::L - lock_w) / 2.0).max(needs);
-                    let name = |ui: &mut egui::Ui, t: &str| {
-                        ui.allocate_ui_with_layout(Vec2::new(name_w, crate::theme::ROW), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.set_min_width(name_w);
-                            ui.label(t)
-                        })
-                        .inner
-                    };
+                    let pairs = NumberPairs::new(ui, &["X", "Y", "W", "H", "R", "S"], &texts, lock_w);
+                    let (field, name) = (pairs.field, |ui: &mut egui::Ui, t: &str| pairs.name(ui, t));
                     let (mut w_rect, mut h_rect) = (Rect::NOTHING, Rect::NOTHING);
                     ui.horizontal(|ui| {
                         let mut x = at[0];
@@ -1451,7 +1639,7 @@ impl ShapesWindow {
                         if self.tweak(&r) {
                             ops::translate(&mut self.design.shapes[si], [x - at[0], 0.0]);
                         }
-                        ui.add_space(space::L - sp);
+                        NumberPairs::gap(ui);
                         let mut nw = w;
                         name(ui, "W").on_hover_text(tr("Width"));
                         let r = ui.add(crate::theme::Number::new(&mut nw).step(0.1).range(0.01..=100_000.0).speed(0.05).fixed_decimals(2).suffix(" m").width(field));
@@ -1468,7 +1656,7 @@ impl ShapesWindow {
                         if self.tweak(&r) {
                             ops::translate(&mut self.design.shapes[si], [0.0, y - at[1]]);
                         }
-                        ui.add_space(space::L - sp);
+                        NumberPairs::gap(ui);
                         let mut nh = h;
                         name(ui, "H").on_hover_text(tr("Height"));
                         let r = ui.add(crate::theme::Number::new(&mut nh).step(0.1).range(0.01..=100_000.0).speed(0.05).fixed_decimals(2).suffix(" m").width(field));
@@ -1487,7 +1675,7 @@ impl ShapesWindow {
                             ops::rotate(&mut self.design.shapes[si], about, turn - self.turned);
                             self.turned = turn;
                         }
-                        ui.add_space(space::L - sp);
+                        NumberPairs::gap(ui);
                         let mut slant = self.slant;
                         name(ui, "S").on_hover_text(tr("Slant sideways, degrees"));
                         let r = ui.add(crate::theme::Number::new(&mut slant).range(-80.0..=80.0).speed(0.5).fixed_decimals(1).suffix("°").width(field));
@@ -1514,40 +1702,44 @@ impl ShapesWindow {
                 });
             });
         });
+        ui.add_space(PANEL_GAP);
     }
 
     fn plane_turn(&mut self, ui: &mut egui::Ui) {
         if self.design.shapes.is_empty() {
             return;
         }
-        crate::theme::section_after_rule(ui, tr("Axes"), None, |ui| {
-            crate::theme::info(ui, tr("Turn the axes the shapes are measured in. Here they turn with them, while on the map they stay where they are"));
-        });
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(icons::icon("rotate-ccw")).on_hover_text(tr("The axes a quarter turn to the right (the shapes turn left here)")).clicked() {
-                self.turn_plane(90.0);
-            }
-            if ui.button(icons::icon("rotate-cw")).on_hover_text(tr("The axes a quarter turn to the left (the shapes turn right here)")).clicked() {
-                self.turn_plane(-90.0);
-            }
-            let id = egui::Id::unique("shapes_turn_by");
-            let mut by: f64 = ui.data(|d| d.get_temp(id)).unwrap_or(15.0);
-            ui.add(crate::theme::Number::new(&mut by).range(-180.0..=180.0).speed(0.5).fixed_decimals(1).suffix("°"));
-            ui.data_mut(|d| d.insert_temp(id, by));
-            if ui.button(tr("Turn")).on_hover_text(tr("Turn the axes so many degrees (the shapes turn as many counter-clockwise here)")).clicked() {
-                self.turn_plane(by);
-            }
-            let level = (self.sel.len() == 1).then(|| *self.sel.iter().next().unwrap()).and_then(|v| {
-                let ring = &self.design.shapes.get(v.shape)?.rings.get(v.ring)?.pts;
-                let (a, b) = (ring[v.i], ring[(v.i + 1) % ring.len()]);
-                Some(-(b[1] - a[1]).atan2(b[0] - a[0]).to_degrees())
+        crate::theme::block(ui, |ui| {
+            self.panel_head(ui, Panel::Axes, icons::with("axis-3d", tr("Axes")), None, tr("The directions x and y the shapes are measured in; W and H, Level, Plumb and the grid follow them. Turning them turns the drawing here, and nothing moves on the map. Side along x lays x along the side after the vertex picked"));
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(icons::with("rotate-ccw", "+90°")).on_hover_ui(|ui| tool_tip(ui, tr("Turn left"), tr("The drawing a quarter turn to the left. Nothing moves on the map"))).clicked() {
+                    self.turn_plane(90.0);
+                }
+                if ui.button(icons::with("rotate-cw", "−90°")).on_hover_ui(|ui| tool_tip(ui, tr("Turn right"), tr("The drawing a quarter turn to the right. Nothing moves on the map"))).clicked() {
+                    self.turn_plane(-90.0);
+                }
+                let id = egui::Id::unique("shapes_turn_by");
+                let mut by: f64 = ui.data(|d| d.get_temp(id)).unwrap_or(15.0);
+                ui.add(crate::theme::Number::new(&mut by).range(-180.0..=180.0).speed(0.5).fixed_decimals(1).suffix("°"));
+                ui.data_mut(|d| d.insert_temp(id, by));
+                if ui.button(tr("Turn")).on_hover_text(tr("Turn the axes so many degrees (the shapes turn as many counter-clockwise here)")).clicked() {
+                    self.turn_plane(by);
+                }
             });
-            if ui.add_enabled(level.is_some(), egui::Button::new(icons::with("move-horizontal", tr("Side along x")))).on_hover_text(tr("Turn the axes so x runs along the side after the selected vertex")).clicked()
-                && let Some(d) = level
             {
-                self.turn_plane(d);
+                let level = (self.sel.len() == 1).then(|| *self.sel.iter().next().unwrap()).and_then(|v| {
+                    let ring = &self.design.shapes.get(v.shape)?.rings.get(v.ring)?.pts;
+                    let (a, b) = (ring[v.i], ring[(v.i + 1) % ring.len()]);
+                    Some(-(b[1] - a[1]).atan2(b[0] - a[0]).to_degrees())
+                });
+                if crate::ui::wide_button(ui, level.is_some(), icons::with("move-horizontal", tr("Side along x"))).on_hover_text(tr("Turn the axes so x runs along the side after the selected vertex")).clicked()
+                    && let Some(d) = level
+                {
+                    self.turn_plane(d);
+                }
             }
         });
+        ui.add_space(PANEL_GAP);
     }
 
     fn tweak(&mut self, r: &egui::Response) -> bool {
@@ -1573,6 +1765,33 @@ mod tests {
 
     fn press(key: Key, modifiers: Modifiers) -> RawInput {
         RawInput { events: vec![Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }], ..Default::default() }
+    }
+
+    #[test]
+    fn panels_reordered() {
+        let all = Panel::ALL.to_vec();
+        let o = Panel::reorder(all.clone(), Panel::Place, Some(Panel::NewShape));
+        assert_eq!(o[..3], [Panel::Place, Panel::NewShape, Panel::Shapes]);
+        assert_eq!(o.len(), all.len());
+        let o = Panel::reorder(all.clone(), Panel::NewShape, None);
+        assert_eq!((o[0], o[7]), (Panel::Shapes, Panel::NewShape));
+        let o = Panel::reorder(all.clone(), Panel::Axes, Some(Panel::Shape));
+        assert_eq!(o[..4], [Panel::NewShape, Panel::Shapes, Panel::Axes, Panel::Shape]);
+    }
+
+    #[test]
+    fn previewed_where_it_is_placed() {
+        let mut w = ShapesWindow::default();
+        w.add_shape(ops::rectangle(10.0, 4.0));
+        w.rotation = 30.0;
+        let at = LatLon::from_degrees(19.4443, -99.1668);
+        let rings = w.centred_on_map(at);
+        let call = w.place_call(at);
+        let placed: Design = serde_json::from_value(call.params["design"].clone()).unwrap();
+        let want: Vec<LatLon> = placed.shapes[0].rings[0].pts.iter().map(|&p| mapache_mod_shapes::place::to_map(at, 30.0, p)).collect();
+        assert_eq!(rings, vec![want]);
+        let (lat, lon) = rings[0].iter().fold((0.0, 0.0), |(a, b), p| (a + p.lat(), b + p.lon()));
+        assert!((lat / 4.0 - at.lat()).abs() < 1e-7 && (lon / 4.0 - at.lon()).abs() < 1e-7);
     }
 
     #[test]

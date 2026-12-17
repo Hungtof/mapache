@@ -16,6 +16,17 @@ fn inspector(title: String, summary: String, rows: Vec<Row>, buttons: Vec<Button
     Inspector { title, summary, rows, buttons, lists, marks, replaces_members: true, ..Default::default() }
 }
 
+fn duplicate_rows(ds: &DataSet, r: RelIdx, rows: &mut Vec<Row>, buttons: &mut Vec<Button>) {
+    let d = route::duplicate_members(ds, r);
+    if let Some(fix) = crate::checks::duplicates_fix(ds, r, &d) {
+        rows.push(Row::new("copy", mapache_editor::trn("{n} extra copy", "{n} extra copies", d.extra.len()), Status::Error, d.removable(ds, r)));
+        buttons.push(Button { label: fix.label, icon: "copy-x", action: fix.action, params: fix.params, enabled: true, hint: String::new(), new_row: false, marks: Vec::new(), preview: false });
+    }
+    if !d.conflicting.is_empty() {
+        rows.push(Row::new("copy", "Same member twice with different roles", Status::Error, d.conflicting.into_iter().filter(|&p| ds.is_live(p)).collect()));
+    }
+}
+
 fn route_item(ds: &DataSet, r: RelIdx) -> Item {
     let p = Prim::Relation(r);
     let a = route::analyze(ds, r);
@@ -164,6 +175,7 @@ pub fn stop_area(ds: &DataSet, s: RelIdx) -> Inspector {
         rows.push(Row::new("cloud-download", "Some members aren't downloaded", Status::Info, vec![]));
     }
     let mut buttons = Vec::new();
+    duplicate_rows(ds, s, &mut rows, &mut buttons);
     if !wrong.is_empty() {
         buttons.push(Button { label: "Fix roles".into(), icon: "tag", action: "tool.pt_fix_roles".into(), params: json!({}), enabled: true, hint: String::new(), new_row: false, marks: Vec::new(), preview: false });
     }
@@ -211,8 +223,10 @@ pub fn group(ds: &DataSet, g: RelIdx) -> Inspector {
     if items.iter().any(|i| i.status == Status::Warning) {
         rows.push(Row::new("circle-help", "Members that aren't stop areas", Status::Warning, items.iter().filter(|i| i.status == Status::Warning).flat_map(|i| i.prims.clone()).collect()));
     }
+    let mut buttons = Vec::new();
+    duplicate_rows(ds, g, &mut rows, &mut buttons);
     let n = items.len();
     let summary = mapache_editor::trn("{n} stop area", "{n} stop areas", n);
     let list = List { id: "pt.group", title: "Stop areas".into(), count: n, items, opens: false };
-    inspector(name_of(ds, gp), summary, rows, Vec::new(), vec![list], Vec::new())
+    inspector(name_of(ds, gp), summary, rows, buttons, vec![list], Vec::new())
 }

@@ -289,6 +289,7 @@ pub struct MapView {
     pub note_placed: Option<LatLon>,
     pub placing_shape: bool,
     pub shape_placed: Option<LatLon>,
+    pub shape_preview: Vec<Vec<LatLon>>,
     pub look: mapache_render::Look,
     pub change_overlay: Option<mapache_core::Changes>,
     deleted: Option<(u64, u64, mapache_core::Changes)>,
@@ -415,6 +416,7 @@ impl Default for MapView {
             note_placed: None,
             placing_shape: false,
             shape_placed: None,
+            shape_preview: Vec::new(),
         }
     }
 }
@@ -1009,6 +1011,7 @@ impl MapView {
 
         self.draw_references(&painter, editor);
         self.draw_pending_area(&painter);
+        self.draw_shape_preview(&painter);
         if let Some(l) = editor.layer().filter(|l| l.visible) {
             if let Some(c) = &self.change_overlay {
                 self.draw_changes(&painter, &l.ds, c);
@@ -1664,6 +1667,17 @@ impl MapView {
             _ if r.contains(p) => AreaHandle::Move,
             _ => return None,
         })
+    }
+
+    fn draw_shape_preview(&self, painter: &egui::Painter) {
+        let stroke = Stroke::new(2.0, Color32::from_rgb(90, 220, 255));
+        for ring in &self.shape_preview {
+            let mut pts: Vec<Pos2> = ring.iter().map(|p| self.to_screen(p.project())).collect();
+            if let Some(&first) = pts.first() {
+                pts.push(first);
+                painter.extend(Shape::dashed_line(&pts, stroke, 6.0, 4.0));
+            }
+        }
     }
 
     fn draw_pending_area(&self, painter: &egui::Painter) {

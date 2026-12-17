@@ -32,23 +32,29 @@ un diseño vacío (al cerrarla se descarta el diseño que tenía).
   activa. Al pasar el puntero sobre una herramienta, el dibujo muestra
   con línea discontinua lo que haría. También puedes ajustar
   numéricamente la posición, tamaño, giro e inclinación de toda la
-  forma.
+  forma, medidos desde su ancla: el punto elegido en el cuadrito junto
+  a X e Y, que se marca en la forma mientras el puntero está sobre él.
 - **Guías y ejes**: la barra sobre el dibujo activa **Ajustar** (imán:
   los vértices se ajustan a la cuadrícula, con el paso que elijas en
   **Cuadrícula y simetría**; al alejar la vista, la cuadrícula dibujada
   y el ajuste son cinco o más veces más gruesos, como indica la esquina
   inferior izquierda del dibujo) y **Cotas** (regla: longitudes, ángulos y
-  dimensiones generales); **Simetría** mueve vértices simétricos a la
+  dimensiones generales de la forma elegida); **Simetría** mueve vértices simétricos a la
   vez; **Ejes**
   gira los ejes de trabajo (al abrir un edificio existente desde el
   mapa, los ejes se alinean automáticamente con su lado mayor).
+
+La columna de la derecha está hecha de paneles. La (i) junto al título
+de cada panel explica para qué sirve, y el asa de su derecha permite
+arrastrarlo hacia arriba o hacia abajo para cambiarlo de lugar; el
+orden se conserva.
 
 La ventana tiene su propio historial de deshacer (`Ctrl+Z` / `⌘Z` y
 `Ctrl+⇧+Z` / `⇧⌘Z` mientras el puntero esté sobre ella).
 
 ## Calcar
 
-**Debajo** muestra las imágenes actuales del mapa bajo el plano de
+**Imagen de fondo** muestra las imágenes actuales del mapa bajo el plano de
 trabajo, y **Foto…** carga un plano o croquis propio. Usa **Calibrar**
 para escalar la foto a partir de dos puntos cuya distancia real
 conoces.
@@ -58,6 +64,9 @@ conoces.
 **Colocar con un clic en el mapa** o **Colocar en el centro del mapa**
 insertan cada forma como una vía cerrada sin etiquetas (o como un
 multipolígono si tiene huecos); después elige su preajuste y etiquetas.
+Con el puntero sobre un botón de Colocar, el mapa muestra con línea
+discontinua dónde quedaría el diseño; al colocar con un clic, el
+contorno sigue al puntero hasta que haces clic.
 
 También puedes perfeccionar áreas que ya están en el mapa: selecciona
 vías cerradas o multipolígonos y pulsa el icono de la brújula para

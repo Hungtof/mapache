@@ -1212,7 +1212,7 @@ impl Imagery {
         let catalog = self.catalog(ctx).cloned();
         let mut open = true;
         let mut add = None;
-        crate::theme::window(ctx, tr("Imagery for this area"), egui::Id::unique("imagery_browser_window")).open(&mut open).default_size([480.0, 520.0]).collapsible(false).show(ctx, |ui| {
+        crate::theme::window(ctx, "layers", tr("Imagery for this area"), egui::Id::unique("imagery_browser_window")).open(&mut open).default_size([480.0, 520.0]).collapsible(false).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 crate::ui::search_field(ui, &mut self.browser.search, tr("Search"), 180.0);
                 for (label, icon, _) in CATEGORIES {
@@ -1288,7 +1288,7 @@ impl Imagery {
         let mut open = true;
         let mut apply = None;
         let name = self.layers.get(w.layer).map(|l| l.name.clone()).unwrap_or_default();
-        crate::theme::window(ctx, tr("Offsets others measured"), egui::Id::unique("imagery_offsets")).open(&mut open).default_width(crate::ui::width::MODAL_SM).show(ctx, |ui| {
+        crate::theme::window(ctx, "move", tr("Offsets others measured"), egui::Id::unique("imagery_offsets")).open(&mut open).default_width(crate::ui::width::MODAL_SM).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(crate::theme::strong(&name, crate::theme::size::SECTION));
                 crate::theme::info(ui, trf("For {name}, within 10 km of the map's middle, from the Imagery Offset Database (offsets.textual.ru, as JOSM's plugin)", &[("name", &name)]));
@@ -1351,7 +1351,7 @@ impl Imagery {
         let mut cancelled = false;
         let mut add = None;
         let title = if self.address.editing.is_some() { tr("Edit imagery") } else { tr("Imagery from an address") };
-        crate::theme::window(ctx, title, egui::Id::unique("imagery_address_window")).open(&mut open).default_width(460.0).collapsible(false).show(ctx, |ui| {
+        crate::theme::window(ctx, "layers", title, egui::Id::unique("imagery_address_window")).open(&mut open).default_width(460.0).collapsible(false).show(ctx, |ui| {
             let f = &mut self.address;
 
             crate::ui::form_grid(ui, "imagery_address", |ui| {

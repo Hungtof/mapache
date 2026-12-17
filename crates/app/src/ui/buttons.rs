@@ -173,6 +173,11 @@ pub fn removable_chip(ui: &mut egui::Ui, label: &str) -> egui::Response {
     ui.small_button(format!("{label}  {}", crate::icons::icon("x")))
 }
 
+pub fn wide_button(ui: &mut egui::Ui, on: bool, text: impl Into<egui::WidgetText>) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), super::tokens::ROW);
+    ui.add_enabled_ui(on, |ui| ui.add_sized(size, egui::Button::new(text))).inner
+}
+
 pub fn icon_button(ui: &mut egui::Ui, icon: &str) -> egui::Response {
     icon_button_if(ui, true, icon)
 }

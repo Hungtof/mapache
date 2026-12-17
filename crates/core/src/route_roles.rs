@@ -6,6 +6,52 @@ pub fn stop_or_platform(role: &str) -> bool {
     role.starts_with("stop") || role.starts_with("platform")
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct StopGroup {
+    pub items: Vec<usize>,
+    pub name: Option<String>,
+    pub at: Option<crate::LatLon>,
+}
+
+pub fn stop_groups(ds: &DataSet, list: &[(Prim, bool)]) -> Vec<StopGroup> {
+    let mut out: Vec<StopGroup> = Vec::new();
+    let mut kinds: Vec<Vec<bool>> = Vec::new();
+    for (k, &(p, stop)) in list.iter().enumerate() {
+        let at = known_place(ds, p);
+        let name = ds.tag(p, "name").map(str::to_string);
+        if let (Some(g), Some(have), Some(here)) = (out.last_mut(), kinds.last_mut(), at)
+            && let Some(there) = g.at
+        {
+            let free = !have.contains(&stop);
+            let near = crate::geodesy::distance(there, here) < 80.0;
+            let same_name = name.is_some() && name == g.name;
+            if free && (near || same_name) {
+                g.items.push(k);
+                have.push(stop);
+                if g.name.is_none() || !stop && name.is_some() {
+                    g.name = name.or(g.name.take());
+                }
+                if stop {
+                    g.at = Some(here);
+                }
+                continue;
+            }
+        }
+        out.push(StopGroup { items: vec![k], name, at });
+        kinds.push(vec![stop]);
+    }
+    out
+}
+
+fn known_place(ds: &DataSet, p: Prim) -> Option<crate::LatLon> {
+    match p {
+        _ if !ds.is_live(p) => None,
+        Prim::Relation(_) => None,
+        Prim::Way(w) if !ds.way(w).is_closed() => ds.way(w).nodes.get(ds.way(w).nodes.len() / 2).filter(|&&n| ds.is_placed(n)).map(|&n| ds.coord(n)),
+        _ => ds.point_of(p),
+    }
+}
+
 const PLACE_ROLES: [&str; 22] = [
     "parking", "station", "substation", "sub_station", "plant", "guidepost", "route_marker", "marker", "milestone", "information", "trailhead", "attraction", "viewpoint", "poi", "peak", "shelter", "rest_area", "building", "facility",
     "entrance", "exit", "checkpoint",
@@ -230,6 +276,34 @@ mod tests {
     }
 
     use Step::{Back, Out};
+
+    #[test]
+    fn stops_and_their_platforms_are_one_stop() {
+        let mut b = crate::testkit::Builder::new();
+        let s1 = Prim::Node(b.node(19.0, -99.0, &[]));
+        let p1 = Prim::Node(b.node(19.0002, -99.0, &[]));
+        let p2 = Prim::Node(b.node(19.0, -98.996, &[("name", "Dos")]));
+        let s2 = Prim::Node(b.node(19.0, -98.9962, &[("name", "Dos")]));
+        let p3 = Prim::Node(b.node(19.0, -98.9, &[("name", "Dos")]));
+        let s3 = Prim::Node(b.node(19.0, -98.8, &[]));
+        let s4 = Prim::Node(b.node(19.0, -98.8001, &[]));
+        let ds = b.done();
+        let groups = stop_groups(&ds, &[(s1, true), (p1, false), (p2, false), (s2, true), (p3, false), (s3, true), (s4, true)]);
+        let items: Vec<Vec<usize>> = groups.iter().map(|g| g.items.clone()).collect();
+        assert_eq!(items, [vec![0, 1], vec![2, 3], vec![4], vec![5], vec![6]], "a platform of its own, one of each kind");
+        assert_eq!((groups[1].name.as_deref(), groups[1].at), (Some("Dos"), ds.point_of(s2)), "where the vehicle stops");
+        let mut b = crate::testkit::Builder::new();
+        let s5 = Prim::Node(b.node(19.0, -99.0, &[("name", "Tres")]));
+        let p5 = Prim::Node(b.node(19.0, -98.997, &[("name", "Tres")]));
+        let s6 = Prim::Node(b.node(19.0, -98.99, &[]));
+        let (g1, g2) = (Prim::Node(b.ds.load_node_ref(9001)), Prim::Node(b.ds.load_node_ref(9002)));
+        let ds = b.done();
+        assert!(crate::geodesy::distance(ds.point_of(s5).unwrap(), ds.point_of(p5).unwrap()) > 80.0);
+        let groups = stop_groups(&ds, &[(s5, true), (p5, false), (s6, true), (g1, true), (g2, false)]);
+        let items: Vec<Vec<usize>> = groups.iter().map(|g| g.items.clone()).collect();
+        assert_eq!(items, [vec![0, 1], vec![2], vec![3], vec![4]]);
+        assert_eq!((groups[2].at, groups[3].at), (None, None));
+    }
 
     #[test]
     fn a_split_and_where_the_route_goes_on() {

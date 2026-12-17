@@ -52,7 +52,7 @@ impl StartWindow {
             return out;
         }
         let mut open = true;
-        theme::window(ctx, tr("Welcome to Mapache"), egui::Id::unique("start_window"))
+        theme::window(ctx, "map", tr("Welcome to Mapache"), egui::Id::unique("start_window"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

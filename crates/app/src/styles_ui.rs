@@ -46,7 +46,7 @@ impl StyleCatalog {
         let lang = crate::i18n::current();
         let mut pick = None;
         let mut open = true;
-        crate::theme::window(ctx, icons::with("palette", tr("JOSM map styles")), egui::Id::unique("style_catalog")).open(&mut open).collapsible(false).default_size([560.0, 520.0]).show(ctx, |ui| {
+        crate::theme::window(ctx, "palette", tr("JOSM map styles"), egui::Id::unique("style_catalog")).open(&mut open).collapsible(false).default_size([560.0, 520.0]).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 crate::ui::search_field(ui, &mut self.search, tr("Find a style"), ui.available_width() - crate::ui::ROW);
                 crate::theme::info(ui, tr("Map paint styles from JOSM's list, drawn over the map style. Each has its author's license; they are downloaded on request. Rules Mapache can't draw yet are left out."));

@@ -59,6 +59,56 @@ pub fn stop_area_wrong_roles(ds: &DataSet, r: RelIdx) -> Vec<(usize, Prim, &'sta
     out
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Duplicates {
+    pub extra: Vec<usize>,
+    pub conflicting: Vec<Prim>,
+}
+
+impl Duplicates {
+    pub fn removable(&self, ds: &DataSet, r: RelIdx) -> Vec<Prim> {
+        let members = &ds.relation(r).members;
+        let mut out: Vec<Prim> = Vec::new();
+        for &i in &self.extra {
+            if ds.is_live(members[i].prim) && !out.contains(&members[i].prim) {
+                out.push(members[i].prim);
+            }
+        }
+        out
+    }
+}
+
+pub fn duplicate_members(ds: &DataSet, r: RelIdx) -> Duplicates {
+    let members = &ds.relation(r).members;
+    let mut order: Vec<Prim> = Vec::new();
+    let mut at: rustc_hash::FxHashMap<Prim, Vec<usize>> = Default::default();
+    for (i, m) in members.iter().enumerate() {
+        at.entry(m.prim).or_insert_with(|| {
+            order.push(m.prim);
+            Vec::new()
+        }).push(i);
+    }
+    let mut out = Duplicates::default();
+    for p in order {
+        let copies = &at[&p];
+        if copies.len() < 2 {
+            continue;
+        }
+        let mut roles: Vec<&str> = copies.iter().map(|&i| ds.str(members[i].role)).filter(|r| !r.is_empty()).collect();
+        roles.sort_unstable();
+        roles.dedup();
+        if roles.len() > 1 {
+            out.conflicting.push(p);
+            continue;
+        }
+        let want = roles.first().copied().unwrap_or("");
+        let keep = copies.iter().copied().find(|&i| ds.str(members[i].role) == want).unwrap_or(copies[0]);
+        out.extra.extend(copies.iter().copied().filter(|&i| i != keep));
+    }
+    out.extra.sort_unstable();
+    out
+}
+
 pub fn routes_at(ds: &DataSet, p: Prim) -> Vec<RelIdx> {
     let objects: Vec<Prim> = match p {
         Prim::Relation(r) => ds.relation(r).members.iter().map(|m| m.prim).collect(),

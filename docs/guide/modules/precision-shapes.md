@@ -29,22 +29,28 @@ opens, it starts afresh with the selected areas or an empty design
   **Plumb** (align vertically), or **Spread** (space evenly); **Mirror**
   flips the active shape. With the pointer on a tool, the drawing shows
   dashed what it would do. You can also adjust a whole shape's position,
-  size, rotation, and slant numerically.
+  size, rotation, and slant numerically, measured from its anchor: the
+  point picked in the small box beside X and Y, marked on the shape
+  while the pointer is on the box.
 - **Guides and axes**: the bar above the drawing turns on **Snap**
   (magnet: vertices go to the grid, its step under **Grid and
   symmetry**; zoomed out, the grid drawn and snapping are five or more
-  times coarser, as noted at the drawing's bottom left) and **Dimensions** (ruler: side lengths, angles, and
-  overall measurements); **Symmetry** moves paired vertices in sync;
+  times coarser, as noted at the drawing's bottom left) and **Dimensions** (ruler: the shape picked's side lengths,
+  angles, and overall measurements); **Symmetry** moves paired vertices in sync;
   **Axes** rotates the working grid axes (when opening an existing
   building from the map, the axes align automatically with its longest
   edge).
+
+The column at the right is made of panels. The (i) after a panel's
+title says what it does, and the grip at its right drags the panel up
+or down to put it elsewhere; the order is kept.
 
 The window keeps its own undo stack (`Ctrl+Z` / `⌘Z` and `Ctrl+⇧+Z` /
 `⇧⌘Z` while the pointer is inside it).
 
 ## Tracing
 
-**Under it** displays the map's current imagery beneath the drawing
+**Background image** displays the map's current imagery beneath the drawing
 plane, and **Photo…** loads a floor plan or site sketch of your own. Use
 **Calibrate** to scale the photo from two points separated by a known
 distance.
@@ -53,7 +59,9 @@ distance.
 
 **Place with a click on the map** or **Place in the middle of the map**
 inserts each shape as an untagged closed way (or a multipolygon if it
-has holes); assign a preset and tags afterward.
+has holes); assign a preset and tags afterward. With the pointer on a
+Place button, the map shows dashed where the design would go; placing
+with a click, the outline follows the pointer until you click.
 
 You can also refine areas already on the map: select closed ways or
 multipolygons and click the compass icon to open them in Precision

@@ -61,7 +61,7 @@ impl QueryWindow {
             self.counted = Some((ql.clone(), r));
             self.counting = None;
         }
-        crate::theme::window(ctx, tr("Download with a query"), egui::Id::unique("query_download_window")).open(&mut open).collapsible(false).default_width(820.0).min_width(crate::ui::width::MODAL_LG).show(ctx, |ui| {
+        crate::theme::window(ctx, "search", tr("Download with a query"), egui::Id::unique("query_download_window")).open(&mut open).collapsible(false).default_width(820.0).min_width(crate::ui::width::MODAL_LG).show(ctx, |ui| {
             self.top_row(ui, &area, from_rectangle);
             ui.add_space(space::M);
             let is_ql = self.text.contains('\n') || mapache_io::overpass::looks_ql(self.text.trim());

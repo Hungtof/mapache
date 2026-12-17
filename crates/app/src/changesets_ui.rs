@@ -141,7 +141,7 @@ impl ChangesetsWindow {
         if let Some(u) = &user {
             self.update(editor, ctx, server, u);
         }
-        crate::theme::window(ctx, tr("Your changesets"), egui::Id::unique("changesets_window")).open(&mut open).default_width(460.0).default_height(520.0).show(ctx, |ui| {
+        crate::theme::window(ctx, "git-commit-horizontal", tr("Your changesets"), egui::Id::unique("changesets_window")).open(&mut open).default_width(460.0).default_height(520.0).show(ctx, |ui| {
             let Some(account) = account else {
                 if crate::ui::sign_in_prompt(ui, tr("Sign in to see your changesets."), tr("Sign in…")) {
                     ask = Some(Ask::SignInForComments);

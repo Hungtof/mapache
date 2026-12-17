@@ -59,7 +59,7 @@ impl TracesWindow {
             }
         }
         let mut open = self.open;
-        crate::theme::window(ctx, tr("Your GPS traces"), egui::Id::unique("traces_window")).open(&mut open).default_width(520.0).default_height(460.0).show(ctx, |ui| {
+        crate::theme::window(ctx, "route", tr("Your GPS traces"), egui::Id::unique("traces_window")).open(&mut open).default_width(520.0).default_height(460.0).show(ctx, |ui| {
             let Some(a) = account else {
                 if crate::ui::sign_in_prompt(ui, tr("Sign in to see your GPS traces."), tr("Sign in…")) {
                     out.push(Out::SignIn);

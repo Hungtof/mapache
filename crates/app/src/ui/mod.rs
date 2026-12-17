@@ -12,7 +12,7 @@ pub mod style;
 pub mod tokens;
 
 #[allow(unused_imports)]
-pub use buttons::{chip_button, choice_group, select_width, destructive_button, destructive_button_if, icon_button, icon_button_if, menu_with, primary_button, primary_button_if, removable_chip, submit_button, row_icon, row_icon_if, row_icon_button_if, segmented, segmented_pick, segments, segments_width, square_icon_button, stepper, switch, toolbar_button};
+pub use buttons::{chip_button, choice_group, select_width, destructive_button, destructive_button_if, icon_button, icon_button_if, menu_with, primary_button, primary_button_if, removable_chip, submit_button, row_icon, row_icon_if, row_icon_button_if, segmented, segmented_pick, segments, segments_width, square_icon_button, stepper, switch, toolbar_button, wide_button};
 #[allow(unused_imports)]
 pub use chrome::{Window, bar_frame, bar_line, block, block_frame, block_in, card_frame, confirm, dialog_buttons, dialog_title, escape_on_top, header_card, inline_confirm, maximizable_window, modal, panel_frame, pill, plain_window, status_pill, strip_line, web_link, web_link_small, toggle_card, user_link, warning_pill, window, window_bar, window_frame};
 #[allow(unused_imports)]
@@ -20,7 +20,7 @@ pub use feedback::{ResponseExt, alert_card, empty_state, legend, loading_row, no
 #[allow(unused_imports)]
 pub use forms::{FormGrid, ValueCombo, form_grid, option_row, percent_slider, recent_menu};
 #[allow(unused_imports)]
-pub use headers::{collapsible, collapsible_with, fold, group_gap, group_title, indent_marked, info, more, more_text, panel_title, section_after_rule, section_info_after_rule, section_title, section_title_info};
+pub use headers::{collapsible, collapsible_with, fold, group_gap, group_title, indent_marked, info, more, more_text, panel_title, section_after_rule, section_info_after_rule, section_title, section_title_about, section_title_info};
 #[allow(unused_imports)]
 pub use inputs::{Number, TextEdit, commit_field, copy_block, copy_button, ellipsize, flagged, search_field, unflagged, text_viewer};
 #[allow(unused_imports)]

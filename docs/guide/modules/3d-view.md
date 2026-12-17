@@ -24,7 +24,7 @@ and parts when the Buildings module is enabled), Trees, and Places.
   places everything on real-world terrain; in Spain, **Spain: IGN MDT**
   uses the IGN's higher-resolution bare-earth model.
 - **Below ground**: reveals tunnels and underground building levels.
-- **Show guesses**: tints features drawn with estimated defaults in
+- **Show untagged**: tints features drawn with estimated defaults in
   orange (missing building or tree heights, road widths, or bridge
   layers) so you can spot what still needs mapping.
 

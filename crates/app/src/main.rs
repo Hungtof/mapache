@@ -4594,7 +4594,7 @@ impl eframe::App for App {
             let mut zoom_to: Option<BBox> = None;
             let screen = ctx.content_rect();
             let size = [900.0f32.min(screen.width() - 40.0), 760.0f32.min(screen.height() - 60.0)];
-            theme::window(&ctx, icons::with("cloud-upload", tr("Review changes")), egui::Id::unique("review_window"))
+            theme::window(&ctx, "cloud-upload", tr("Review changes"), egui::Id::unique("review_window"))
                 .open(&mut open)
                 .default_size(size)
                 .collapsible(false)
@@ -5110,7 +5110,7 @@ impl eframe::App for App {
         }
 
         if self.show_about {
-            crate::theme::window(&ctx, tr("About Mapache"), egui::Id::unique("about_window")).collapsible(false).resizable(false).open(&mut self.show_about).show(&ctx, |ui| {
+            crate::theme::window(&ctx, "info", tr("About Mapache"), egui::Id::unique("about_window")).collapsible(false).resizable(false).open(&mut self.show_about).show(&ctx, |ui| {
                 ui.label(theme::strong(tr("Mapache"), 18.0));
                 ui.label(trf("Version {v}", &[("v", &version_label())]));
                 ui.label(tr("An accessible desktop OpenStreetMap editor, focused on data quality and ease of use."));
@@ -5266,6 +5266,11 @@ impl eframe::App for App {
         }
         if let Some(at) = self.map.shape_placed.take() {
             calls.push(self.shapes_win.place_call(at));
+        }
+        let preview = if self.map.placing_shape { self.map.hover_ll.map(|at| self.shapes_win.centred_on_map(at)).unwrap_or_default() } else { std::mem::take(&mut self.shapes_win.map_preview) };
+        if preview != self.map.shape_preview {
+            self.map.shape_preview = preview;
+            ctx.request_repaint();
         }
         if std::mem::take(&mut self.shapes_reopen) {
             let ids: Vec<String> = self.selected_ids();

@@ -386,7 +386,8 @@ un nombre para ver su ID y sus etiquetas.
   la ruta tiene huecos o si ese orden contradice los números que tienen
   algunos. Las paradas de transporte público conservan su orden. El icono
   **Invertir**, a su lado, da la vuelta al
-  orden manteniendo las paradas delante y conservando los roles. Si
+  orden manteniendo las paradas delante, cada posición de parada con su
+  andén en el orden que tenían, y conservando los roles. Si
   faltan miembros por descargar, un icono de descarga amarillo con su
   número los descarga; en una superruta o una ruta maestra (route
   master), sus rutas llegan completas, con sus vías.

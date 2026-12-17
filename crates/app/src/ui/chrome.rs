@@ -33,6 +33,12 @@ pub fn window_frame(style: &egui::Style) -> egui::Frame {
     egui::Frame::window(style).fill(window_fill(&style.visuals))
 }
 
+fn barred_frame(style: &egui::Style) -> egui::Frame {
+    let mut f = window_frame(style);
+    f.inner_margin.top = space::S as i8;
+    f
+}
+
 pub fn dialog_title(ui: &mut egui::Ui, icon: &str, title: &str) {
     ui.label(strong(crate::icons::with(icon, title), size::TITLE));
     ui.add_space(space::S);
@@ -42,8 +48,8 @@ pub fn dialog_title(ui: &mut egui::Ui, icon: &str, title: &str) {
 
 const MAC_BAR: bool = cfg!(target_os = "macos");
 
-pub fn window<'a>(ctx: &egui::Context, title: impl Into<String>, id: egui::Id) -> Window<'a> {
-    let title = title.into();
+pub fn window<'a>(ctx: &egui::Context, icon: &str, title: impl Into<String>, id: egui::Id) -> Window<'a> {
+    let title = crate::icons::with(icon, &title.into());
     Window { w: plain_window(ctx, title.clone(), id), id, title, open: None, mac: MAC_BAR }
 }
 
@@ -126,7 +132,7 @@ impl<'a> Window<'a> {
             s.set_left_top_pos(s.left_top_pos() + delta);
             ctx.memory_mut(|m| m.areas_mut().set_state(egui::LayerId::new(egui::Order::Middle, id), s));
         }
-        w.title_bar(false).collapsible(false).movable(false).show(ctx, |ui| {
+        w.frame(barred_frame(&ctx.global_style())).title_bar(false).collapsible(false).movable(false).show(ctx, |ui| {
             bar(ui, &title, None, open, Some(bar_id), true);
             super::contained(ui, &title, add)
         })
@@ -165,10 +171,11 @@ pub fn maximizable_window<R>(
     let max = *maximized && room.is_positive();
     closes_by_escape(ctx, if max { id.with("max") } else { id }, open, escape_closes);
     let w = if max {
-        egui::Window::new(title).id(id.with("max")).frame(window_frame(&ctx.global_style())).fixed_rect(room)
+        egui::Window::new(title).id(id.with("max")).fixed_rect(room)
     } else {
         plain_window(ctx, title, id).default_size(default_size).resizable(true)
     }
+    .frame(barred_frame(&ctx.global_style()))
     .title_bar(false)
     .collapsible(false);
     w.show(ctx, |ui| {
@@ -375,9 +382,9 @@ pub fn window_bar(ui: &mut egui::Ui, title: &str, maximized: &mut bool, open: &m
 }
 
 fn bar(ui: &mut egui::Ui, title: &str, maximized: Option<&mut bool>, open: Option<&mut bool>, drag: Option<egui::Id>, mac: bool) {
-    let h = ROW + space::S;
-    let b = egui::vec2(ROW, ROW);
-    let galley = ui.painter().layout_no_wrap(title.to_owned(), egui::FontId::proportional(size::TITLE), ui.visuals().strong_text_color());
+    let h = ROW - space::S;
+    let b = egui::vec2(h, h);
+    let galley = ui.painter().layout_no_wrap(title.to_owned(), egui::FontId::proportional(size::BODY), ui.visuals().strong_text_color());
     let least = galley.size().x + 2.0 * (2.0 * b.x + space::XS + space::M);
     let width = ui.available_width().max(least);
     let (rect, resp) = match drag {
@@ -414,7 +421,7 @@ fn bar(ui: &mut egui::Ui, title: &str, maximized: Option<&mut bool>, open: Optio
     if toggle && let Some(max) = maximized {
         *max = !*max;
     }
-    ui.separator();
+    ui.add(egui::Separator::default().spacing(space::M));
 }
 
 const MAC_DOT: f32 = 12.0;
@@ -471,7 +478,7 @@ mod tests {
         let input = RawInput { events, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), ..Default::default() };
         let mut rect = egui::Rect::NOTHING;
         let mut out = ctx.run_ui(input, |ui| {
-            let w = window(ui.ctx(), title, egui::Id::unique("test window")).open(open).resizable(resizable).mac(mac);
+            let w = window(ui.ctx(), "", title, egui::Id::unique("test window")).open(open).resizable(resizable).mac(mac);
             let w = if resizable { w.default_size([300.0, 200.0]) } else { w };
             if let Some(r) = w.show(ui.ctx(), |ui| ui.label("Some text") | ui.allocate_response(egui::vec2(0.0, 100.0), egui::Sense::hover())) {
                 rect = r.response.rect;
@@ -598,8 +605,8 @@ mod tests {
             let input = RawInput { events, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), ..Default::default() };
             let mut out = ctx.run_ui(input, |ui| {
                 escape_on_top(ui.ctx(), true);
-                window(ui.ctx(), "A", egui::Id::unique("escape a")).open(a).show(ui.ctx(), |ui| ui.label("a"));
-                window(ui.ctx(), "B", egui::Id::unique("escape b")).open(b).show(ui.ctx(), |ui| ui.label("b"));
+                window(ui.ctx(), "", "A", egui::Id::unique("escape a")).open(a).show(ui.ctx(), |ui| ui.label("a"));
+                window(ui.ctx(), "", "B", egui::Id::unique("escape b")).open(b).show(ui.ctx(), |ui| ui.label("b"));
             });
             out.textures_delta.clear();
         };
@@ -622,7 +629,7 @@ mod tests {
             let mut left = false;
             let mut out = ctx.run_ui(input, |ui| {
                 escape_on_top(ui.ctx(), true);
-                window(ui.ctx(), "A", egui::Id::unique("keeps a")).open(a).show(ui.ctx(), |ui| ui.label("a"));
+                window(ui.ctx(), "", "A", egui::Id::unique("keeps a")).open(a).show(ui.ctx(), |ui| ui.label("a"));
                 maximizable_window(ui.ctx(), egui::Id::unique("keeps b"), "B", "B", egui::Rect::NOTHING, [300.0, 200.0], &mut max, b, false, |ui| ui.label("b"));
                 left = ui.input(|i| i.key_pressed(egui::Key::Escape));
             });

@@ -51,7 +51,11 @@ trazado y la validación vean la línea completa.
   de las rutas seleccionadas; **Crear ruta de vuelta** duplica una ruta
   en sentido contrario y la añade a la línea.
 - **Áreas de parada (`public_transport=stop_area`)**: muestra sus
-  paradas, andenes y todas las rutas que paran ahí.
+  paradas, andenes y todas las rutas que paran ahí. Un miembro que
+  aparece dos veces, aquí o en un grupo de áreas de parada, se marca
+  como error: **Quitar las copias sobrantes** deja una, la que tiene rol
+  antes que la que no lo tiene. Si las copias tienen roles distintos,
+  quita tú la incorrecta.
 
 ![Una ruta de autobús seleccionada: sus paradas numeradas en el mapa, y sus comprobaciones y paradas en el panel](../images/public-transport.jpg)
 
@@ -61,5 +65,6 @@ El validador revisa relaciones PTv2 en busca de huecos, infracciones de
 sentido único, vías por las que no puede circular ese vehículo, paradas
 en orden incorrecto o fuera de la ruta, roles de miembro no válidos,
 etiquetas obligatorias o `public_transport:version` ausentes, rutas sin
-`route_master`, discrepancias en una `route_master` y relaciones
-`stop_area` incompletas. Las rutas PTv1 anteriores no se tocan.
+`route_master`, discrepancias en una `route_master`, relaciones
+`stop_area` incompletas y áreas de parada o grupos con un miembro
+repetido. Las rutas PTv1 anteriores no se tocan.

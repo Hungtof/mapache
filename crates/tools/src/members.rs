@@ -1,4 +1,4 @@
-use mapache_core::{DataSet, Member};
+use mapache_core::{route_roles, DataSet, Member, Prim};
 
 pub fn shifted(n: usize, sel: &[usize], up: bool) -> Option<Vec<usize>> {
     let mut picked = vec![false; n];
@@ -34,8 +34,17 @@ pub fn reversed(ds: &DataSet, members: &[Member], sel: &[usize]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..n).collect();
     for stops in [true, false] {
         let mine: Vec<usize> = slots.iter().copied().filter(|&i| crate::relations::stop_or_platform(ds.str(members[i].role)) == stops).collect();
-        for (k, &slot) in mine.iter().enumerate() {
-            order[slot] = mine[mine.len() - 1 - k];
+        let mut groups: Vec<Vec<usize>> = if stops {
+            let list: Vec<(Prim, bool)> = mine.iter().map(|&i| (members[i].prim, ds.str(members[i].role).starts_with("stop"))).collect();
+            route_roles::stop_groups(ds, &list).into_iter().map(|g| g.items.iter().map(|&k| mine[k]).collect()).collect()
+        } else {
+            Vec::new()
+        };
+        if !stops || (groups.len() == 1 && mine.len() == slots.len()) {
+            groups = mine.iter().map(|&i| vec![i]).collect();
+        }
+        for (&slot, i) in mine.iter().zip(groups.iter().rev().flatten()) {
+            order[slot] = *i;
         }
     }
     order
@@ -115,5 +124,27 @@ mod tests {
         assert_eq!(all, [1, 0, 5, 4, 3, 2], "stops first still, roles kept with their members");
         assert_eq!(ds.str(apply(members, &all)[3].role), "forward");
         assert_eq!(reversed(&ds, members, &[2, 5]), [0, 1, 5, 3, 4, 2]);
+    }
+
+    #[test]
+    fn a_route_reversed_keeps_each_stop_with_its_platform() {
+        let mut b = mapache_core::testkit::Builder::new();
+        let n: Vec<_> = (0..3).map(|i| b.node(0.0, i as f64 * 0.004, &[])).collect();
+        let ways: Vec<Prim> = (0..2).map(|i| Prim::Way(b.way(&[n[i], n[i + 1]], &[]))).collect();
+        let p: Vec<Prim> = (0..2).map(|i| Prim::Node(b.node(0.0002, i as f64 * 0.004, &[]))).collect();
+        let (s0, s1, s2) = (Prim::Node(n[0]), Prim::Node(n[1]), Prim::Node(n[2]));
+        let route = b.rel(&[(s0, "stop_exit_only"), (p[0], "platform"), (p[1], "platform"), (s1, "stop"), (s2, "stop_entry_only"), (ways[0], ""), (ways[1], "")], &[("type", "route")]);
+        let ds = b.done();
+        let members = &ds.relation(route).members;
+        assert_eq!(reversed(&ds, members, &[]), [4, 2, 3, 0, 1, 6, 5], "each pair in its own order");
+        assert_eq!(reversed(&ds, members, &[0, 1, 2, 3]), [2, 3, 0, 1, 4, 5, 6]);
+        assert_eq!(reversed(&ds, members, &[0, 1]), [1, 0, 2, 3, 4, 5, 6]);
+        let mut b = mapache_core::testkit::Builder::new();
+        let n: Vec<_> = (0..3).map(|i| b.node(0.0, i as f64 * 0.004, &[])).collect();
+        let ways: Vec<Prim> = (0..2).map(|i| Prim::Way(b.way(&[n[i], n[i + 1]], &[]))).collect();
+        let platform = Prim::Node(b.node(0.0002, 0.0, &[]));
+        let route = b.rel(&[(Prim::Node(n[0]), "stop"), (platform, "platform"), (ways[0], ""), (ways[1], "")], &[("type", "route")]);
+        let ds = b.done();
+        assert_eq!(reversed(&ds, &ds.relation(route).members, &[]), [0, 1, 3, 2]);
     }
 }

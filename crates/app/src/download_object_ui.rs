@@ -117,7 +117,7 @@ impl ObjectWindow {
         }
         let mut ask = None;
         let mut open = true;
-        crate::theme::window(ctx, tr("Download objects"), egui::Id::unique("download_object_window")).open(&mut open).collapsible(false).default_width(520.0).min_width(crate::ui::width::MODAL_SM).show(ctx, |ui| {
+        crate::theme::window(ctx, "cloud-download", tr("Download objects"), egui::Id::unique("download_object_window")).open(&mut open).collapsible(false).default_width(520.0).min_width(crate::ui::width::MODAL_SM).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(tr("Ids or addresses of objects"));
                 crate::theme::info(ui, tr("Each with its type (n123, w45, r6, node/123, way 45, or an openstreetmap.org address), separated by commas, spaces or lines."));

@@ -123,7 +123,7 @@ impl QueryHelp {
         if !self.open {
             return;
         }
-        crate::theme::window(ctx, tr("Tag query reference"), id).open(&mut self.open).default_size([560.0, 600.0]).show(ctx, |ui| {
+        crate::theme::window(ctx, "circle-help", tr("Tag query reference"), id).open(&mut self.open).default_size([560.0, 600.0]).show(ctx, |ui| {
             ui.label(crate::theme::hint(tr("The same queries work in the command bar (after ?), view filters, Find and replace, Download with a query, My rules, point icons and packs.")));
             ui.add_space(crate::theme::space::S);
             let font = egui::TextStyle::Monospace.resolve(ui.style());

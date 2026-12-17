@@ -250,6 +250,10 @@ msgstr "Uma chave entre aspas também (sem padrão)"
 msgid "A quoted value is taken as it is (one value, not two)"
 msgstr "Um valor entre aspas é usado como está (um valor, não dois)"
 
+#: crates/app/src/shapes_ui.rs
+msgid "A rectangle or a regular polygon of the sizes given, or a shape drawn corner by corner on the drawing. A hole is drawn inside the shape picked. Esc finishes drawing"
+msgstr ""
+
 #: crates/app/src/analysis_ui.rs
 msgid "A reference layer's features not in OSM"
 msgstr "Elementos de uma camada de referência que não estão no OSM"
@@ -1200,6 +1204,10 @@ msgstr "Voltar para {v} m"
 msgid "Background at start"
 msgstr "Fundo ao iniciar"
 
+#: crates/app/src/shapes_ui.rs
+msgid "Background image"
+msgstr "Imagem de fundo"
+
 #: crates/app/src/building_ui.rs
 msgid "Bamboo"
 msgstr "Bambu"
@@ -1239,10 +1247,6 @@ msgstr ""
 #: crates/app/src/imagery.rs
 msgid "Best imagery for this area"
 msgstr "Melhores imagens para esta área"
-
-#: crates/app/src/shapes_ui.rs
-msgid "Between the two"
-msgstr "Entre os dois"
 
 #: crates/app/src/lanes_ui.rs
 msgid "Bicycles"
@@ -2836,6 +2840,10 @@ msgstr "Arraste um retângulo para aproximar até ele · Esc cancela"
 msgid "Drag across the bar to add hours, or a span's end to move it"
 msgstr "Arraste pela barra para adicionar horas, ou a ponta de um intervalo para movê-lo"
 
+#: crates/app/src/shapes_ui.rs
+msgid "Drag it up or down to put the panel elsewhere; the order is kept"
+msgstr ""
+
 #: crates/app/src/settings_ui.rs
 msgid "Drag on empty map"
 msgstr "Arrastar no mapa vazio"
@@ -2967,6 +2975,10 @@ msgstr "Cada camada no seu arquivo (perguntado onde, para as que não têm um)"
 #: crates/app/src/analysis_ui.rs
 msgid "Each object a pack says something about, with its classes, whether it fits, its keys at fault and its level per profile"
 msgstr "Cada objeto sobre o qual um pacote diz algo, com suas classes, se ele se encaixa, suas chaves com problema e seu nível por perfil"
+
+#: crates/app/src/shapes_ui.rs
+msgid "Each shape becomes an untagged area on the map, with holes a multipolygon; choose its type after. Turned turns it clockwise there. With the pointer on a button, the map shows where it would go"
+msgstr ""
 
 #: crates/app/src/settings_ui.rs
 msgid "Each theme's own blue"
@@ -3748,6 +3760,10 @@ msgstr ""
 #: crates/app/src/shapes_ui.rs
 msgid "Grid {g} m"
 msgstr "Grade de {g} m"
+
+#: crates/app/src/shapes_ui.rs
+msgid "Grid: how far apart the lines are; with Snap on (the magnet above the drawing) vertices go to them. Symmetry: a vertex moved, its mirror across the design's middle moves too, and one on the axis stays on it"
+msgstr ""
 
 #: crates/app/src/outliner.rs crates/mod-view3d/src/lib.rs
 msgid "Ground"
@@ -4693,10 +4709,6 @@ msgstr "Nível"
 msgid "Level {n}"
 msgstr "Nível {n}"
 
-#: crates/app/src/shapes_ui.rs
-msgid "Level, Plumb or Spread them above"
-msgstr "Nivelar, alinhar na vertical ou distribuir acima"
-
 #: crates/app/src/building_ui.rs
 msgid "Levels"
 msgstr "Níveis"
@@ -5330,7 +5342,7 @@ msgstr "Autoestrada"
 msgid "Mouse and trackpad"
 msgstr "Mouse e trackpad"
 
-#: crates/app/src/main.rs
+#: crates/app/src/main.rs crates/app/src/shapes_ui.rs
 msgid "Move"
 msgstr "Mover"
 
@@ -7072,12 +7084,12 @@ msgid "Place in the middle of the map"
 msgstr "Colocar no meio do mapa"
 
 #: crates/app/src/shapes_ui.rs
-msgid "Place on the map"
-msgstr "Colocar no mapa"
-
-#: crates/app/src/shapes_ui.rs
 msgid "Place over the imagery"
 msgstr "Colocar sobre as imagens"
+
+#: crates/app/src/shapes_ui.rs
+msgid "Place shape on the map"
+msgstr "Colocar a forma no mapa"
 
 #: crates/tools/src/geometry/align.rs
 msgid "Place the nodes on their best-fit straight line"
@@ -7575,6 +7587,10 @@ msgstr ""
 #: crates/app/src/building_ui.rs
 msgid "Remove the direction (the ridge goes along the long side)"
 msgstr "Remover a direção (a cumeeira fica ao longo do lado maior)"
+
+#: crates/mod-transit/src/checks.rs
+msgid "Remove the extra copies"
+msgstr ""
 
 #: crates/mod-buildings/src/checks.rs
 msgid "Remove the repeated tag"
@@ -8120,6 +8136,14 @@ msgstr "Saltbox"
 #: crates/mod-buildings/src/lib.rs crates/mod-buildings/src/parts.rs
 msgid "Same 3D tags as the first"
 msgstr "As mesmas etiquetas 3D que a primeira"
+
+#: crates/mod-transit/src/lib.rs
+msgid "Same member twice in a stop area or group"
+msgstr ""
+
+#: crates/mod-transit/src/others.rs
+msgid "Same member twice with different roles"
+msgstr ""
 
 #: crates/mod-phone/src/checks.rs
 msgid "Same phone number twice"
@@ -8974,10 +8998,6 @@ msgstr "Mostrar tudo"
 msgid "Show everything again"
 msgstr "Mostrar tudo de novo"
 
-#: crates/app/src/view3d.rs
-msgid "Show guesses"
-msgstr "Mostrar estimativas"
-
 #: crates/app/src/analysis_ui.rs
 msgid "Show heatmap"
 msgstr "Mostrar mapa de calor"
@@ -9049,6 +9069,10 @@ msgstr "Mostrar o desenho todo"
 #: crates/app/src/outliner.rs
 msgid "Show them again"
 msgstr "Mostrá-los de novo"
+
+#: crates/app/src/view3d.rs
+msgid "Show untagged"
+msgstr "Mostrar sem etiquetas"
 
 #: crates/app/src/settings_ui.rs
 msgid "Show what to do in a map mode, over the map"
@@ -9330,6 +9354,10 @@ msgstr "Algumas rotas não foram baixadas"
 msgid "Some servers only answer with these (one key = value per line), as JOSM's custom HTTP headers"
 msgstr "Alguns servidores só respondem com estes (um chave = valor por linha), como os cabeçalhos HTTP personalizados do JOSM"
 
+#: crates/app/src/shapes_ui.rs
+msgid "Something to trace, under the design: the map's imagery where the design lies, or a picture of your own such as a floor plan. Calibrate sets the picture's size from two points a known distance apart"
+msgstr ""
+
 #: crates/app/src/props.rs
 msgid "Sort"
 msgstr "Ordenar"
@@ -9530,6 +9558,22 @@ msgstr "Passos salvos em {path} (execute-os com Automação → Executar macro�
 #: crates/app/src/building_ui.rs
 msgid "Stone"
 msgstr "Pedra"
+
+#: crates/mod-transit/src/checks.rs
+msgid "Stop area group has the same member twice"
+msgstr ""
+
+#: crates/mod-transit/src/checks.rs
+msgid "Stop area group has the same member twice with different roles"
+msgstr ""
+
+#: crates/mod-transit/src/checks.rs
+msgid "Stop area has the same member twice"
+msgstr ""
+
+#: crates/mod-transit/src/checks.rs
+msgid "Stop area has the same member twice with different roles"
+msgstr ""
 
 #: crates/mod-transit/src/others.rs
 msgid "Stop area members"
@@ -9926,14 +9970,6 @@ msgstr "A área faz parte de uma relação (um multipolígono…), então não �
 msgid "The areas don't overlap or touch"
 msgstr "As áreas não se sobrepõem nem se tocam"
 
-#: crates/app/src/shapes_ui.rs
-msgid "The axes a quarter turn to the left (the shapes turn right here)"
-msgstr "Os eixos girados um quarto de volta à esquerda (aqui as formas giram à direita)"
-
-#: crates/app/src/shapes_ui.rs
-msgid "The axes a quarter turn to the right (the shapes turn left here)"
-msgstr "Os eixos girados um quarto de volta à direita (aqui as formas giram à esquerda)"
-
 #: crates/app/src/main.rs
 msgid "The brand index couldn't load: {e}"
 msgstr "Não foi possível carregar o índice de marcas: {e}"
@@ -9977,6 +10013,26 @@ msgstr "Os dados, a área ou os pacotes mudaram, então analise de novo"
 #: crates/mod-shapes/src/lib.rs
 msgid "The design has no shape"
 msgstr "O desenho não tem forma"
+
+#: crates/app/src/shapes_ui.rs
+msgid "The design was opened from areas on the map. Put back on the map changes them to match it, in one step you can undo, keeping their tags. Make it a new design forgets them, so placing it makes new areas"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
+msgid "The design's shapes, each placed as an area of its own. Click one to pick it. The eye hides it here while you work on the others; it is placed all the same"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
+msgid "The directions x and y the shapes are measured in; W and H, Level, Plumb and the grid follow them. Turning them turns the drawing here, and nothing moves on the map. Side along x lays x along the side after the vertex picked"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
+msgid "The drawing a quarter turn to the left. Nothing moves on the map"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
+msgid "The drawing a quarter turn to the right. Nothing moves on the map"
+msgstr ""
 
 #: crates/app/src/settings_ui.rs
 msgid "The feature types offered when tagging, from the packs turned on in Settings → Packs. A JOSM presets file (.xml, like those on the JOSM wiki) is added there, as a pack."
@@ -10191,6 +10247,10 @@ msgid "The shape has no corners to square"
 msgstr "A forma não tem cantos para endireitar"
 
 #: crates/app/src/shapes_ui.rs
+msgid "The shape picked as a whole, from its anchor, the point picked in the small box: X and Y where the anchor is, W and H its size, R a turn and S a slant about it. The link keeps W and H in proportion"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
 msgid "The side to the next turns about this vertex"
 msgstr "O lado até o próximo gira em torno deste vértice"
 
@@ -10225,6 +10285,10 @@ msgstr "Os dois nós não estão um ao lado do outro numa via"
 #: crates/app/src/download_object_ui.rs
 msgid "The versions of {id} on {server}, its deletion the last"
 msgstr "As versões de {id} em {server}, com a exclusão por último"
+
+#: crates/app/src/shapes_ui.rs
+msgid "The vertex picked: where it is, how long the side to the next one is and the angle inside it; changing the side or the angle moves the next vertex. With two picked, how far apart they are. {shift}+click picks more, and the tools at the drawing's left level, plumb or spread them"
+msgstr ""
 
 #: crates/app/src/analysis_ui.rs
 msgid "The view"
@@ -10667,6 +10731,10 @@ msgstr "Ligar os filtros"
 msgid "Turn it so its sides run along the nearest street"
 msgstr "Girá-la para que os lados dela fiquem ao longo da rua mais próxima"
 
+#: crates/app/src/shapes_ui.rs
+msgid "Turn left"
+msgstr ""
+
 #: crates/app/src/outliner.rs
 msgid "Turn off the check “{check}”"
 msgstr "Desligar a verificação “{check}”"
@@ -10696,16 +10764,16 @@ msgid "Turn restrictions"
 msgstr "Restrições de conversão"
 
 #: crates/app/src/shapes_ui.rs
+msgid "Turn right"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
 msgid "Turn the axes so many degrees (the shapes turn as many counter-clockwise here)"
 msgstr "Girar os eixos tantos graus (aqui as formas giram o mesmo tanto no sentido anti-horário)"
 
 #: crates/app/src/shapes_ui.rs
 msgid "Turn the axes so x runs along the side after the selected vertex"
 msgstr "Girar os eixos para que x fique ao longo do lado depois do vértice selecionado"
-
-#: crates/app/src/shapes_ui.rs
-msgid "Turn the axes the shapes are measured in. Here they turn with them, while on the map they stay where they are"
-msgstr "Girar os eixos nos quais as formas são medidas. Aqui eles giram com elas, enquanto no mapa ficam onde estão"
 
 #: crates/mod-buildings/src/draw.rs
 msgid "Turn the selected buildings (together, about their middle) so their sides run along the nearest street"
@@ -10770,10 +10838,6 @@ msgstr "Retorno"
 #: crates/validator/src/lib.rs
 msgid "Unclosed area"
 msgstr "Área não fechada"
-
-#: crates/app/src/shapes_ui.rs
-msgid "Under it"
-msgstr "Abaixo dela"
 
 #: crates/app/src/settings_ui.rs
 msgid "Under {licence}, Mapache downloads it from its source for your own use and converts it on this computer; it isn't shared."
@@ -11147,6 +11211,10 @@ msgid "Vertex"
 msgstr "Vértice"
 
 #: crates/app/src/shapes_ui.rs
+msgid "Vertices"
+msgstr ""
+
+#: crates/app/src/shapes_ui.rs
 msgid "Vertices go to the grid, every {g} m"
 msgstr ""
 
@@ -11294,6 +11362,10 @@ msgstr "Onde uma edificação fica mais perto, a calçada se desloca para o lado
 msgid "Where it lies on the imagery under it here"
 msgstr "Onde ele fica nas imagens embaixo dele aqui"
 
+#: crates/app/src/shapes_ui.rs
+msgid "Where its middle is"
+msgstr ""
+
 #: crates/app/src/settings_ui.rs
 msgid "Where queries, large areas, polygons and lines come from on openstreetmap.org. The public instances are run by volunteers and are often busy. If one is slow, pick another."
 msgstr "De onde vêm as consultas, as áreas grandes, os polígonos e as linhas no openstreetmap.org. As instâncias públicas são mantidas por voluntários e costumam estar ocupadas. Se uma estiver lenta, escolha outra."
@@ -11350,10 +11422,6 @@ msgstr "Relações inteiras"
 #: crates/app/src/lanes_ui.rs
 msgid "Whole road"
 msgstr "Via inteira"
-
-#: crates/app/src/shapes_ui.rs
-msgid "Wide"
-msgstr "Largo"
 
 #: crates/app/src/lanes_ui.rs crates/app/src/profile_ui.rs crates/app/src/shapes_ui.rs
 msgid "Width"
@@ -12880,6 +12948,10 @@ msgstr "relação"
 msgid "relations"
 msgstr "relações"
 
+#: crates/mod-transit/src/checks.rs
+msgid "remove the copy with the wrong role"
+msgstr ""
+
 #: crates/editor/src/replace.rs
 msgid "repetition operator missing expression"
 msgstr "operador de repetição sem expressão"
@@ -14211,6 +14283,12 @@ msgstr "{n} erros"
 msgid "{n} errors must be fixed before uploading"
 msgstr "{n} erros precisam ser corrigidos antes do envio"
 
+#: crates/mod-transit/src/checks.rs crates/mod-transit/src/others.rs
+msgid "{n} extra copy"
+msgid_plural "{n} extra copies"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/app/src/outliner.rs
 msgid "{n} feature"
 msgid_plural "{n} features"
@@ -14654,16 +14732,6 @@ msgid "{n} untagged way or relation"
 msgid_plural "{n} untagged ways and relations"
 msgstr[0] "{n} via ou relação sem etiquetas"
 msgstr[1] "{n} vias ou relações sem etiquetas"
-
-#: crates/app/src/shapes_ui.rs
-msgid "{n} vertex selected. Level, Plumb or Spread it above"
-msgid_plural "{n} vertices selected. Level, Plumb or Spread them above"
-msgstr[0] "{n} vértice selecionado. Nivele, aprume ou distribua-o acima"
-msgstr[1] "{n} vértices selecionados. Nivele, aprume ou distribua-os acima"
-
-#: crates/app/src/shapes_ui.rs
-msgid "{n} vertices selected. Level, Plumb or Spread them above"
-msgstr "{n} vértices selecionados. Nivele, aprume ou distribua-os acima"
 
 #: crates/app/src/outliner.rs
 msgid "{n} warning"
