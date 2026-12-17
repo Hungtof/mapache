@@ -4066,8 +4066,8 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        graphics::frame_drawn();
         let ctx = ui.ctx().clone();
+        graphics::frame_drawn(&ctx);
         if !self.tabs.is_empty() {
             let tabs = std::mem::take(&mut self.tabs);
             ctx.input_mut(|i| i.events.extend(tabs));

@@ -16,6 +16,10 @@ fn candidates() -> &'static [&'static str] {
     }
 }
 
+fn fallback() -> Option<&'static str> {
+    if cfg!(windows) { Some("dx12,gl") } else { None }
+}
+
 fn name(api: &str) -> &str {
     match api {
         "dx12" => "DirectX 12",
@@ -78,6 +82,16 @@ pub fn probe_arg() -> Option<String> {
 }
 
 pub fn probe_main(api: &str) -> ! {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn SetErrorMode(mode: u32) -> u32;
+        }
+        const SEM_FAILCRITICALERRORS: u32 = 0x0001;
+        const SEM_NOGPFAULTERRORBOX: u32 = 0x0002;
+        unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX) };
+    }
     let backends = wgpu::Backends::from_comma_list(api);
     if backends.is_empty() {
         std::process::exit(4);
@@ -146,19 +160,23 @@ pub fn choose(version: &str) -> Option<wgpu::Backends> {
     }
     let path = path()?;
     let before = std::fs::read_to_string(&path).ok().map(|t| State::parse(&t));
-    let (api, state) = decide(before, version, std::process::id(), candidates(), crate::autosave::alive, probe, crate::log::write);
+    let (api, state) = decide(before, version, std::process::id(), candidates(), fallback(), crate::autosave::alive, probe, crate::log::write);
     if let Some(state) = state {
         write(&path, &state);
-        *CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((path, state));
+        if state.starting.is_some() {
+            *CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((path, state));
+        }
     }
     api.map(|a| wgpu::Backends::from_comma_list(&a))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn decide(
     before: Option<State>,
     version: &str,
     pid: u32,
     candidates: &[&str],
+    fallback: Option<&str>,
     alive: impl Fn(u32) -> bool,
     mut probe: impl FnMut(&str) -> Result<(), String>,
     mut log: impl FnMut(&str),
@@ -176,36 +194,48 @@ fn decide(
             }
         }
         state.api.clear();
+        state.starting = None;
     }
-    let chosen = if state.version == version && usable(&state.api, &state.failed) {
-        Some(state.api.clone())
-    } else {
-        let mut found = None;
-        for api in candidates.iter().filter(|a| usable(a, &state.failed)) {
-            match probe(api) {
-                Ok(()) => {
-                    log(&format!("Graphics: {} works", name(api)));
-                    found = Some(api.to_string());
-                    break;
-                }
-                Err(e) => log(&format!("Graphics: {} failed its test ({e})", name(api))),
+    if state.version == version && usable(&state.api, &state.failed) {
+        return (Some(state.api.clone()), None);
+    }
+    if candidates.iter().all(|c| state.failed.iter().any(|f| f == c)) {
+        log("Graphics: every graphics interface ended a start before it drew, so all are tried again");
+        state.failed.clear();
+    }
+    let mut chosen = None;
+    for api in candidates.iter().filter(|a| usable(a, &state.failed)) {
+        match probe(api) {
+            Ok(()) => {
+                log(&format!("Graphics: {} works", name(api)));
+                chosen = Some(api.to_string());
+                break;
             }
+            Err(e) => log(&format!("Graphics: {} failed its test ({e})", name(api))),
         }
-        if found.is_none() {
-            log("Graphics: no graphics interface passed its test, so wgpu picks one");
-        }
-        found
-    };
-    state.api = chosen.clone().unwrap_or_default();
+    }
     state.version = version.to_string();
-    state.starting = chosen.as_ref().map(|_| pid);
-    (chosen, Some(state))
+    match chosen {
+        Some(api) => {
+            state.api = api.clone();
+            state.starting = Some(pid);
+            (Some(api), Some(state))
+        }
+        None => {
+            log(&format!("Graphics: no graphics interface passed its test, so {}", fallback.map_or("wgpu picks one".to_string(), |f| format!("{} it is", f.split(',').map(name).collect::<Vec<_>>().join(" or ")))));
+            state.api.clear();
+            (fallback.map(str::to_string), Some(state))
+        }
+    }
 }
 
 static FRAMES: AtomicU32 = AtomicU32::new(0);
 
-pub fn frame_drawn() {
-    if FRAMES.fetch_add(1, Ordering::Relaxed) == 3 {
+pub fn frame_drawn(ctx: &eframe::egui::Context) {
+    let n = FRAMES.fetch_add(1, Ordering::Relaxed);
+    if n < 3 {
+        ctx.request_repaint();
+    } else if n == 3 {
         works();
     }
 }
@@ -218,7 +248,10 @@ pub fn works() {
 }
 
 fn write(path: &Path, state: &State) {
-    let _ = std::fs::write(path, state.text());
+    if let Some(d) = path.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = mapache_io::atomic::write_bytes(path, mapache_io::atomic::Keep::Durable, state.text().as_bytes());
 }
 
 #[cfg(test)]
@@ -234,6 +267,7 @@ mod tests {
             version,
             10,
             ALL,
+            Some("dx12,gl"),
             |_| alive,
             |a| {
                 tried.push(a.to_string());
@@ -257,11 +291,10 @@ mod tests {
     }
 
     #[test]
-    fn a_working_choice_is_kept_without_trying() {
+    fn one_that_has_drawn_is_trusted() {
         let (api, s, tried) = run(Some(state("dx12", None, "1", &[])), "1", false, &[]);
         assert_eq!(api.as_deref(), Some("dx12"));
-        assert!(tried.is_empty());
-        assert_eq!(s, Some(state("dx12", Some(10), "1", &[])));
+        assert!(tried.is_empty() && s.is_none());
     }
 
     #[test]
@@ -276,8 +309,7 @@ mod tests {
 
     #[test]
     fn another_mapache_starting_is_left_alone() {
-        let before = state("dx12", Some(7), "1", &[]);
-        let (api, s, tried) = run(Some(before), "1", true, &[]);
+        let (api, s, tried) = run(Some(state("dx12", Some(7), "1", &[])), "1", true, &[]);
         assert_eq!(api.as_deref(), Some("dx12"));
         assert!(s.is_none() && tried.is_empty());
     }
@@ -291,17 +323,25 @@ mod tests {
 
     #[test]
     fn a_new_version_tries_again() {
-        let (api, _, tried) = run(Some(state("gl", None, "1", &[])), "2", false, ALL);
+        let (api, s, tried) = run(Some(state("gl", None, "1", &[])), "2", false, ALL);
         assert_eq!((api.as_deref(), tried), (Some("dx12"), vec!["dx12".to_string()]));
+        assert_eq!(s, Some(state("dx12", Some(10), "2", &[])));
     }
 
     #[test]
-    fn nothing_works_leaves_it_to_wgpu() {
+    fn when_every_api_ended_a_start_all_are_tried_again() {
         let (api, s, tried) = run(Some(state("vulkan", Some(7), "1", &["dx12", "gl"])), "1", false, ALL);
-        assert_eq!(api, None);
-        assert!(tried.is_empty());
-        let s = s.unwrap();
-        assert_eq!((s.api.as_str(), s.starting, s.failed.len()), ("", None, 3));
+        assert_eq!(api.as_deref(), Some("dx12"));
+        assert_eq!(tried, ["dx12"]);
+        assert_eq!(s, Some(state("dx12", Some(10), "1", &[])));
+    }
+
+    #[test]
+    fn none_passing_takes_the_fallback_and_keeps_nothing() {
+        let (api, s, tried) = run(None, "1", false, &[]);
+        assert_eq!(api.as_deref(), Some("dx12,gl"));
+        assert_eq!(tried, ALL);
+        assert_eq!(s, Some(state("", None, "1", &[])));
     }
 
     #[test]
