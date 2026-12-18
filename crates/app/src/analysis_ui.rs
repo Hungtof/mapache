@@ -431,7 +431,7 @@ fn heatmap(ui: &mut egui::Ui, t: &mut AnalysisTab, ds: &DataSet, packs: &[std::s
         let names = zooms.map(|z| format!("z{z}"));
         let width = ui.available_width() - crate::ui::segments_width(ui, &names.each_ref().map(String::as_str)) - ui.spacing().item_spacing.x;
         let shown = label(&t.map);
-        egui::ComboBox::from_id_salt("analysis_map").selected_text(shown.clone()).width(width.max(combo_width(ui, &shown))).show_ui(ui, |ui| {
+        crate::ui::select("analysis_map").selected_text(shown.clone()).width(width.max(combo_width(ui, &shown))).show_ui(ui, |ui| {
             let mut choices = vec![MapMeasure::Objects, MapMeasure::Problems, MapMeasure::Incomplete(None)];
             choices.extend(profiles.iter().map(|(pk, cl, _)| MapMeasure::Incomplete(Some((pk.clone(), cl.clone())))));
             choices.push(MapMeasure::Unfit(None));
@@ -503,7 +503,7 @@ fn pick_area(ui: &mut egui::Ui, area: &mut Area, ds: &DataSet, selection: &[Prim
     }
     let shown = options.iter().find(|(a, _)| a == area).map_or_else(|| tr("All data").to_string(), |(_, n)| n.clone());
     let tip = tr("Only what lies inside this area (a boundary, a multipolygon, a closed way). Select one to choose it");
-    egui::ComboBox::from_id_salt("analysis_area").selected_text(shown.clone()).width(width.max(combo_width(ui, &shown))).show_ui(ui, |ui| {
+    crate::ui::select("analysis_area").selected_text(shown.clone()).width(width.max(combo_width(ui, &shown))).show_ui(ui, |ui| {
         for (a, name) in options {
             let r = ui.selectable_value(area, a, name);
             if matches!(a, Area::Inside(_)) {
@@ -919,7 +919,7 @@ fn gaps(ui: &mut egui::Ui, t: &mut AnalysisTab, editor: &Editor, view: BBox, aft
         crate::theme::section_title_info(ui, tr("Coverage gaps"), about);
     }
     let mut changed = false;
-    egui::ComboBox::from_id_salt("analysis_gaps").selected_text(g.rule.name()).width(ui.available_width().min(crate::ui::width::INPUT_LG)).show_ui(ui, |ui| {
+    crate::ui::select("analysis_gaps").selected_text(g.rule.name()).width(ui.available_width().min(crate::ui::width::INPUT_LG)).show_ui(ui, |ui| {
         for r in [GapRule::EmptyResidential, GapRule::BuildingsWithoutAddress, GapRule::StreetsWithoutAddresses, GapRule::StreetsWithoutSidewalks, GapRule::Reference] {
             if ui.selectable_label(g.rule == r, r.name()).clicked() && g.rule != r {
                 g.rule = r;
@@ -936,7 +936,7 @@ fn gaps(ui: &mut egui::Ui, t: &mut AnalysisTab, editor: &Editor, view: BBox, aft
             g.layer = g.layer.min(refs.len() - 1);
             ui.horizontal(|ui| {
                 ui.label(tr("Layer"));
-                egui::ComboBox::from_id_salt("analysis_gaps_layer").selected_text(refs[g.layer].name.as_str()).show_ui(ui, |ui| {
+                crate::ui::select("analysis_gaps_layer").selected_text(refs[g.layer].name.as_str()).show_ui(ui, |ui| {
                     for (i, r) in refs.iter().enumerate() {
                         changed |= ui.selectable_value(&mut g.layer, i, r.name.as_str()).changed();
                     }

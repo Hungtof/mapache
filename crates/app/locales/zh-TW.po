@@ -986,6 +986,10 @@ msgstr ""
 msgid "App"
 msgstr ""
 
+#: crates/app/src/settings_ui.rs
+msgid "Appearance"
+msgstr ""
+
 #: crates/app/src/shapes_ui.rs
 msgid "Apply"
 msgstr ""
@@ -1072,12 +1076,12 @@ msgstr ""
 msgid "Ask before letting each agent in"
 msgstr ""
 
-#: crates/app/src/main.rs
-msgid "Ask the next Overpass instance (Settings → Services sets which first)"
+#: crates/app/src/settings_ui.rs
+msgid "Ask before long drags"
 msgstr ""
 
-#: crates/app/src/settings_ui.rs
-msgid "Ask when a drag moves something more than"
+#: crates/app/src/main.rs
+msgid "Ask the next Overpass instance (Settings → Services sets which first)"
 msgstr ""
 
 #: crates/app/src/wiki_ui.rs
@@ -1903,7 +1907,6 @@ msgstr ""
 msgid "Closed these days (off)"
 msgstr ""
 
-#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "Closer"
 msgstr ""
@@ -2899,6 +2902,7 @@ msgstr ""
 msgid "Draw it"
 msgstr ""
 
+#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "Draw lanes from"
 msgstr ""
@@ -3115,10 +3119,6 @@ msgstr ""
 msgid "Everything within this distance of the line (on each side)"
 msgstr ""
 
-#: crates/app/src/settings_ui.rs
-msgid "Example link"
-msgstr ""
-
 #: crates/app/src/query_ui.rs
 msgid "Examples:"
 msgstr ""
@@ -3220,7 +3220,6 @@ msgstr ""
 msgid "Far from its Wikidata item"
 msgstr ""
 
-#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "Farther"
 msgstr ""
@@ -3809,8 +3808,12 @@ msgstr ""
 msgid "Height isn't in meters"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/settings_ui.rs
+#: crates/app/src/menus.rs
 msgid "Help"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Help and updates"
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
@@ -3847,6 +3850,11 @@ msgstr ""
 msgid "Hide levels"
 msgstr ""
 
+#: crates/app/src/props.rs
+msgid "Hide {n} field"
+msgid_plural "Hide {n} fields"
+msgstr[0] ""
+
 #: crates/app/src/outliner.rs crates/app/src/palette.rs
 msgid "Hide: {query}"
 msgstr ""
@@ -3865,6 +3873,10 @@ msgstr ""
 
 #: crates/app/src/palette.rs
 msgid "Highlight new objects: on/off"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Hints over the map"
 msgstr ""
 
 #: crates/app/src/building_ui.rs
@@ -3915,6 +3927,7 @@ msgstr ""
 msgid "Houses"
 msgstr ""
 
+#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "How close you zoom in before roads are drawn with their lanes. Farther shows more of them, and takes longer to draw."
 msgstr ""
@@ -4165,6 +4178,14 @@ msgstr ""
 
 #: crates/app/src/settings_ui.rs
 msgid "Installing {what}…"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Instance"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Interface language"
 msgstr ""
 
 #: crates/app/src/download_object_ui.rs crates/app/src/query_ui.rs
@@ -4578,10 +4599,6 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
-#: crates/app/src/props.rs
-msgid "Last edited by"
-msgstr ""
-
 #: crates/app/src/query_help.rs
 msgid "Last edited by that user (user:\"Some Name\" with spaces)"
 msgstr ""
@@ -4739,7 +4756,11 @@ msgid "Lines"
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
-msgid "Links"
+msgid "Link color"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Links in panels and windows"
 msgstr ""
 
 #: crates/editor/src/actions.rs
@@ -4808,10 +4829,6 @@ msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Lon"
-msgstr ""
-
-#: crates/app/src/settings_ui.rs
-msgid "Long drags"
 msgstr ""
 
 #: crates/editor/src/actions.rs
@@ -5304,10 +5321,6 @@ msgstr ""
 msgid "Mon–Fri"
 msgstr ""
 
-#: crates/app/src/props.rs
-msgid "More fields ({n})"
-msgstr ""
-
 #: crates/io/src/api.rs
 msgid "More than {n} objects down these relations. Download their area instead"
 msgstr ""
@@ -5566,6 +5579,10 @@ msgstr ""
 
 #: crates/app/src/shapes_ui.rs
 msgid "New shape"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "New versions in the start window"
 msgstr ""
 
 #: crates/app/src/analysis_ui.rs
@@ -5830,6 +5847,10 @@ msgstr ""
 
 #: crates/mod-transit/src/others.rs
 msgid "No routes yet"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "No setting is named so"
 msgstr ""
 
 #: crates/app/src/lanes_ui.rs
@@ -6557,10 +6578,6 @@ msgstr ""
 
 #: crates/app/src/continuity.rs
 msgid "Open {name}"
-msgstr ""
-
-#: crates/app/src/props.rs
-msgid "Open {n}"
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
@@ -7775,12 +7792,12 @@ msgstr ""
 msgid "Reverse route"
 msgstr ""
 
-#: crates/tools/src/geometry/lines.rs
-msgid "Reverse the direction of ways and fix left/right and forward/backward tags"
+#: crates/app/src/settings_ui.rs
+msgid "Reverse scrolling on the map"
 msgstr ""
 
-#: crates/app/src/settings_ui.rs
-msgid "Reverse the direction on the map"
+#: crates/tools/src/geometry/lines.rs
+msgid "Reverse the direction of ways and fix left/right and forward/backward tags"
 msgstr ""
 
 #: crates/editor/src/actions.rs
@@ -8220,10 +8237,6 @@ msgstr[0] ""
 msgid "School holidays"
 msgstr ""
 
-#: crates/app/src/settings_ui.rs
-msgid "Scrolling"
-msgstr ""
-
 #: crates/app/src/imagery.rs crates/app/src/props.rs
 msgid "Search"
 msgstr ""
@@ -8262,6 +8275,10 @@ msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Search presets: building, bus stop, street…"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Search settings"
 msgstr ""
 
 #: crates/app/src/query_ui.rs
@@ -9038,10 +9055,6 @@ msgstr ""
 msgid "Show untagged"
 msgstr ""
 
-#: crates/app/src/settings_ui.rs
-msgid "Show what to do in a map mode, over the map"
-msgstr ""
-
 #: crates/app/src/start_ui.rs
 msgid "Show when Mapache opens"
 msgstr ""
@@ -9053,6 +9066,11 @@ msgstr ""
 #: crates/app/src/remote.rs
 msgid "Show {name} from {url}, read only"
 msgstr ""
+
+#: crates/app/src/props.rs
+msgid "Show {n} more field"
+msgid_plural "Show {n} more fields"
+msgstr[0] ""
 
 #: crates/app/src/menus.rs
 msgid "Show/Hide Both Panels"
@@ -9821,10 +9839,6 @@ msgstr ""
 
 #: crates/app/src/start_ui.rs
 msgid "Tell me about new versions"
-msgstr ""
-
-#: crates/app/src/settings_ui.rs
-msgid "Tell me in the start window when a new version is out"
 msgstr ""
 
 #: crates/app/src/analysis_ui.rs
@@ -10943,10 +10957,6 @@ msgstr ""
 msgid "Updated {0} areas: {1} new, {2} updated{kept}"
 msgstr ""
 
-#: crates/app/src/settings_ui.rs
-msgid "Updates"
-msgstr ""
-
 #: crates/app/src/loader.rs
 msgid "Updating {n} downloaded area from {server}"
 msgid_plural "Updating {n} downloaded areas from {server}"
@@ -11107,7 +11117,6 @@ msgstr ""
 msgid "Uses the wiki downloaded for offline use"
 msgstr ""
 
-#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "Usual"
 msgstr ""

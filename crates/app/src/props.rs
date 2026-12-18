@@ -458,10 +458,11 @@ impl Props {
             let font = mono.resolve(ui.style());
             ui.fonts_mut(|f| f.glyph_width(&font, 'm'))
         };
-        let key_w = ((full - 2.0 * ROW - 3.0 * gap) / 2.0).max(60.0).floor();
-        let val_w = (full - key_w - 2.0 * ROW - 3.0 * gap).max(60.0);
+        let key_w = (full * 0.44).max(60.0).floor();
+        let val_w = (full - key_w).max(60.0);
         let fits = |text: &str, w: f32| text.chars().count() as f32 * char_w + 14.0 <= w;
         let margin = egui::Margin::symmetric(6, 0);
+        let cell = egui::Frame::NONE.inner_margin(margin);
         let mut changes = Map::new();
         ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
         let known: BTreeMap<&str, &str> = tags.iter().filter_map(|(k, v)| Some((k.as_str(), v.as_deref()?))).collect();
@@ -486,11 +487,24 @@ impl Props {
         let (implied, often) = pack.as_deref().map(|p| wiki_relations(p, tags)).unwrap_or_default();
         let tab = ui.input(|i| i.key_pressed(egui::Key::Tab) && !i.modifiers.any());
         let escaped = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        let left = ui.cursor().left();
+        let table_top = ui.cursor().top();
+        let table_bg = ui.painter().add(egui::Shape::Noop);
+        let mut rows_at: Vec<egui::Rect> = Vec::new();
+        let mut outlines: Vec<(egui::Rect, egui::Stroke)> = Vec::new();
+        ui.spacing_mut().item_spacing.y = 1.0;
         for (i, (k, v)) in tags.iter().enumerate() {
             let shown_v = v.clone().unwrap_or_default();
             let (kb, vb) = self.rows.entry(k.clone()).or_insert_with(|| (k.clone(), shown_v.clone()));
             let state = edited.get(k.as_str());
+            let row_rect = egui::Rect::from_min_size(egui::pos2(left, ui.cursor().top()), egui::vec2(full, ROW));
+            let pointed = ui.rect_contains_pointer(row_rect);
+            let hover_fill = crate::ui::color::row_hover(ui);
+            if pointed {
+                ui.painter().rect_filled(row_rect.shrink(1.0), 0.0, hover_fill);
+            }
             let row = ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
                 let (key_color, value_color) = match state {
                     Some(Edited::Added) => (Some(crate::review::ink(ui, crate::review::CREATED)), Some(crate::review::ink(ui, crate::review::CREATED))),
                     Some(Edited::Changed(_)) => (None, Some(crate::review::ink(ui, crate::review::MODIFIED))),
@@ -498,29 +512,40 @@ impl Props {
                 };
                 let key_fits = fits(kb, key_w);
                 let kr = ui
-                    .add_sized([key_w, ROW], crate::ui::TextEdit::singleline(kb).font(mono.clone()).margin(margin).align(egui::Align2::LEFT_CENTER).text_color(key_color.unwrap_or(ui.visuals().weak_text_color())))
+                    .add_sized([key_w, ROW], crate::ui::TextEdit::singleline(kb).frame(cell).font(mono.clone()).align(egui::Align2::LEFT_CENTER).text_color(key_color.unwrap_or(ui.visuals().weak_text_color())))
                     .on_hover_cursor(egui::CursorIcon::Text);
                 let kr = if key_fits || kr.has_focus() { kr } else { kr.on_hover_text(k.as_str()) };
                 let hint = if v.is_none() { MIXED } else { "" };
                 let value_fits = fits(vb, val_w);
-                let mut value_edit = crate::ui::TextEdit::singleline(vb).font(mono.clone()).margin(margin).align(egui::Align2::LEFT_CENTER).hint_text(hint);
+                let mut value_edit = crate::ui::TextEdit::singleline(vb).frame(cell).font(mono.clone()).align(egui::Align2::LEFT_CENTER).hint_text(hint);
                 if let Some(c) = value_color {
                     value_edit = value_edit.text_color(c);
                 }
                 let color = issue_color(ui, &self.key_issues, &[k.as_str()]);
-                let vr = crate::theme::flagged(ui, color, |ui| ui.add_sized([val_w, ROW], value_edit)).on_hover_cursor(egui::CursorIcon::Text);
+                let vr = ui.add_sized([val_w, ROW], value_edit).on_hover_cursor(egui::CursorIcon::Text);
+                if let Some(c) = color.filter(|_| !vr.has_focus()) {
+                    outlines.push((vr.rect, egui::Stroke::new(1.0, c)));
+                }
                 let vr = if value_fits || vr.has_focus() { vr } else { vr.on_hover_text(shown_v.as_str()) };
                 let vr = match state {
                     Some(Edited::Added) if !vr.has_focus() => vr.on_hover_text(tr("Added in this session")),
                     Some(Edited::Changed(old)) if !vr.has_focus() => vr.on_hover_text(trf("Changed in this session; it was “{old}”", &[("old", old)])),
                     _ => vr,
                 };
-                ui.spacing_mut().button_padding = egui::Vec2::ZERO;
-                let info = ui.add_sized([ROW, ROW], egui::Button::new(RichText::new(crate::icons::icon("book-open")).size(crate::theme::size::ROW_ICON).weak()).frame(true).frame_when_inactive(false)).on_hover_text(tr("What the OSM wiki says about it"));
-                let del = ui.add_sized([ROW, ROW], egui::Button::new(RichText::new(crate::icons::icon("x")).size(crate::theme::size::ROW_ICON)).frame(true).frame_when_inactive(false)).on_hover_text(tr("Delete tag"));
+                let (mut del, mut info) = (None, None);
+                if pointed {
+                    ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+                    let icons = egui::Rect::from_min_max(egui::pos2(vr.rect.right() - 2.0 * ROW, vr.rect.top()), vr.rect.max);
+                    ui.painter().rect_filled(icons.shrink(1.0), 0.0, hover_fill);
+                    let square = |i: f32| egui::Rect::from_min_size(egui::pos2(icons.left() + i * ROW, icons.top()), egui::vec2(ROW, ROW));
+                    let weak = ui.visuals().weak_text_color();
+                    info = Some(ui.put(square(0.0), egui::Button::new(RichText::new(crate::icons::icon("book-open")).size(crate::theme::size::ROW_ICON).color(weak)).frame(true).frame_when_inactive(false)).on_hover_text(tr("What the OSM wiki says about it")));
+                    del = Some(ui.put(square(1.0), egui::Button::new(RichText::new(crate::icons::icon("x")).size(crate::theme::size::ROW_ICON).color(weak)).frame(true).frame_when_inactive(false)).on_hover_text(tr("Delete tag")));
+                }
                 (kr, vr, del, info)
             });
             let (kr, vr, del, info) = row.inner;
+            rows_at.push(row.response.rect);
             if self.tab_to == Some(i) {
                 kr.request_focus();
                 self.tab_to = None;
@@ -530,26 +555,34 @@ impl Props {
             } else if tab && vr.has_focus() {
                 self.tab_to = Some(i + 1);
             }
-            if info.clicked() {
+            if info.as_ref().is_some_and(egui::Response::clicked) {
                 self.wiki_request = Some((k.clone(), v.clone()));
             }
-            if let Some(by) = implied.get(k) {
-                ui.label(crate::theme::hint(trf("{by} already implies it, says the wiki", &[("by", by)])));
-            }
-            key_issues(ui, &self.key_issues, &[k.as_str()], out);
-            if let (Some(f), Some(v)) = (editor.presets.value_field(k), v.as_deref().filter(|v| !v.trim().is_empty()))
-                && let Some(kept) = value_line(ui, f, v, warned(&self.key_issues, &[k.as_str()]), &self.panoramax)
-            {
-                changes.insert(k.clone(), json!(kept));
-                continue;
-            }
-            if let Some(o) = wiki[i].as_ref().filter(|_| !covered.contains(&k.as_str()))
-                && let Some(c) = outdated_note(ui, k, v.as_deref(), o, tags)
-            {
+            let inset = egui::Rect::from_min_max(ui.cursor().min + egui::vec2(margin.left as f32, 0.0), egui::pos2(left + full - margin.right as f32, ui.max_rect().max.y));
+            let noted = ui
+                .scope_builder(egui::UiBuilder::new().max_rect(inset).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
+                    ui.spacing_mut().item_spacing.y = crate::theme::space::XS;
+                    if let Some(by) = implied.get(k) {
+                        ui.label(crate::theme::hint(trf("{by} already implies it, says the wiki", &[("by", by)])));
+                    }
+                    key_issues(ui, &self.key_issues, &[k.as_str()], out);
+                    if let (Some(f), Some(v)) = (editor.presets.value_field(k), v.as_deref().filter(|v| !v.trim().is_empty()))
+                        && let Some(links) = value_links(f, v, warned(&self.key_issues, &[k.as_str()]), &self.panoramax)
+                        && let Some(kept) = value_line(ui, &links, v, false)
+                    {
+                        return Some(Map::from_iter([(k.clone(), json!(kept))]));
+                    }
+                    if let Some(o) = wiki[i].as_ref().filter(|_| !covered.contains(&k.as_str())) {
+                        return outdated_note(ui, k, v.as_deref(), o, tags);
+                    }
+                    None
+                })
+                .inner;
+            if let Some(c) = noted {
                 changes.extend(c);
                 continue;
             }
-            if del.clicked() {
+            if del.as_ref().is_some_and(egui::Response::clicked) {
                 changes.insert(k.clone(), Value::Null);
                 continue;
             }
@@ -591,11 +624,30 @@ impl Props {
         let (nk, nv) = &mut self.new_row;
         let (kr, vr) = ui
             .horizontal(|ui| {
-                let kr = ui.add_sized([key_w, ROW], crate::ui::TextEdit::singleline(nk).font(mono.clone()).margin(margin).align(egui::Align2::LEFT_CENTER).hint_text(tr("+ key")));
-                let vr = ui.add_sized([val_w, ROW], crate::ui::TextEdit::singleline(nv).font(mono.clone()).margin(margin).align(egui::Align2::LEFT_CENTER).hint_text(tr("value")));
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let kr = ui.add_sized([key_w, ROW], crate::ui::TextEdit::singleline(nk).frame(cell).font(mono.clone()).align(egui::Align2::LEFT_CENTER).hint_text(tr("+ key")));
+                let vr = ui.add_sized([val_w, ROW], crate::ui::TextEdit::singleline(nv).frame(cell).font(mono.clone()).align(egui::Align2::LEFT_CENTER).hint_text(tr("value")));
                 (kr, vr)
             })
             .inner;
+        rows_at.push(egui::Rect::from_min_max(egui::pos2(left, kr.rect.top()), egui::pos2(left + full, kr.rect.bottom())));
+        {
+            let v = ui.visuals();
+            let line = v.widgets.noninteractive.bg_stroke;
+            let bottom = kr.rect.bottom();
+            let rect = egui::Rect::from_min_max(egui::pos2(left, table_top), egui::pos2(left + full, bottom));
+            ui.painter().set(table_bg, egui::epaint::RectShape::new(rect, crate::theme::radius::M, v.text_edit_bg_color(), v.widgets.inactive.bg_stroke, egui::StrokeKind::Inside));
+            for (n, r) in rows_at.iter().enumerate() {
+                if n > 0 {
+                    ui.painter().hline(rect.x_range().shrink(1.0), r.top() - 0.5, line);
+                }
+                ui.painter().vline(left + key_w, r.y_range(), line);
+            }
+            for (r, stroke) in outlines {
+                ui.painter().rect_stroke(r.shrink(1.0), crate::theme::radius::S, stroke, egui::StrokeKind::Inside);
+            }
+        }
+        ui.spacing_mut().item_spacing.y = gap;
         if self.tab_to.is_some_and(|i| i >= tags.len()) {
             kr.request_focus();
             self.tab_to = None;
@@ -714,10 +766,11 @@ impl Props {
             };
             ui.allocate_ui_with_layout(egui::vec2(label_w, crate::theme::ROW), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.set_min_size(egui::vec2(label_w, crate::theme::ROW));
-                let label = ui.add(egui::Label::new(&f.label).truncate().selectable(false).sense(egui::Sense::click())).on_hover_text(format!("{}\n{tip}\n{}", f.label, tr("Click: what the OSM wiki says")));
+                let name = crate::ui::field_label(&f.label);
+                let label = ui.add(egui::Label::new(name).truncate().selectable(false).sense(egui::Sense::click())).on_hover_text(format!("{}\n{tip}\n{}", f.label, tr("Click: what the OSM wiki says")));
                 if label.hovered() && !f.key.is_empty() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                    ui.painter().hline(label.rect.x_range(), label.rect.bottom(), egui::Stroke::new(1.0, ui.visuals().text_color()));
+                    ui.painter().hline(label.rect.x_range(), label.rect.bottom(), egui::Stroke::new(1.0, ui.visuals().weak_text_color()));
                 }
                 if label.clicked() && !f.key.is_empty() {
                     let value = tags.get(&f.key).cloned().flatten();
@@ -749,7 +802,6 @@ impl Props {
         let Some(prefix) = f.address_prefix() else { return };
         let key = |part: &str| format!("{prefix}:{part}");
         let gap = crate::theme::space::XS;
-        let arrow = crate::theme::size::ROW_ICON + gap;
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
             let w = ui.available_width();
@@ -758,7 +810,7 @@ impl Props {
                 let mut used = 0.0;
                 for c in row {
                     let least = crate::ui::col_width(ui, &[address_part_name(&c.part, countries)], false) + 2.0 * crate::theme::space::M;
-                    let least = least.max(if matches!(c.part.as_str(), "street" | "place") { STREET_W } else { MIN_W }) + if c.either { arrow } else { 0.0 };
+                    let least = least.max(if matches!(c.part.as_str(), "street" | "place") { STREET_W } else { MIN_W }) ;
                     if used > 0.0 && used + gap + least > w {
                         lines.push(Vec::new());
                         used = 0.0;
@@ -779,10 +831,15 @@ impl Props {
                             let name = address_part_name(part, countries);
                             let size = egui::vec2((least + spare * c.width / all).min(w), crate::theme::ROW);
                             ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if c.either && !mixed {
-                                    self.street_or_place(ui, part, &shown, prefix, countries, out);
+                                let either = c.either && !mixed;
+                                let chevron = either.then(|| RichText::new(icons::icon("chevron-down")).size(crate::theme::size::ROW_ICON).color(egui::Color32::TRANSPARENT));
+                                let (r, left) = tag_box_with(&mut self.fields, ui, &k, &shown, if mixed { MIXED } else { name }, 1, chevron);
+                                if either {
+                                    let at = egui::Rect::from_min_max(egui::pos2(r.rect.right() - crate::theme::ROW, r.rect.top()), r.rect.right_bottom());
+                                    ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight)), |ui| {
+                                        self.street_or_place(ui, part, &shown, prefix, countries, out);
+                                    });
                                 }
-                                let (r, left) = tag_box(&mut self.fields, ui, &k, &shown, if mixed { MIXED } else { name }, 1);
                                 let offers: &[&'static str] = match (part, c.either) {
                                     ("street", true) => &["street", "place"],
                                     ("place", true) => &["place", "street"],
@@ -974,7 +1031,7 @@ impl Props {
                                 None => RichText::new(&f.placeholder).weak(),
                             }
                         };
-                        egui::ComboBox::from_id_salt(("access", k)).selected_text(text).width(list_w).truncate().height(320.0).show_ui(ui, |ui| {
+                        crate::ui::select(("access", k)).selected_text(text).width(list_w).truncate().height(320.0).show_ui(ui, |ui| {
                             if ui.selectable_label(shown.is_empty(), "—").clicked() {
                                 set(out, k, None);
                             }
@@ -995,7 +1052,7 @@ impl Props {
             }
             FieldKind::Combo | FieldKind::Radio if !f.options.is_empty() => {
                 let text = if shown.is_empty() { RichText::new(hint).weak() } else { RichText::new(f.option_label(&shown)) };
-                egui::ComboBox::from_id_salt(("field", &f.key)).selected_text(text).width(ui.available_width()).truncate().height(320.0).show_ui(ui, |ui| {
+                crate::ui::select(("field", &f.key)).selected_text(text).width(ui.available_width()).truncate().height(320.0).show_ui(ui, |ui| {
                     if ui.selectable_label(shown.is_empty(), "—").clicked() {
                         set(out, &f.key, None);
                     }
@@ -1025,14 +1082,14 @@ impl Props {
                     ui.spacing_mut().item_spacing.x = ui.spacing().item_spacing.y;
                     let mut new = values.clone();
                     for v in &values {
-                        if ui.button(format!("{} ×", f.option_label(v))).on_hover_text(tr("Remove")).clicked() {
+                        if crate::ui::value_chip(ui, f.option_label(v)).on_hover_text(tr("Remove")).clicked() {
                             new.retain(|x| x != v);
                         }
                     }
                     let choices: Vec<&String> = f.options.iter().filter(|o| !values.contains(o)).chain(&used).collect();
                     let items: Vec<(String, String)> = choices.iter().map(|o| (f.option_label(o).to_string(), String::new())).collect();
                     let own = |t: &str| !t.contains(';') && !values.iter().any(|v| v == t);
-                    match add_menu(ui, &mut self.fields, &f.key, &items, f.options.is_empty().then_some(&own as &dyn Fn(&str) -> bool)) {
+                    match add_menu(ui, &mut self.fields, &f.key, &items, f.options.is_empty().then_some(&own as &dyn Fn(&str) -> bool), !values.is_empty()) {
                         Some(Ok(i)) => new.push(choices[i].clone()),
                         Some(Err(typed)) => new.push(typed),
                         None => {}
@@ -1071,13 +1128,13 @@ impl Props {
                                 continue;
                             }
                         };
-                        if ui.button(format!("{text} ×")).on_hover_text(format!("{tip}\n{}", tr("Remove"))).clicked() {
+                        if crate::ui::value_chip(ui, &text).on_hover_text(format!("{tip}\n{}", tr("Remove"))).clicked() {
                             set(out, k, None);
                         }
                     }
                     let mut items: Vec<(String, String)> = off.iter().map(|(k, opt)| (label(opt), format!("{k}=yes"))).collect();
                     items.extend(used.iter().map(|rest| (label(rest), format!("{}{rest}=yes", f.key))));
-                    match add_menu(ui, &mut self.fields, key, &items, prefixed.then_some(&own as &dyn Fn(&str) -> bool)) {
+                    match add_menu(ui, &mut self.fields, key, &items, prefixed.then_some(&own as &dyn Fn(&str) -> bool), off.len() < entries.len()) {
                         Some(Ok(i)) => match off.get(i) {
                             Some((k, _)) => set(out, k, Some("yes")),
                             None => set(out, &format!("{}{}", f.key, used[i - off.len()]), Some("yes")),
@@ -1097,7 +1154,7 @@ impl Props {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = crate::theme::space::S;
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let add = egui::Button::new(format!("{}{}", icons::icon("plus"), icons::icon("languages")));
+                            let add = egui::Button::new(RichText::new(icons::icon("languages")).color(ui.visuals().weak_text_color())).frame_when_inactive(false).min_size(egui::vec2(crate::theme::ROW, crate::theme::ROW));
                             crate::ui::menu_with(ui, add, false, |ui| {
                                 crate::ui::Scroll::vertical().max_height(300.0).auto_shrink([true, true]).show(ui, |ui| {
                                     for (code, name) in mapache_presets::languages::LANGUAGES.iter().filter(|(c, _)| !rows.iter().any(|(l, _)| l == c)) {
@@ -1282,11 +1339,17 @@ impl Props {
                 });
             }
             FieldKind::Identifier => {
-                if let Some(v) = tag_field(&mut self.fields, ui, &f.key, &shown, hint, 1) {
+                let links = (!shown.trim().is_empty() && !mixed).then(|| value_links(f, &shown, warned(&self.key_issues, &[f.key.as_str()]), &self.panoramax)).flatten();
+                let single = links.as_ref().and_then(ValueLinks::single).map(str::to_string);
+                let (r, v) = tag_box_with(&mut self.fields, ui, &f.key, &shown, hint, 1, single.is_some().then(|| link_suffix(ui)));
+                if let Some(v) = v {
                     set(out, &f.key, Some(&v));
                 }
-                if !shown.trim().is_empty() && !mixed
-                    && let Some(kept) = value_line(ui, f, &shown, warned(&self.key_issues, &[f.key.as_str()]), &self.panoramax)
+                if let Some(url) = &single {
+                    link_in_field(ui, &r, url);
+                }
+                if let Some(links) = &links
+                    && let Some(kept) = value_line(ui, links, &shown, true)
                 {
                     self.fields.insert(f.key.clone(), kept.clone());
                     set(out, &f.key, Some(&kept));
@@ -1296,7 +1359,9 @@ impl Props {
                         let Some(v) = v.as_deref().filter(|v| !v.trim().is_empty()) else { continue };
                         ui.horizontal_wrapped(|ui| {
                             ui.label(crate::theme::hint(k));
-                            if let Some(kept) = value_line(ui, f, v, warned(&self.key_issues, &[k.as_str()]), &self.panoramax) {
+                            if let Some(links) = value_links(f, v, warned(&self.key_issues, &[k.as_str()]), &self.panoramax)
+                                && let Some(kept) = value_line(ui, &links, v, false)
+                            {
                                 set(out, k, Some(&kept));
                             }
                         });
@@ -1324,24 +1389,44 @@ impl Props {
             }
             _ => {
                 let form = self.form_keys.iter().find(|(k, _)| *k == f.key).map(|(_, title)| title.clone());
+                let linked = if f.linked() { Some(f) } else { editor.presets.value_field(&f.key).filter(|v| v.linked()) };
+                let links = linked.filter(|_| !shown.trim().is_empty() && !mixed).and_then(|lf| value_links(lf, &shown, warned(&self.key_issues, &[f.key.as_str()]), &self.panoramax));
+                let single = links.as_ref().and_then(ValueLinks::single).map(str::to_string);
                 let buf = self.fields.entry(f.key.clone()).or_insert_with(|| shown.clone());
                 let edit = crate::ui::TextEdit::singleline(buf).hint_text(hint);
                 let r = match form {
                     Some(title) => {
-                        let row = ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), crate::theme::ROW), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let side = crate::theme::ROW;
-                            let b = egui::Button::new(RichText::new(icons::icon("clock")).size(crate::theme::size::ICON)).min_size(egui::vec2(side, side));
-                            let go = crate::theme::unflagged(ui, |ui| ui.add(b).on_hover_text(trf("Edit in {section}", &[("section", &tr_msg(&title))])).clicked());
-                            (ui.add(edit.desired_width(ui.available_width())), go.then_some(title))
-                        });
-                        let (r, go) = row.inner;
-                        if let Some(title) = go {
+                        let ink = crate::ui::color::ink_tertiary(ui);
+                        let room = if single.is_some() { "calendar" } else { "" };
+                        let reserve = RichText::new(format!("{}{}", icons::icon("calendar"), icons::icon(room))).size(crate::theme::size::ROW_ICON).color(egui::Color32::TRANSPARENT);
+                        let r = ui.add(edit.suffix(reserve).desired_width(f32::INFINITY));
+                        let slot = |i: f32| egui::Rect::from_min_size(egui::pos2(r.rect.right() - (i + 1.0) * crate::theme::ROW, r.rect.top()), egui::vec2(crate::theme::ROW, r.rect.height()));
+                        let at = slot(0.0).shrink(2.0);
+                        let cal = ui.interact(at, r.id.with("calendar"), egui::Sense::click());
+                        if cal.hovered() {
+                            ui.painter().rect_filled(at, crate::theme::radius::S, ui.visuals().widgets.hovered.weak_bg_fill);
+                        }
+                        ui.painter().text(at.center(), egui::Align2::CENTER_CENTER, icons::icon("calendar"), egui::FontId::proportional(crate::theme::size::ROW_ICON), ink);
+                        let go = cal.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(trf("Edit in {section}", &[("section", &tr_msg(&title))])).clicked();
+                        if let Some(url) = &single {
+                            let at = slot(1.0);
+                            ui.painter().text(at.center(), egui::Align2::CENTER_CENTER, icons::icon("external-link"), egui::FontId::proportional(crate::theme::size::ROW_ICON), ui.visuals().hyperlink_color);
+                            crate::ui::link_icon(ui, at, r.id.with("link"), url);
+                        }
+                        if go {
                             self.reveal = Some((title, f.key.clone(), editor.layer().map_or(0, |l| l.selection_version())));
                             ui.ctx().request_repaint();
                         }
                         r
                     }
-                    None => ui.add(edit.desired_width(f32::INFINITY)),
+                    None => {
+                        let edit = if single.is_some() { edit.suffix(link_suffix(ui)) } else { edit };
+                        let r = ui.add(edit.desired_width(f32::INFINITY));
+                        if let Some(url) = &single {
+                            link_in_field(ui, &r, url);
+                        }
+                        r
+                    }
                 };
                 let typed = buf.clone();
                 let combo = matches!(f.kind, FieldKind::Combo | FieldKind::Radio) && !f.key.is_empty();
@@ -1368,8 +1453,9 @@ impl Props {
                 } else if r.lost_focus() && typed != shown && !(combo && Self::over_suggestions(ui.ctx(), &sid)) {
                     set(out, &f.key, Some(&typed));
                 }
-                let linked = if f.linked() { Some(f) } else { editor.presets.value_field(&f.key).filter(|v| v.linked()) };
-                if let Some(lf) = linked && !shown.trim().is_empty() && !mixed && let Some(kept) = value_line(ui, lf, &shown, warned(&self.key_issues, &[f.key.as_str()]), &self.panoramax) {
+                if let Some(links) = &links
+                    && let Some(kept) = value_line(ui, links, &shown, true)
+                {
                     self.fields.insert(f.key.clone(), kept.clone());
                     set(out, &f.key, Some(&kept));
                 }
@@ -1473,7 +1559,11 @@ impl Props {
             self.head(ui, editor, &mut out)
         });
         if head.response.rect.height() > 1.0 {
-            ui.separator();
+            ui.add_space(crate::theme::space::M);
+            ui.scope(|ui| {
+                self.line_up(ui);
+                crate::ui::section_rule(ui);
+            });
         }
         let head = head.inner;
         let scroll = crate::ui::Scroll::vertical().auto_shrink([false, false]).show(ui, |ui| self.body(ui, editor, head, &mut out));
@@ -1582,43 +1672,71 @@ impl Props {
                 solo
             }
         };
-        if !solo {
-            let text = trn("Focus on this object", "Focus on these objects", sel.len());
-            if crate::ui::wide_button(ui, true, icons::with("focus", &text)).clicked() {
-                isolate = true;
-            }
-            ui.add_space(crate::theme::space::S);
-        }
-        crate::theme::header_card(ui, |ui| {
-            crate::theme::panel_title(ui, title, |ui| {
-                if sel.len() == 1 && ds.meta(sel[0]).id > 0 {
-                    let b = egui::Button::new(icons::icon("history")).min_size(egui::vec2(crate::theme::ROW, crate::theme::ROW));
-                    let r = ui.scope(|ui| {
-                        ui.spacing_mut().button_padding.x = crate::theme::space::XS;
-                        ui.add(b)
-                    });
-                    if r.inner.on_hover_text(tr("History")).clicked() {
-                        history = true;
-                    }
-                }
-                let r = ui.button(if self.search.is_some() { tr("Cancel") } else { tr("Change type…") });
+        let icon = preset.and_then(|r| editor.presets.get(r).icon.as_deref()).and_then(|i| {
+            let atlas = crate::poi::atlas(ui.ctx());
+            atlas.find(i).map(|n| (atlas.tex.id(), atlas.uv(n)))
+        });
+        let named = if sel.len() == 1 { self::title(ds, sel[0]) } else { None };
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = crate::theme::space::S;
+            let open = self.search.is_some();
+            let mut type_button = |ui: &mut egui::Ui| {
+                let chevron = RichText::new(icons::icon(if open { "chevron-up" } else { "chevron-down" })).size(crate::theme::size::ROW_ICON).weak();
+                let b = egui::Button::new(crate::theme::strong(title.clone(), crate::theme::size::TITLE)).right_text(chevron).selected(open).truncate();
+                let r = ui.add(b).on_hover_text(if open { tr("Cancel") } else { tr("Change type…") });
                 search_button = r.rect;
                 toggle_search = r.clicked();
+            };
+            let title_font = egui::FontId::new(crate::theme::size::TITLE, egui::FontFamily::Name(crate::theme::SEMIBOLD.into()));
+            let tile = (ui.fonts_mut(|f| f.row_height(&title_font)) + 2.0 * ui.spacing().button_padding.y).max(crate::theme::ROW).round();
+            let gap = crate::theme::space::M;
+            let w = ui.available_width();
+            ui.allocate_ui_with_layout(egui::vec2(w, tile), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.set_min_size(egui::vec2(w, tile));
+                ui.spacing_mut().item_spacing.x = crate::theme::space::XS;
+                if sel.len() == 1 && ds.meta(sel[0]).id > 0 && crate::ui::square_icon(ui, "history").on_hover_text(tr("History")).clicked() {
+                    history = true;
+                }
+                if !solo && crate::ui::square_icon(ui, "focus").on_hover_text(trn("Focus on this object", "Focus on these objects", sel.len())).clicked() {
+                    isolate = true;
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(tile, tile), egui::Sense::hover());
+                    ui.painter().rect_filled(rect, crate::theme::radius::M, ui.visuals().widgets.inactive.weak_bg_fill);
+                    let ink = ui.visuals().text_color();
+                    match icon {
+                        Some((tex, uv)) => {
+                            ui.painter().image(tex, egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(crate::theme::size::ICON)), uv, ink);
+                        }
+                        None => {
+                            let g = match geom {
+                                mapache_presets::Geometry::Point | mapache_presets::Geometry::Vertex => "map-pin",
+                                mapache_presets::Geometry::Line => "spline",
+                                mapache_presets::Geometry::Area => "pentagon",
+                                mapache_presets::Geometry::Relation => "network",
+                            };
+                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icons::icon(g), egui::FontId::proportional(crate::theme::size::ROW_ICON), ink);
+                        }
+                    }
+                    ui.spacing_mut().button_padding.x = crate::theme::space::S;
+                    type_button(ui);
+                });
             });
+            if let Some(n) = &named {
+                ui.add(egui::Label::new(crate::theme::hint(n)).truncate()).on_hover_text(n.as_str());
+            }
             let measured = measured.clone();
             let point = match (sel[0], &measured) {
                 (Prim::Node(n), Some(_)) if sel.len() == 1 => Some(n),
                 _ => None,
             };
-            crate::theme::block(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = crate::theme::space::XS;
-                if sel.len() > 1 {
-                    ui.label(crate::theme::hint(trn("{n} object selected", "{n} objects selected", sel.len())));
-                    if let Some(line) = &measured {
-                        ui.label(crate::theme::hint(line));
-                    }
-                    return;
+            if sel.len() > 1 {
+                ui.label(crate::theme::hint(trn("{n} object selected", "{n} objects selected", sel.len())));
+                if let Some(line) = &measured {
+                    ui.label(crate::theme::hint(line));
                 }
+            } else {
                 let p = sel[0];
                 let m = ds.meta(p);
                 let state = if m.is_new() {
@@ -1628,23 +1746,48 @@ impl Props {
                 } else {
                     tr("unchanged")
                 };
-                ui.label(RichText::new(format!("{} · v{} · {}", ds.osm_id(p), m.version, state)).weak());
-                if m.user != mapache_core::Sym::EMPTY {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = crate::theme::space::S;
-                        ui.label(crate::theme::hint(tr("Last edited by")));
-                        let web = editor.data_server().web;
-                        crate::theme::user_link(ui, &web, ds.str(m.user));
-                        if m.timestamp > 0 {
-                            let ago = crate::autosave::ago(m.timestamp as u64);
-                            ui.add(egui::Label::new(crate::theme::hint(ago)).extend()).on_hover_text(crate::history_ui::date(m.timestamp));
+                let ink = crate::ui::color::ink_tertiary(ui);
+                let font = egui::FontId::proportional(crate::theme::size::SMALL);
+                let small = |t: String| RichText::new(t).font(font.clone()).color(ink);
+                let what = format!("{} · v{} · {}", ds.osm_id(p), m.version, state);
+                let user = (m.user != mapache_core::Sym::EMPTY).then(|| ds.str(m.user).to_string());
+                let ago = (m.timestamp > 0).then(|| crate::autosave::ago(m.timestamp as u64));
+                let by = match (&user, &ago) {
+                    (Some(u), Some(a)) => format!("{u}, {a}"),
+                    (Some(u), None) => u.clone(),
+                    _ => String::new(),
+                };
+                let whole = ui.painter().layout_no_wrap(format!("{what} · {by}"), font.clone(), ink).size().x;
+                let one_line = user.is_none() || whole <= ui.available_width();
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(0.0, crate::theme::space::XS);
+                    ui.spacing_mut().interact_size.y = 0.0;
+                    ui.style_mut().text_styles.insert(egui::TextStyle::Body, font.clone());
+                    let by_line = |ui: &mut egui::Ui| {
+                        if let Some(u) = &user {
+                            crate::theme::user_link(ui, &editor.data_server().web, u);
                         }
-                    });
-                }
+                        if let Some(a) = &ago {
+                            ui.add(egui::Label::new(small(format!(", {a}"))).truncate()).on_hover_text(crate::history_ui::date(m.timestamp));
+                        }
+                    };
+                    if one_line {
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Label::new(small(what.clone())).truncate());
+                            if user.is_some() {
+                                ui.label(small(" · ".to_string()));
+                                by_line(ui);
+                            }
+                        });
+                    } else {
+                        ui.add(egui::Label::new(small(what.clone())).truncate());
+                        ui.horizontal(by_line);
+                    }
+                });
                 if let (None, Some(line)) = (point, &measured) {
                     ui.label(crate::theme::hint(line));
                 }
-            });
+            }
             if let Some(n) = point {
                 let p = sel[0];
                 let c = ds.coord(n);
@@ -1678,9 +1821,14 @@ impl Props {
                             }
                             None => t.trim().parse().ok().filter(|v: &f64| v.is_finite()),
                         };
-                        let r = ui.add_sized([field_w, crate::theme::ROW], crate::theme::Number::new(&mut vals[i]).range(-max..=max).fixed_decimals(7).step(1e-6).speed(1e-6).shift_faster().on_enter().parser(parser));
+                        let mono = egui::TextStyle::Monospace.resolve(ui.style());
+                        let was = ui.style().text_styles.clone();
+                        ui.style_mut().text_styles.insert(egui::TextStyle::Button, mono.clone());
+                        ui.style_mut().text_styles.insert(egui::TextStyle::Body, mono);
+                        let r = ui.add_sized([field_w, crate::theme::ROW], crate::theme::Number::new(&mut vals[i]).range(-max..=max).fixed_decimals(7).step(1e-6).speed(1e-6).shift_faster().on_enter().no_arrows().parser(parser));
                         dragging |= r.dragged();
                         apply |= r.drag_stopped() || (r.changed() && !r.dragged());
+                        ui.style_mut().text_styles = was;
                     }
                     ui.spacing_mut().item_spacing.x = space::S;
                     let can_swap = now[1].abs() <= 90.0;
@@ -1916,8 +2064,13 @@ impl Props {
             })
             .collect();
         let mut spans = Vec::new();
-        for i in crate::panel_order::order(&ids) {
+        for (n, i) in crate::panel_order::order(&ids).into_iter().enumerate() {
             let id = ids[i].clone();
+            if n > 0 {
+                ui.add_space(crate::theme::space::XL);
+                crate::ui::section_rule(ui);
+                ui.add_space(crate::theme::space::XS);
+            }
             let top = ui.cursor().top();
             match shown[i] {
                 Section::Module(k) => {
@@ -1959,6 +2112,8 @@ impl Props {
                 Section::Fields => {
                     if let Some(r) = preset.filter(|_| crate::theme::collapsible(ui, "props.fields", tr("Fields"), None, |ui| crate::panel_order::grip(ui, "fields"))) {
                         let label_w = (ui.available_width() * 0.36).clamp(88.0, 132.0).floor();
+                        let was = ui.spacing().item_spacing.y;
+                        ui.spacing_mut().item_spacing.y = crate::theme::space::S + crate::theme::space::XS;
                         let (mut main, mut unused) = preset_fields(&editor.presets, r, &tags, &geometries, here.as_ref());
                         let edited: Vec<&str> = list.iter().filter(|i| crate::theme::is_open(&format!("props.inspector.{}", i.title), true)).flat_map(|i| i.keys.iter().copied()).collect();
                         main.retain(|f| !edited.contains(&f.key.as_str()));
@@ -1969,19 +2124,24 @@ impl Props {
                             }
                         }
                         if !unused.is_empty() {
-                            crate::theme::fold(ui, "props.more_fields", trf("More fields ({n})", &[("n", &unused.len())]), |ui| {
+                            let n = unused.len();
+                            crate::theme::show_more(ui, "props.more_fields", trn("Show {n} more field", "Show {n} more fields", n), trn("Hide {n} field", "Hide {n} fields", n), |ui| {
                                 for f in &unused {
                                     self.field_row(ui, editor, ds, f, &tags, label_w, out);
                                 }
                             });
                         }
+                        ui.spacing_mut().item_spacing.y = was;
                     }
                 }
                 Section::Tags => {
                     let tags_open = crate::theme::collapsible(ui, "props.tags", tr("Tags"), Some(tags.len()), |ui| {
                         crate::panel_order::grip(ui, "tags");
-                        let t = ui.selectable_label(self.text_mode, crate::icons::icon("file-text")).on_hover_text(tr("Edit as text (key=value)"));
-                        let g = ui.selectable_label(!self.text_mode, crate::icons::icon("table")).on_hover_text(tr("Table"));
+                        let (t, g) = crate::ui::segments(ui, |s| {
+                            let t = s.add(self.text_mode, crate::icons::icon("text")).on_hover_text(tr("Edit as text (key=value)"));
+                            let g = s.add(!self.text_mode, crate::icons::icon("table")).on_hover_text(tr("Table"));
+                            (t, g)
+                        });
                         if t.clicked() {
                             self.text_mode = true;
                             self.text = tags_text(&tags);
@@ -1999,7 +2159,7 @@ impl Props {
                         }
                         let copy = crate::keymap::with_key(tr("Copy tags"), "app.copy_tags");
                         let none = if tags.is_empty() { tr("No tags to copy") } else { tr("The selected objects share no tags") };
-                        if ui.add_enabled(tags.values().any(Option::is_some), egui::Button::new(crate::icons::icon("clipboard-copy")).frame(false)).on_hover_text(copy).on_disabled_hover_text(none).clicked() {
+                        if ui.add_enabled(tags.values().any(Option::is_some), egui::Button::new(crate::icons::icon("copy")).frame(false)).on_hover_text(copy).on_disabled_hover_text(none).clicked() {
                             out.push(ActionCall::new("app.copy_tags", Value::Null));
                         }
                     });
@@ -3069,7 +3229,7 @@ fn member_menu(resp: &egui::Response, ds: &DataSet, r: mapache_core::RelIdx, i: 
         }
         ui.separator();
         let copy = format!("{}  ({})", trn("Copy {n} member", "Copy {n} members", them.len()), icons::shortcut("Cmd+C"));
-        if ui.button(icons::with("clipboard-copy", &copy)).clicked() {
+        if ui.button(icons::with("copy", &copy)).clicked() {
             did = Some(MenuDid::Copy);
             ui.close();
         }
@@ -3640,9 +3800,15 @@ fn preset_fields<'a>(presets: &'a mapache_presets::PresetIndex, r: PresetRef, ta
     (main, unused)
 }
 
-fn add_menu(ui: &mut egui::Ui, bufs: &mut FxHashMap<String, String>, key: &str, items: &[(String, String)], own: Option<&dyn Fn(&str) -> bool>) -> Option<Result<usize, String>> {
+fn add_menu(ui: &mut egui::Ui, bufs: &mut FxHashMap<String, String>, key: &str, items: &[(String, String)], own: Option<&dyn Fn(&str) -> bool>, after_chips: bool) -> Option<Result<usize, String>> {
     let id = format!("add:{key}");
-    let r = crate::ui::menu_with(ui, egui::Button::new(crate::icons::with("plus", tr("Add"))), true, |ui| {
+    let ink = crate::ui::color::ink_tertiary(ui);
+    let button = if after_chips {
+        egui::Button::new(RichText::new(icons::icon("plus")).color(ink)).min_size(egui::vec2(crate::theme::CHIP, crate::theme::CHIP))
+    } else {
+        egui::Button::new(RichText::new(icons::with("plus", tr("Add"))).color(ink))
+    };
+    let r = crate::ui::menu_with(ui, button.frame_when_inactive(false), true, |ui| {
         let query = bufs.entry(id.clone()).or_default();
         let hint = if own.is_some() { tr("Search, or type another") } else { tr("Search") };
         let r = crate::ui::search_field(ui, query, hint, crate::ui::width::INPUT_MD);
@@ -3702,42 +3868,87 @@ fn add_order<'a>(names: impl Iterator<Item = &'a str>, typed: &str) -> Vec<usize
     shown.into_iter().map(|(.., i)| i).collect()
 }
 
-fn value_line(ui: &mut egui::Ui, f: &mapache_presets::Field, value: &str, flagged: bool, panoramax: &str) -> Option<String> {
+#[derive(Debug, PartialEq)]
+struct ValueLinks<'a> {
+    items: Vec<ValueItem<'a>>,
+    pasted: Vec<(&'a str, String)>,
+    several: bool,
+}
+
+#[derive(Debug, PartialEq)]
+enum ValueItem<'a> {
+    Link(&'a str, String),
+    Invalid(usize, &'a str),
+}
+
+impl ValueLinks<'_> {
+    fn single(&self) -> Option<&str> {
+        match (self.several, self.pasted.is_empty(), self.items.as_slice()) {
+            (false, true, [ValueItem::Link(_, url)]) => Some(url),
+            _ => None,
+        }
+    }
+
+    fn kept(&self, value: &str) -> String {
+        self.pasted.iter().fold(value.to_string(), |acc, (v, id)| acc.replacen(v, id, 1))
+    }
+}
+
+fn value_links<'a>(f: &mapache_presets::Field, value: &'a str, flagged: bool, panoramax: &str) -> Option<ValueLinks<'a>> {
     let values = f.values(value);
-    let several = values.len() > 1;
     let pasted: Vec<(&str, String)> = values.iter().filter_map(|v| Some((*v, f.id_in_url(v)?))).collect();
     let link = |v: &str| f.link(v).filter(|_| !flagged).map(|u| crate::photos::on_panoramax_server(u, panoramax));
     let valid = |v: &str| flagged || f.valid(v);
-    if pasted.is_empty() && values.iter().all(|v| valid(v) && link(v).is_none()) {
+    let items: Vec<ValueItem> = values
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| !pasted.iter().any(|(p, _)| p == *v))
+        .filter_map(|(i, v)| if !valid(v) { Some(ValueItem::Invalid(i + 1, v)) } else { link(v).map(|u| ValueItem::Link(v, u)) })
+        .collect();
+    (!pasted.is_empty() || !items.is_empty()).then_some(ValueLinks { items, pasted, several: values.len() > 1 })
+}
+
+fn value_line(ui: &mut egui::Ui, links: &ValueLinks, value: &str, in_field: bool) -> Option<String> {
+    if in_field && links.single().is_some() {
         return None;
     }
     let mut kept = None;
     crate::theme::unflagged(ui, |ui| ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = crate::theme::space::S;
-        if !pasted.is_empty() {
-            let label = match pasted.as_slice() {
+        ui.spacing_mut().item_spacing = egui::vec2(crate::theme::space::S, crate::theme::space::XS);
+        if !links.pasted.is_empty() {
+            let label = match links.pasted.as_slice() {
                 [(_, id)] => trf("Keep only the id: {id}", &[("id", id)]),
                 _ => tr("Keep only the ids").to_string(),
             };
             if ui.button(label).on_hover_text(tr("The address names it; the tag takes the id alone")).clicked() {
-                kept = Some(pasted.iter().fold(value.to_string(), |acc, (v, id)| acc.replacen(v, id, 1)));
+                kept = Some(links.kept(value));
             }
         }
-        for (i, v) in values.iter().enumerate() {
-            if pasted.iter().any(|(p, _)| p == v) {
-                continue;
-            }
-            let n = (i + 1).to_string();
-            if !valid(v) {
-                let what = if several { trf("{n}: doesn't look like a valid one", &[("n", &n)]) } else { tr("Doesn't look like a valid one").to_string() };
-                crate::ui::notice_small(ui, crate::ui::Status::Warning, &what).on_hover_text(*v);
-            } else if let Some(url) = link(v) {
-                let text = if several { trf("Open {n}", &[("n", &n)]) } else { tr("Open").to_string() };
-                crate::ui::web_link_small(ui, &text, url).on_hover_text(*v);
+        for item in &links.items {
+            match item {
+                ValueItem::Invalid(n, v) => {
+                    let what = if links.several { trf("{n}: doesn't look like a valid one", &[("n", &n.to_string())]) } else { tr("Doesn't look like a valid one").to_string() };
+                    crate::ui::notice_small(ui, crate::ui::Status::Warning, &what).on_hover_text(*v);
+                }
+                ValueItem::Link(v, url) if links.several => {
+                    crate::ui::link_chip(ui, v, url);
+                }
+                ValueItem::Link(v, url) => {
+                    crate::ui::web_link_small(ui, tr("Open"), url).on_hover_text(*v);
+                }
             }
         }
     }));
     kept
+}
+
+fn link_suffix(ui: &egui::Ui) -> RichText {
+    RichText::new(icons::icon("external-link")).size(crate::theme::size::ROW_ICON).color(ui.visuals().hyperlink_color)
+}
+
+fn link_in_field(ui: &mut egui::Ui, field: &egui::Response, url: &str) {
+    let at = egui::Rect::from_min_max(egui::pos2(field.rect.right() - crate::theme::ROW, field.rect.top()), field.rect.right_bottom());
+    crate::ui::link_icon(ui, at, field.id.with("link"), url);
 }
 
 fn worst_issue(issues: &[mapache_validator::Issue], keys: &[&str]) -> Option<mapache_validator::Severity> {
@@ -3814,8 +4025,16 @@ fn tag_field(fields: &mut FxHashMap<String, String>, ui: &mut egui::Ui, key: &st
 }
 
 fn tag_box(fields: &mut FxHashMap<String, String>, ui: &mut egui::Ui, key: &str, shown: &str, hint: impl Into<egui::WidgetText>, rows: usize) -> (egui::Response, Option<String>) {
+    tag_box_with(fields, ui, key, shown, hint, rows, None)
+}
+
+fn tag_box_with(fields: &mut FxHashMap<String, String>, ui: &mut egui::Ui, key: &str, shown: &str, hint: impl Into<egui::WidgetText>, rows: usize, suffix: Option<RichText>) -> (egui::Response, Option<String>) {
     let buf = fields.entry(key.to_string()).or_insert_with(|| shown.to_string());
     let edit = if rows > 1 { crate::ui::TextEdit::multiline(buf).desired_rows(rows) } else { crate::ui::TextEdit::singleline(buf) };
+    let edit = match suffix {
+        Some(s) => edit.suffix(s),
+        None => edit,
+    };
     let r = ui.add(edit.hint_text(hint).desired_width(f32::INFINITY));
     let left = left_changed(ui, &r, buf, shown).then(|| buf.clone());
     (r, left)
@@ -3907,6 +4126,58 @@ fn edited_tags(editor: &Editor, ds: &DataSet) -> FxHashMap<String, Edited> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn field(v: serde_json::Value) -> mapache_presets::Field {
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn one_value_has_its_link_in_the_field() {
+        let web = field(json!({ "key": "website", "label": "Website", "type": "url" }));
+        let l = value_links(&web, "example.com", false, "").unwrap();
+        assert_eq!(l.single(), Some("https://example.com"));
+        assert_eq!(l.items, vec![ValueItem::Link("example.com", "https://example.com".into())]);
+        let tel = field(json!({ "key": "phone", "label": "Phone", "type": "tel" }));
+        assert_eq!(value_links(&tel, "+34 91 123 45 67;ext=100", false, "").unwrap().single(), Some("tel:+34911234567;ext=100"));
+    }
+
+    #[test]
+    fn several_values_each_have_a_link_and_none_is_the_fields() {
+        let web = field(json!({ "key": "website", "label": "Website", "type": "url" }));
+        let l = value_links(&web, "a.com; https://b.org/menu", false, "").unwrap();
+        assert!(l.several);
+        assert_eq!(l.single(), None);
+        assert_eq!(l.items, vec![ValueItem::Link("a.com", "https://a.com".into()), ValueItem::Link("https://b.org/menu", "https://b.org/menu".into())]);
+    }
+
+    #[test]
+    fn pasted_addresses_keep_their_ids_and_the_rest_its_links() {
+        let insta = field(json!({ "key": "contact:instagram", "label": "Instagram", "type": "identifier", "url_format": "https://instagram.com/{value}", "separator": ";" }));
+        let one = "https://www.instagram.com/foo/";
+        let l = value_links(&insta, one, false, "").unwrap();
+        assert_eq!(l.pasted, vec![(one, "foo".to_string())]);
+        assert!(l.items.is_empty() && l.single().is_none());
+        assert_eq!(l.kept(one), "foo");
+        let mixed = "bar;https://instagram.com/foo";
+        let l = value_links(&insta, mixed, false, "").unwrap();
+        assert_eq!(l.items, vec![ValueItem::Link("bar", "https://instagram.com/bar".into())]);
+        assert_eq!(l.single(), None, "a pasted address beside it: the line shows both");
+        assert_eq!(l.kept(mixed), "bar;foo");
+    }
+
+    #[test]
+    fn values_that_dont_look_valid_are_said_by_their_place() {
+        let id = field(json!({ "key": "ref:x", "label": "X", "type": "identifier", "url_format": "https://x.org/{value}", "pattern": "^[0-9]+$", "separator": ";" }));
+        let l = value_links(&id, "12;ab", false, "").unwrap();
+        assert_eq!(l.items, vec![ValueItem::Link("12", "https://x.org/12".into()), ValueItem::Invalid(2, "ab")]);
+        assert_eq!(value_links(&id, "12;ab", true, ""), None);
+    }
+
+    #[test]
+    fn a_value_without_links_shows_nothing() {
+        let name = field(json!({ "key": "name", "label": "Name", "type": "text" }));
+        assert_eq!(value_links(&name, "Restaurante HAN", false, ""), None);
+    }
     use mapache_core::NodeIdx;
 
     #[test]

@@ -446,15 +446,17 @@ un nombre para ver su ID y sus etiquetas.
 ## Modo enfocado e historial
 
 - **Modo enfocado**: la cabecera del panel derecho muestra el tipo de la
-  selección (**Varios tipos** si difieren), cuántos objetos hay
-  seleccionados y sus medidas (longitud, área y perímetro, o
-  la latitud y longitud de un punto: arrastra cualquiera de lado, o
-  haz clic en sus flechas, para mover el punto poco a poco, unos 10 cm
-  por paso, diez veces más con `Mayús`, y `Esc` mientras arrastras lo
+  selección (**Varios tipos** si difieren) con su icono y, debajo, el
+  nombre del objeto; una línea con su id, versión, estado y quién lo
+  editó por última vez; cuántos objetos hay seleccionados y sus medidas
+  (longitud, área y perímetro, o la latitud y longitud de un punto:
+  arrastra cualquiera de lado para mover el punto poco a poco, diez
+  veces más rápido con `Mayús`, y `Esc` mientras arrastras lo
   deja donde estaba; o haz doble clic para escribir: el punto se mueve
   al pulsar `Intro` y `Esc` deshace lo escrito; o pega un par en
   cualquiera de los dos; los botones que les siguen las intercambian,
-  si vienen al revés, y las copian juntas). Haz clic encima en **Enfocar este objeto** —o usa
+  si vienen al revés, y las copian juntas). Haz clic en el botón de
+  enfoque junto al tipo —o usa
   **Vista → Enfocar la selección**— para dejar en el mapa solo la
   selección. Mientras está activo, la parte superior del panel derecho
   indica cuántos objetos están enfocados, con botones para **Seleccionar

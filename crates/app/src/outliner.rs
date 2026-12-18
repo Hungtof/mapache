@@ -305,7 +305,7 @@ impl Outliner {
                 ui.painter().line_segment([egui::pos2(r.left() + crate::theme::space::S, y), egui::pos2(r.right() - crate::theme::space::S, y)], ui.visuals().widgets.noninteractive.bg_stroke);
             }
             let on = open && self.tab == tab;
-            let b = crate::theme::toolbar_button(icon).selected(on);
+            let b = crate::theme::toolbar_toggle(icon, on);
             let filters = if tab == Tab::View { active_filters(editor) } else { 0 };
             let changed = if tab == Tab::Changes { self.change_count(editor, ui.ctx()) } else { 0 };
             let tip = if changed > 0 { format!("{tip} · {}", crate::i18n::trnf("{n} change", "{n} changes", changed, &[("n", &changed)])) } else { tip.to_string() };
@@ -409,16 +409,14 @@ impl Outliner {
         let view = &editor.view;
         crate::theme::panel_title(ui, tr("View"), |_| {});
         let mut shade = self.show_bounds;
-        if ui
-            .checkbox(&mut shade, tr("Shade areas not downloaded"))
+        if ui.checkbox(&mut shade, tr("Shade areas not downloaded"))
             .on_hover_text(tr("Outside the downloaded areas objects may be missing, so drawing or connecting there can duplicate or miss what exists."))
             .changed()
         {
             cmds.push("ui.toggle_download_bounds");
         }
         let mut veil = self.veil_osm_maps;
-        if ui
-            .checkbox(&mut veil, tr("Dim OSM maps under the data"))
+        if ui.checkbox(&mut veil, tr("Dim OSM maps under the data"))
             .on_hover_text(tr("Maps drawn from OSM, like OpenStreetMap Carto, show the same streets and names as your data. Dimming them where the data is makes your data stand out. Aerial imagery is never dimmed."))
             .changed()
         {
@@ -432,32 +430,28 @@ impl Outliner {
             });
         }
         let mut direction = self.show_direction;
-        if ui
-            .checkbox(&mut direction, tr("Show direction of selected ways"))
+        if ui.checkbox(&mut direction, tr("Show direction of selected ways"))
             .on_hover_text(tr("Arrows along a selected one-way street show where traffic goes; along other ways (not streets), the way's direction."))
             .changed()
         {
             cmds.push("ui.toggle_way_direction");
         }
         let mut right = self.show_right_angles;
-        if ui
-            .checkbox(&mut right, tr("Show right angles of the selected way"))
+        if ui.checkbox(&mut right, tr("Show right angles of the selected way"))
             .on_hover_text(tr("On a selected closed way (a building, an area), a square marks each corner of exactly 90°, as Orthogonalize leaves them."))
             .changed()
         {
             cmds.push("ui.toggle_right_angles");
         }
         let mut oneway = self.show_oneway;
-        if ui
-            .checkbox(&mut oneway, tr("Show one-way streets"))
+        if ui.checkbox(&mut oneway, tr("Show one-way streets"))
             .on_hover_text(tr("Solid arrows along one-way streets, in each street's color, pointing where traffic goes."))
             .changed()
         {
             cmds.push("ui.toggle_oneway_arrows");
         }
         let mut new = self.highlight_new;
-        if ui
-            .checkbox(&mut new, tr("Highlight new objects"))
+        if ui.checkbox(&mut new, tr("Highlight new objects"))
             .on_hover_text(tr("A green halo under ways you added that aren't uploaded yet (pieces of a split way too); they keep their own color."))
             .changed()
         {
@@ -580,7 +574,7 @@ impl Outliner {
         for (i, f) in view.filters.filters.iter().enumerate() {
             ui.horizontal(|ui| {
                 let mut on = f.enabled;
-                if ui.checkbox(&mut on, tr("")).on_hover_text(tr("On / off")).changed() {
+                if ui.checkbox(&mut on, "").on_hover_text(tr("On / off")).changed() {
                     calls.push(ActionCall::new("filter.set", json!({ "index": i, "enabled": on })));
                 }
                 let (icon, tip, next) = match f.mode {
@@ -778,7 +772,7 @@ impl Outliner {
                         }
                         ui.indent(("transfer", i), |ui| {
                             ui.label(crate::theme::hint(tr("Copy a property of its points to the ways nearby (most common value)")));
-                            egui::ComboBox::from_id_salt(("transfer_prop", i)).selected_text(prop.as_str()).show_ui(ui, |ui| {
+                            crate::ui::select(("transfer_prop", i)).selected_text(prop.as_str()).show_ui(ui, |ui| {
                                 for p in &props {
                                     ui.selectable_value(prop, p.to_string(), *p);
                                 }

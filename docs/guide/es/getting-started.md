@@ -72,7 +72,7 @@ igualmente.
 ### Comprobación de actualizaciones
 
 Mapache puede avisarte cuando salga una versión nueva. Viene desactivado
-por defecto; actívalo en **Ajustes → General → Actualizaciones** o con
+por defecto; actívalo en **Ajustes → General → Ayuda y actualizaciones** o con
 **Avisarme de versiones nuevas** arriba en la ventana de inicio. Cuando
 está activo, consulta GitHub al abrirse (y de nuevo 6 horas después si
 vuelves a abrir la ventana de inicio desde el menú Ayuda) enviando solo

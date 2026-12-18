@@ -11,45 +11,118 @@ fn with_text_selection<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> 
 }
 
 #[must_use = "add it to a Ui"]
-pub struct TextEdit<'t>(egui::TextEdit<'t>);
+pub struct TextEdit<'t> {
+    edit: egui::TextEdit<'t>,
+    corners: Option<egui::CornerRadius>,
+    color: Option<egui::Color32>,
+    id: Option<egui::Id>,
+    elides: bool,
+}
 
 macro_rules! forward {
     ($($name:ident($($arg:ident: $kind:ty),*);)*) => {
-        $(pub fn $name(self, $($arg: $kind),*) -> Self {
-            Self(self.0.$name($($arg),*))
+        $(pub fn $name(mut self, $($arg: $kind),*) -> Self {
+            self.edit = self.edit.$name($($arg),*);
+            self
         })*
     };
 }
 
 impl<'t> TextEdit<'t> {
+    fn of(edit: egui::TextEdit<'t>, elides: bool) -> Self {
+        TextEdit { edit, corners: None, color: None, id: None, elides }
+    }
+
     pub fn singleline(text: &'t mut dyn egui::TextBuffer) -> Self {
-        Self(egui::TextEdit::singleline(text))
+        Self::of(egui::TextEdit::singleline(text), true)
     }
 
     pub fn multiline(text: &'t mut dyn egui::TextBuffer) -> Self {
-        Self(egui::TextEdit::multiline(text))
+        Self::of(egui::TextEdit::multiline(text), false)
+    }
+
+    pub fn frame(mut self, frame: egui::Frame) -> Self {
+        self.edit = self.edit.frame(frame);
+        self.corners = Some(frame.corner_radius);
+        self
+    }
+
+    pub fn id(mut self, id: egui::Id) -> Self {
+        self.edit = self.edit.id(id);
+        self.id = Some(id);
+        self
+    }
+
+    pub fn text_color(mut self, color: egui::Color32) -> Self {
+        self.edit = self.edit.text_color(color);
+        self.color = Some(color);
+        self
+    }
+
+    pub fn password(mut self, on: bool) -> Self {
+        self.edit = self.edit.password(on);
+        self.elides &= !on;
+        self
+    }
+
+    pub fn code_editor(mut self) -> Self {
+        self.edit = self.edit.code_editor();
+        self.elides = false;
+        self
+    }
+
+    pub fn layouter(mut self, layouter: &'t mut dyn FnMut(&egui::Ui, &dyn egui::TextBuffer, f32) -> std::sync::Arc<egui::Galley>) -> Self {
+        self.edit = self.edit.layouter(layouter);
+        self.elides = false;
+        self
     }
 
     forward! {
-        id(id: egui::Id);
         hint_text(text: impl egui::IntoAtoms<'static>);
         prefix(prefix: impl egui::IntoAtoms<'static>);
         suffix(suffix: impl egui::IntoAtoms<'static>);
-        password(on: bool);
-        font(font: impl Into<egui::FontSelection>);
-        text_color(color: egui::Color32);
         margin(margin: impl Into<egui::Margin>);
+        font(font: impl Into<egui::FontSelection>);
         desired_width(width: f32);
         desired_rows(rows: usize);
         align(align: egui::Align2);
-        code_editor();
-        layouter(layouter: &'t mut dyn FnMut(&egui::Ui, &dyn egui::TextBuffer, f32) -> std::sync::Arc<egui::Galley>);
     }
 }
 
 impl egui::Widget for TextEdit<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        with_text_selection(ui, |ui| ui.add(self.0))
+        let TextEdit { edit, corners, color, id, elides } = self;
+        let corners = corners.unwrap_or(ui.visuals().widgets.inactive.corner_radius);
+        let id = id.unwrap_or_else(|| ui.next_auto_id());
+        let long_id = id.with("longer_than_it");
+        let color = color.unwrap_or_else(|| ui.visuals().widgets.inactive.text_color());
+        let elide = elides && !ui.memory(|m| m.has_focus(id)) && ui.data(|d| d.get_temp::<bool>(long_id).unwrap_or(false));
+        let edit = if elide { edit.text_color(egui::Color32::TRANSPARENT) } else { edit };
+        let out = with_text_selection(ui, |ui| edit.show(ui));
+        if elides {
+            let room = out.text_clip_rect.width();
+            let long = out.galley.size().x > room + 0.5;
+            if ui.data(|d| d.get_temp::<bool>(long_id)) != Some(long) {
+                ui.data_mut(|d| d.insert_temp(long_id, long));
+                ui.ctx().request_repaint();
+            }
+            if elide && long && ui.is_rect_visible(out.text_clip_rect) {
+                let mut job = (*out.galley.job).clone();
+                job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+                for section in &mut job.sections {
+                    section.format.color = color;
+                }
+                let galley = ui.fonts_mut(|f| f.layout_job(job));
+                let at = egui::pos2(out.text_clip_rect.left(), out.galley_pos.y);
+                ui.painter().with_clip_rect(out.text_clip_rect).galley(at, galley, color);
+            }
+        }
+        let r = out.response.response;
+        if r.has_focus() && ui.is_rect_visible(r.rect) {
+            let c = if ui.visuals().dark_mode { egui::Color32::from_gray(160) } else { super::tokens::color::ink_tertiary(ui) };
+            ui.painter().rect_stroke(r.rect, corners, egui::Stroke::new(1.0, c), egui::StrokeKind::Inside);
+        }
+        r
     }
 }
 
@@ -183,11 +256,17 @@ pub struct Number<'a, N: egui::emath::Numeric> {
     formatter: Option<Box<dyn 'a + Fn(f64, std::ops::RangeInclusive<usize>) -> String>>,
     parser: Option<Box<dyn 'a + Fn(&str) -> Option<f64>>>,
     width: Option<f32>,
+    arrows: bool,
 }
 
 impl<'a, N: egui::emath::Numeric> Number<'a, N> {
     pub fn new(value: &'a mut N) -> Self {
-        Number { value, step: 1.0, range: None, speed: None, shift_faster: false, on_enter: false, suffix: String::new(), decimals: None, formatter: None, parser: None, width: None }
+        Number { value, step: 1.0, range: None, speed: None, shift_faster: false, on_enter: false, suffix: String::new(), decimals: None, formatter: None, parser: None, width: None, arrows: true }
+    }
+
+    pub fn no_arrows(mut self) -> Self {
+        self.arrows = false;
+        self
     }
     pub fn range<M: egui::emath::Numeric>(mut self, range: std::ops::RangeInclusive<M>) -> Self {
         self.range = Some(range.start().to_f64()..=range.end().to_f64());
@@ -237,7 +316,7 @@ impl<'a, N: egui::emath::Numeric> Number<'a, N> {
 
 impl<N: egui::emath::Numeric> egui::Widget for Number<'_, N> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        let Number { value, step, range, speed, shift_faster, on_enter, suffix, decimals, formatter, parser, width } = self;
+        let Number { value, step, range, speed, shift_faster, on_enter, suffix, decimals, formatter, parser, width, arrows } = self;
         let (lo, hi) = range.as_ref().map_or((f64::NEG_INFINITY, f64::INFINITY), |r| (*r.start(), *r.end()));
         let mut drag = egui::DragValue::new(&mut *value).suffix(suffix).update_while_editing(!on_enter);
         if let Some(r) = range {
@@ -257,8 +336,10 @@ impl<N: egui::emath::Numeric> egui::Widget for Number<'_, N> {
         let mut resp = ui
             .scope(|ui| {
                 let s = ui.spacing_mut();
-                s.button_padding.x += STEP_ARROW;
-                s.interact_size.x += 2.0 * STEP_ARROW;
+                if arrows {
+                    s.button_padding.x += STEP_ARROW;
+                    s.interact_size.x += 2.0 * STEP_ARROW;
+                }
                 if let Some(w) = width {
                     s.interact_size.x = s.interact_size.x.max(w);
                 }
@@ -271,6 +352,9 @@ impl<N: egui::emath::Numeric> egui::Widget for Number<'_, N> {
             if resp.double_clicked() || resp.triple_clicked() {
                 select_all(ui.ctx(), resp.id);
             }
+            return resp;
+        }
+        if !arrows {
             return resp;
         }
         let now = value.to_f64();

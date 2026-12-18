@@ -12,15 +12,15 @@ pub mod style;
 pub mod tokens;
 
 #[allow(unused_imports)]
-pub use buttons::{chip_button, choice_group, select_width, destructive_button, destructive_button_if, icon_button, icon_button_if, menu_with, primary_button, primary_button_if, removable_chip, submit_button, row_icon, row_icon_if, row_icon_button_if, segmented, segmented_pick, segments, segments_width, square_icon_button, stepper, switch, toolbar_button, wide_button};
+pub use buttons::{chip_button, choice_group, select_width, destructive_button, destructive_button_if, icon_button, icon_button_if, menu_with, primary_button, primary_button_if, submit_button, row_icon, row_icon_if, row_icon_button_if, segmented, select, segmented_pick, segments, segments_width, square_icon, square_icon_button, either, stepper, toolbar_button, toolbar_toggle, value_chip, wide_button};
 #[allow(unused_imports)]
-pub use chrome::{Window, bar_frame, bar_line, block, block_frame, block_in, card_frame, confirm, dialog_buttons, dialog_title, escape_on_top, header_card, inline_confirm, maximizable_window, modal, panel_frame, pill, plain_window, status_pill, strip_line, web_link, web_link_small, toggle_card, user_link, warning_pill, window, window_bar, window_frame};
+pub use chrome::{Window, bar_frame, bar_line, block, block_frame, block_in, card_frame, confirm, dialog_buttons, dialog_title, escape_on_top, header_card, inline_confirm, link_chip, link_icon, maximizable_window, modal, panel_frame, pill, plain_window, status_pill, strip_line, web_link, web_link_small, toggle_card, user_link, warning_pill, window, window_bar, window_frame};
 #[allow(unused_imports)]
 pub use feedback::{ResponseExt, alert_card, empty_state, legend, loading_row, notice, notice_raw, notice_small, notice_with, sign_in_prompt};
 #[allow(unused_imports)]
-pub use forms::{FormGrid, ValueCombo, form_grid, option_row, percent_slider, recent_menu};
+pub use forms::{FormGrid, ValueCombo, form_grid, percent_slider, recent_menu, setting_check, setting_row, setting_toggle};
 #[allow(unused_imports)]
-pub use headers::{collapsible, collapsible_with, fold, group_gap, group_title, indent_marked, info, more, more_text, panel_title, section_after_rule, section_info_after_rule, section_title, section_title_about, section_title_info};
+pub use headers::{section_rule, collapsible, collapsible_with, fold, group_gap, group_title, indent_marked, info, more, more_text, panel_title, panel_title_with, section_after_rule, section_info_after_rule, section_title, section_title_about, section_title_info, show_more};
 #[allow(unused_imports)]
 pub use inputs::{Number, TextEdit, commit_field, copy_block, copy_button, ellipsize, flagged, search_field, unflagged, text_viewer};
 #[allow(unused_imports)]
@@ -34,7 +34,7 @@ pub use state::{is_open, load_folds, load_prefs, pref, set_open, set_pref, take_
 #[allow(unused_imports)]
 pub use style::{apply, set_colors, set_theme, theme_preference};
 #[allow(unused_imports)]
-pub use tokens::{ACCENT, ERROR, GOOD, MARGIN, ROW, ROW_RADIUS, SEMIBOLD, Status, WARNING, color, control, default_link, diagram, emphasis, error, good, hint, indicator, ink_on, on_accent, parse_hex, radius, rgb, severity, size, space, stroke, strong, text_selection, tint, to_hex, warning, width};
+pub use tokens::{ACCENT, CHIP, ERROR, GOOD, MARGIN, ROW, ROW_RADIUS, SEMIBOLD, Status, WARNING, color, control, default_link, diagram, emphasis, error, field_label, good, hint, indicator, ink_on, on_accent, parse_hex, radius, rgb, severity, size, space, stroke, strong, text_selection, tint, to_hex, warning, width};
 
 #[cfg(test)]
 mod conventions {
@@ -72,6 +72,10 @@ mod conventions {
             ("hyperlink_to(icons::with(\"external-link\"", "use crate::ui::web_link"),
             ("hyperlink_to(crate::icons::with(\"external-link\"", "use crate::ui::web_link"),
             ("↗", "use crate::ui::web_link or web_link_small"),
+            ("egui::ComboBox::from_id_salt(", "use crate::ui::select"),
+            ("egui::ComboBox::from_label(", "use crate::ui::select"),
+            ("egui::CollapsingHeader::new(", "use crate::ui::fold or crate::ui::collapsible"),
+            ("\"clipboard-copy\"", "use the \"copy\" icon"),
             ("egui::ScrollArea::vertical(", "use crate::ui::Scroll::vertical()"),
             ("egui::ScrollArea::both(", "use crate::ui::Scroll::both() or crate::ui::text_viewer"),
             (".color(theme::WARNING)", "use crate::ui::warning(ui) or crate::ui::notice"),

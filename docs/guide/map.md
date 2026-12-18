@@ -87,7 +87,8 @@ don't look empty.
 
 ## Styles and settings
 
-Open **Settings** with `Ctrl+,` / `⌘,`:
+Open **Settings** with `Ctrl+,` / `⌘,`. The box over its sections finds a
+setting by name and opens its page:
 
 - **General** (**Settings → General**): switch between dark and light
   themes, change the interface language (**Help us translate Mapache**

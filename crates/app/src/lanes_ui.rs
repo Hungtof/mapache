@@ -380,12 +380,12 @@ fn lane_of<'a>(p: &'a LanesPanel, dir: &str, i: usize) -> Option<&'a PanelLane> 
     }
 }
 
-fn sides(ui: &mut egui::Ui, m: f32, label: impl Into<egui::WidgetText>, mut cell: impl FnMut(&mut egui::Ui, usize, f32)) {
+fn sides(ui: &mut egui::Ui, m: f32, label: &str, mut cell: impl FnMut(&mut egui::Ui, usize, f32)) {
     ui.horizontal(|ui| {
         let w = ((ui.available_width() - m - 2.0 * ui.spacing().item_spacing.x) / 2.0).max(ui.spacing().combo_width * 0.75);
         ui.push_id(0, |ui| cell(ui, 0, w));
         let h = ui.spacing().interact_size.y;
-        ui.allocate_ui_with_layout(Vec2::new(m, h), egui::Layout::centered_and_justified(egui::Direction::TopDown), |ui| ui.label(label));
+        ui.allocate_ui_with_layout(Vec2::new(m, h), egui::Layout::centered_and_justified(egui::Direction::TopDown), |ui| ui.label(crate::ui::field_label(label)));
         ui.push_id(1, |ui| cell(ui, 1, w));
     });
 }
@@ -430,11 +430,11 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
     };
     let any_lane = p.tagged && nf + nb + nc as usize > 0;
     if any_lane {
-        ui.horizontal(|ui| {
-            ui.label(tr("The way runs along")).on_hover_text("placement");
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::ui::field_label(tr("The way runs along"))).on_hover_text("placement");
             let mut pick_trans = p.placement_transition && now.is_none();
             let mut pick = now.clone();
-            egui::ComboBox::from_id_salt(("lanes_placement", p.way.as_str())).selected_text(selected_place_text).show_ui(ui, |ui| {
+            crate::ui::select(("lanes_placement", p.way.as_str())).selected_text(selected_place_text).show_ui(ui, |ui| {
                 if ui.selectable_label(!pick_trans && pick.is_none(), name(&None)).clicked() {
                     pick_trans = false;
                     pick = None;
@@ -774,7 +774,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
     if !lane_picked {
         ui.add_space(crate::theme::space::S);
         ui.horizontal(|ui| {
-            ui.label(tr("One way"));
+            ui.label(crate::ui::field_label(tr("One way")));
             if let Some(on) = crate::ui::segmented_pick(ui, p.oneway != 0, &[(false, tr("No")), (true, tr("Yes"))]) {
                 out.push(ActionCall::new(&p.action, json!({ "way": p.way, "key": "oneway", "value": if on { "yes" } else { "no" } })));
             }
@@ -785,7 +785,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         match p.oneway {
             1 | -1 => {
                 ui.horizontal(|ui| {
-                    ui.label(tr("Lanes"));
+                    ui.label(crate::ui::field_label(tr("Lanes")));
                     let (dir, n) = if p.oneway == 1 { ("forward", cf) } else { ("backward", cb) };
                     count(ui, dir, n, out);
                 });
@@ -848,7 +848,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                 if !(has(0) || has(1)) {
                     return;
                 }
-                sides(ui, m, crate::theme::hint(label), |ui, side, w| if has(side) { cell(ui, side, w, out) } else { ui.add_space(w) });
+                sides(ui, m, label, |ui, side, w| if has(side) { cell(ui, side, w, out) } else { ui.add_space(w) });
             };
             row(ui, "", &parked, &mut |ui, side, w, out| {
                 let how = Some(pk[side].orientation.as_deref().unwrap_or("parallel"));
@@ -889,13 +889,13 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         let undividable = p.oneway != 0 || one_lane;
         let painted_line = p.divider.as_deref().is_some_and(|d| mapache_mod_lanes::tags::PAINTED_DIVIDERS.contains(&d));
         crate::ui::FormGrid::new(("lanes_paint", p.way.as_str())).tight().show(ui, |ui| {
-            ui.label(tr("Lane markings")).on_hover_text("lane_markings");
+            ui.label(crate::ui::field_label(tr("Lane markings"))).on_hover_text("lane_markings");
             if let Some(v) = crate::ui::segmented_pick(ui, !unpainted, &[(false, tr("No")), (true, tr("Yes"))]) {
                 out.push(call("forward", "markings", None, Some(if v { "yes" } else { "no" }.into())));
             }
             ui.end_row();
             if !undividable && (!centre || p.divider.is_some()) {
-                ui.label(tr("Center line")).on_hover_text("divider");
+                ui.label(crate::ui::field_label(tr("Center line"))).on_hover_text("divider");
                 let names = [
                     ("no", tr("None").into()),
                     ("dashed_line", trc("centre line", "Dashed").into()),
@@ -956,7 +956,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                     out.push(call(&dir, "bus", Some(i), Some(if bus { "yes" } else { "no" }.into())));
                 }
                 ui.horizontal(|ui| {
-                    ui.label(tr("Width"));
+                    ui.label(crate::ui::field_label(tr("Width")));
                     let now = lane.width.unwrap_or(if lane.cycle { BIKE_M } else { p.lane_width });
                     let step = |m: f32| Some(format!("{}", ((m * 4.0).round() / 4.0).clamp(1.0, 8.0)));
                     let text = trf("{m} m", &[("m", &format!("{:.2}", now))]);
@@ -971,7 +971,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label(tr("Change lanes"));
+                    ui.label(crate::ui::field_label(tr("Change lanes")));
                     let (mut left, mut right) = (!matches!(lane.change.as_str(), "no" | "not_left"), !matches!(lane.change.as_str(), "no" | "not_right"));
                     let before = (left, right);
                     ui.checkbox(&mut left, trc("lane change", "To the left"));

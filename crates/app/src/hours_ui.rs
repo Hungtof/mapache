@@ -182,14 +182,14 @@ fn field(ui: &mut egui::Ui, f: &HoursForm, field: &HoursField, out: &mut Vec<Act
             ui.spacing_mut().item_spacing.x = space::S;
             let day_w = TIME_W * 0.7;
             ui.add(crate::ui::TextEdit::singleline(&mut da).desired_width(day_w).hint_text(tr("day")));
-            egui::ComboBox::from_id_salt(("hours_from_month", key)).width(TIME_W).selected_text(month_name(a)).show_ui(ui, |ui| {
+            crate::ui::select(("hours_from_month", key)).width(TIME_W).selected_text(month_name(a)).show_ui(ui, |ui| {
                 for m in 0..12 {
                     ui.selectable_value(&mut a, m, month_name(m));
                 }
             });
             ui.label("–");
             ui.add(crate::ui::TextEdit::singleline(&mut db).desired_width(day_w).hint_text(tr("day")));
-            egui::ComboBox::from_id_salt(("hours_to_month", key)).width(TIME_W).selected_text(month_name(b)).show_ui(ui, |ui| {
+            crate::ui::select(("hours_to_month", key)).width(TIME_W).selected_text(month_name(b)).show_ui(ui, |ui| {
                 for m in 0..12 {
                     ui.selectable_value(&mut b, m, month_name(m));
                 }
@@ -539,7 +539,7 @@ fn days_editor(ui: &mut egui::Ui, key: &str, week: &[DayHours], picked: u8, out:
     if *first != DayHours::Unset {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::S;
-            ui.label(tr("Note"));
+            ui.label(crate::ui::field_label(tr("Note")));
             let shown = note.clone().unwrap_or_default();
             if let Some(typed) = text_edit(ui, egui::Id::unique(("hours_note", key, picked)), &shown, tr("by appointment, except holidays…")) {
                 let typed = typed.replace('"', "'");

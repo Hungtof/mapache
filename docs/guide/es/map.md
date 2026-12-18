@@ -96,7 +96,8 @@ densas para que no parezcan vacías.
 
 ## Estilos y ajustes
 
-Abre **Ajustes** con `Ctrl+,` / `⌘,`:
+Abre **Ajustes** con `Ctrl+,` / `⌘,`. La caja sobre sus secciones busca
+un ajuste por su nombre y abre su página:
 
 - **General** (**Ajustes → General**): elige entre tema oscuro o claro,
   cambia el idioma de la interfaz (**Ayúdanos a traducir Mapache**, bajo

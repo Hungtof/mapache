@@ -68,8 +68,8 @@ pub fn rating_picker(ui: &mut egui::Ui, rating: &mut Option<(String, String)>) {
     }
     let current = rating.as_ref().and_then(|(pk, pr)| choices.iter().find(|(a, b, _)| a == pk && b == pr)).map(|x| x.2.clone()).unwrap_or_else(|| tr("Nobody").to_string());
     ui.horizontal(|ui| {
-        ui.label(tr("Accessibility for"));
-        egui::ComboBox::from_id_salt("onto_rating").selected_text(current).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+        ui.label(crate::ui::field_label(tr("Accessibility for")));
+        crate::ui::select("onto_rating").selected_text(current).width(ui.available_width()).truncate().show_ui(ui, |ui| {
             if ui.selectable_label(rating.is_none(), tr("Nobody")).clicked() {
                 *rating = None;
             }

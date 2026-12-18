@@ -25,6 +25,7 @@ pub struct SettingsWindow {
     pub open: bool,
     section: Option<Section>,
     search: String,
+    find: String,
     capturing: Option<String>,
     note: Option<String>,
     mapillary: Option<String>,
@@ -53,6 +54,58 @@ pub struct SettingsWindow {
 }
 
 const MODULE_PAGES: [&str; 2] = ["lanes", "sidewalks"];
+
+fn search_index(st: &State) -> Vec<(Section, String)> {
+    let mut out: Vec<(Section, String)> = [
+        (Section::General, "Appearance"),
+        (Section::General, "Theme"),
+        (Section::General, "Link color"),
+        (Section::General, "Language"),
+        (Section::General, "Interface language"),
+        (Section::General, "Help us translate Mapache"),
+        (Section::General, "Help and updates"),
+        (Section::General, "Hints over the map"),
+        (Section::General, "New versions in the start window"),
+        (Section::General, "At start"),
+        (Section::General, "An empty layer to draw on"),
+        (Section::General, "The start window"),
+        (Section::Keyboard, "Mouse and trackpad"),
+        (Section::Keyboard, "Drag on empty map"),
+        (Section::Keyboard, "Two fingers on a trackpad"),
+        (Section::Keyboard, "Reverse scrolling on the map"),
+        (Section::Keyboard, "Ask before long drags"),
+        (Section::Keyboard, "Shortcuts"),
+        (Section::Services, "Accounts"),
+        (Section::Services, "If it's busy, try the other public instances"),
+        (Section::Services, "Imagery keys"),
+        (Section::Services, "Street photos"),
+        (Section::Map, "Map style"),
+        (Section::Map, "Style layers"),
+        (Section::Map, "Get JOSM styles…"),
+        (Section::Map, "Background at start"),
+        (Section::Map, "Point icons"),
+        (Section::Tagging, "Presets"),
+        (Section::Tagging, "Tagging help"),
+        (Section::Tagging, "Download the wiki for offline use"),
+        (Section::Validation, "Checks"),
+        (Section::Validation, "Packs' rules"),
+        (Section::Validation, "My rules"),
+        (Section::Packs, "Packs"),
+        (Section::Packs, "Other packs"),
+        (Section::Packs, "Catalog"),
+        (Section::Automation, "Remote control"),
+        (Section::Automation, "AI agents"),
+    ]
+    .into_iter()
+    .map(|(s, name)| (s, tr(name).to_string()))
+    .collect();
+    out.push((Section::Services, "Overpass".to_string()));
+    for (info, on) in modules_sorted(st) {
+        let page = if on && MODULE_PAGES.contains(&info.id) { Section::Module(info.id) } else { Section::Modules };
+        out.push((page, tr(info.name).to_string()));
+    }
+    out
+}
 
 fn modules_sorted(st: &State) -> Vec<(mapache_editor::module::ModuleInfo, bool)> {
     let mut all: Vec<_> = st.editor.modules().collect();
@@ -267,11 +320,16 @@ impl SettingsWindow {
             .default_size([840.0, 540.0])
             .min_size([600.0, 360.0])
             .show(ctx, |ui| {
+                let top = ui.cursor().min.y;
+                let bg = egui::Painter::new(ui.ctx().clone(), ui.layer_id(), ui.ctx().content_rect()).add(egui::Shape::Noop);
+                let content = ui.max_rect();
                 ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
+                    let column = ui.vertical(|ui| {
                         ui.set_width(185.0);
                         ui.spacing_mut().item_spacing.y = crate::theme::space::XS;
-                        for (s, icon, label) in [
+                        crate::ui::search_field(ui, &mut self.find, tr("Search settings"), f32::INFINITY);
+                        ui.add_space(crate::theme::space::S);
+                        let sections = [
                             (Section::General, "panels-top-left", tr("General")),
                             (Section::Keyboard, "keyboard", tr("Keyboard and mouse")),
                             (Section::Services, "server", tr("Services")),
@@ -281,12 +339,29 @@ impl SettingsWindow {
                             (Section::Packs, "package", tr("Packs")),
                             (Section::Automation, "bot", tr("Automation")),
                             (Section::Modules, "puzzle", tr("Modules")),
-                        ] {
+                        ];
+                        let now = self.section.unwrap_or(Section::General);
+                        let q = crate::i18n::Search::new(&self.find);
+                        if !q.is_empty() {
+                            let found: Vec<(Section, String)> = search_index(st).into_iter().filter(|(_, name)| q.finds(name)).collect();
+                            if found.is_empty() {
+                                ui.label(crate::theme::hint(tr("No setting is named so")));
+                            }
+                            for (s, name) in found {
+                                let (_, icon, section) = sections.iter().find(|(x, ..)| *x == s || (matches!(s, Section::Module(_)) && *x == Section::Modules)).copied().unwrap_or(sections[0]);
+                                if crate::theme::list_row_note(ui, false, &icons::with(icon, &name), &format!(" · {section}"), false).clicked() {
+                                    self.section = Some(s);
+                                    self.capturing = None;
+                                }
+                            }
+                            return;
+                        }
+                        for (s, icon, label) in sections {
                             if s == Section::Modules {
                                 ui.separator();
                             }
-                            let on = self.section.unwrap_or(Section::General) == s;
-                            if crate::theme::list_row(ui, on, &icons::with(icon, label), false).clicked() {
+                            let on = now == s;
+                            if crate::theme::list_row(ui, on, &icons::with(icon, label), !on).clicked() {
                                 self.section = Some(s);
                                 self.capturing = None;
                             }
@@ -295,14 +370,24 @@ impl SettingsWindow {
                         ui.indent("module_pages", |ui| {
                             for (info, _) in modules_sorted(st).into_iter().filter(|(m, on)| *on && MODULE_PAGES.contains(&m.id)) {
                                 let page = Section::Module(info.id);
-                                if crate::theme::list_row(ui, self.section == Some(page), tr(info.name), false).clicked() {
+                                let on = self.section == Some(page);
+                                if crate::theme::list_row(ui, on, tr(info.name), !on).clicked() {
                                     self.section = Some(page);
                                     self.capturing = None;
                                 }
                             }
                         });
                     });
-                    ui.add(egui::Separator::default().vertical().spacing(crate::theme::space::L));
+                    let m = crate::theme::MARGIN;
+                    let right = column.response.rect.right() + crate::theme::space::L;
+                    let rect = egui::Rect::from_min_max(egui::pos2(content.left() - m, top - crate::theme::space::M), egui::pos2(right, content.bottom() + m));
+                    let corner = egui::CornerRadius { sw: crate::theme::radius::L as u8, ..Default::default() };
+                    let fill = ui.visuals().panel_fill;
+                    let line = ui.visuals().widgets.noninteractive.bg_stroke;
+                    let p = egui::Painter::new(ui.ctx().clone(), ui.layer_id(), ui.ctx().content_rect());
+                    p.set(bg, egui::Shape::Vec(vec![egui::Shape::rect_filled(rect, corner, fill), egui::Shape::line_segment([rect.right_top(), rect.right_bottom()], line)]));
+                    let gap = 2.0 * crate::theme::space::L;
+                    ui.add_space(gap);
                     let page = || crate::ui::Scroll::vertical().auto_shrink([false, false]);
                     ui.vertical(|ui| match self.section.unwrap_or(Section::General) {
                         Section::General => {
@@ -788,7 +873,7 @@ impl SettingsWindow {
             out.push(Out::SetMyRules(rules));
         }
         ui.add_space(crate::theme::space::M);
-        egui::CollapsingHeader::new(tr("My MapCSS")).id_salt("custom_mapcss").show(ui, |ui| {
+        crate::ui::fold(ui, "settings.custom_mapcss", tr("My MapCSS"), |ui| {
             ui.horizontal(|ui| {
                 ui.label(crate::theme::hint(tr("JOSM tag checker MapCSS")));
                 crate::theme::info(ui, tr("Rules written by hand, in JOSM's tag checker MapCSS (throwWarning, fixAdd…)."));
@@ -806,13 +891,11 @@ impl SettingsWindow {
     }
 
     fn keymap(&mut self, ui: &mut egui::Ui, keys: &mut Keymap, st: &State, out: &mut Vec<Out>) {
-        ui.horizontal(|ui| {
-            ui.label(tr("Shortcuts like"));
-            let mut josm = st.keymap_preset == "josm";
-            if crate::theme::switch(ui, &mut josm, "Mapache", "JOSM").on_hover_text(crate::i18n::trf("JOSM's keys for the commands both editors have ({multipolygon} multipolygon, 1 and 3 zoom, {download} download…). Your own changes stay on top", &[("multipolygon", &icons::shortcut("Cmd+B")), ("download", &icons::shortcut("Cmd+Shift+Down"))])).changed() {
-                out.push(Out::SetKeymapPreset(if josm { "josm" } else { "mapache" }));
-            }
-        });
+        let mut josm = st.keymap_preset == "josm";
+        let about = crate::i18n::trf("JOSM's keys for the commands both editors have ({multipolygon} multipolygon, 1 and 3 zoom, {download} download…). Your own changes stay on top", &[("multipolygon", &icons::shortcut("Cmd+B")), ("download", &icons::shortcut("Cmd+Shift+Down"))]);
+        if crate::ui::setting_row(ui, tr("Shortcuts like"), Some(&about), |ui| crate::ui::either(ui, &mut josm, "Mapache", "JOSM").changed()) {
+            out.push(Out::SetKeymapPreset(if josm { "josm" } else { "mapache" }));
+        }
         ui.add_space(crate::theme::space::M);
         ui.horizontal(|ui| {
             crate::ui::search_field(ui, &mut self.search, tr("Search commands or keys"), crate::ui::width::INPUT_MD);
@@ -1038,7 +1121,7 @@ impl SettingsWindow {
         let mut add = false;
         ui.horizontal(|ui| {
             let shown = st.servers.iter().find(|s| s.key == self.add_server).map(|s| s.name.clone()).unwrap_or_default();
-            egui::ComboBox::from_id_salt("add_account_server").selected_text(shown).show_ui(ui, |ui| {
+            crate::ui::select("add_account_server").selected_text(shown).show_ui(ui, |ui| {
                 for s in &st.servers {
                     ui.selectable_value(&mut self.add_server, s.key.clone(), icons::with(s.icon, &s.name));
                 }
@@ -1077,19 +1160,21 @@ impl SettingsWindow {
             Some(i) if !self.overpass_other => public[i].0.to_string(),
             _ => tr("Other…").to_string(),
         };
-        egui::ComboBox::from_id_salt("overpass_instance").selected_text(shown).width(crate::theme::ROW * 12.0).show_ui(ui, |ui| {
-            for (i, (name, endpoint)) in public.iter().enumerate() {
-                let on = picked == Some(i) && !self.overpass_other;
-                if ui.selectable_label(on, *name).on_hover_text(*endpoint).clicked() {
-                    self.overpass_other = false;
-                    if !on {
-                        out.push(Out::SetOverpass(if i == 0 { String::new() } else { endpoint.to_string() }));
+        crate::ui::setting_row(ui, tr("Instance"), None, |ui| {
+            crate::ui::select("overpass_instance").selected_text(shown).width(crate::theme::ROW * 10.0).show_ui(ui, |ui| {
+                for (i, (name, endpoint)) in public.iter().enumerate() {
+                    let on = picked == Some(i) && !self.overpass_other;
+                    if ui.selectable_label(on, *name).on_hover_text(*endpoint).clicked() {
+                        self.overpass_other = false;
+                        if !on {
+                            out.push(Out::SetOverpass(if i == 0 { String::new() } else { endpoint.to_string() }));
+                        }
                     }
                 }
-            }
-            if ui.selectable_label(other, tr("Other…")).on_hover_text(tr("Another address, such as your own instance")).clicked() {
-                self.overpass_other = true;
-            }
+                if ui.selectable_label(other, tr("Other…")).on_hover_text(tr("Another address, such as your own instance")).clicked() {
+                    self.overpass_other = true;
+                }
+            });
         });
         if other {
             ui.add_space(space::S);
@@ -1109,9 +1194,8 @@ impl SettingsWindow {
                 crate::ui::notice_raw(ui, crate::ui::Status::Error, tr("An Overpass address starts with https:// (or http://)"));
             }
         }
-        ui.add_space(space::M);
         let mut fallback = st.overpass_fallback;
-        if ui.checkbox(&mut fallback, tr("If it's busy, try the other public instances")).on_hover_text(tr("Off, queries go only to the instance chosen here (Try another instance still asks the next one)")).changed() {
+        if crate::ui::setting_toggle(ui, &mut fallback, tr("If it's busy, try the other public instances"), Some(tr("Off, queries go only to the instance chosen here (Try another instance still asks the next one)"))) {
             out.push(Out::SetOverpassFallback(fallback));
         }
         self.overpass_probes(ui, &current, out);
@@ -1201,89 +1285,71 @@ fn colors(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     };
     let accent = st.accent.unwrap_or(crate::theme::ACCENT);
     let link = st.link.unwrap_or_else(|| crate::theme::default_link(!ui.visuals().dark_mode));
-    crate::ui::form_grid(ui, "ui_colors", |ui| {
-        if SHOW_ACCENT {
-        ui.label(tr("Highlight"));
-        ui.horizontal(|ui| {
+    if SHOW_ACCENT {
+        crate::ui::setting_row(ui, tr("Highlight"), Some(tr("The highlight marks what is selected or on; text over it turns dark or white to stay readable.")), |ui| {
             let mut c = accent;
             if egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c, egui::widgets::color_picker::Alpha::Opaque).changed() {
                 out.push(Out::SetAccent(Some(c)));
             }
-            ui.add_space(crate::theme::space::S);
             for rgb in READY {
                 let c = crate::theme::rgb(rgb);
                 if swatch(ui, c, c == accent) && c != accent {
                     out.push(Out::SetAccent(Some(c)));
                 }
             }
-            if ui.add_enabled(st.accent.is_some(), egui::Button::new(tr("Default"))).on_hover_text(tr("The logo's yellow")).clicked() {
+            if ui.add_enabled(st.accent.is_some(), egui::Button::new(RichText::new(tr("Default")).color(crate::ui::color::ink_tertiary(ui))).frame_when_inactive(false)).on_hover_text(tr("The logo's yellow")).clicked() {
                 out.push(Out::SetAccent(None));
             }
         });
-        ui.end_row();
-        }
-        ui.label(tr("Links"));
-        ui.horizontal(|ui| {
-            let mut c = link;
-            if egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c, egui::widgets::color_picker::Alpha::Opaque).changed() {
-                out.push(Out::SetLink(Some(c)));
-            }
-            ui.add_space(crate::theme::space::S);
-            ui.hyperlink_to(tr("Example link"), "https://www.openstreetmap.org");
-            if ui.add_enabled(st.link.is_some(), egui::Button::new(tr("Default"))).on_hover_text(tr("Each theme's own blue")).clicked() {
-                out.push(Out::SetLink(None));
-            }
-        });
-        ui.end_row();
-    });
-    if SHOW_ACCENT {
-        ui.label(crate::theme::hint(tr("The highlight marks what is selected or on; text over it turns dark or white to stay readable.")));
     }
+    crate::ui::setting_row(ui, tr("Link color"), Some(tr("Links in panels and windows")), |ui| {
+        let mut c = link;
+        if egui::widgets::color_picker::color_edit_button_srgba(ui, &mut c, egui::widgets::color_picker::Alpha::Opaque).changed() {
+            out.push(Out::SetLink(Some(c)));
+        }
+        if ui.add_enabled(st.link.is_some(), egui::Button::new(RichText::new(tr("Default")).color(crate::ui::color::ink_tertiary(ui))).frame_when_inactive(false)).on_hover_text(tr("Each theme's own blue")).clicked() {
+            out.push(Out::SetLink(None));
+        }
+    });
 }
 
 const TRANSLATING_URL: &str = "https://github.com/oxcar/mapache/blob/main/CONTRIBUTING.md#translations";
 
 fn general(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
-    crate::theme::group_title(ui, tr("Theme"), Some(tr("The map has its own style (Map section).")));
-    crate::ui::segments(ui, |s| {
-        for (id, icon, label) in [("dark", "moon", tr("Dark")), ("light", "sun", tr("Light")), ("system", "sun-moon", tr("System"))] {
-            let on = crate::theme::theme_preference(st.ui_theme) == crate::theme::theme_preference(id);
-            let b = s.add(on, icons::with(icon, label));
-            let b = if id == "system" { b.on_hover_text(tr("Dark or light as the computer is set, changing when it does")) } else { b };
-            if b.clicked() {
-                out.push(Out::SetTheme(id));
+    crate::theme::group_title(ui, tr("Appearance"), None);
+    crate::ui::setting_row(ui, tr("Theme"), Some(tr("The map has its own style (Map section).")), |ui| {
+        crate::ui::segments(ui, |s| {
+            for (id, icon, label) in [("dark", "moon", tr("Dark")), ("light", "sun", tr("Light")), ("system", "sun-moon", tr("System"))] {
+                let on = crate::theme::theme_preference(st.ui_theme) == crate::theme::theme_preference(id);
+                let b = s.add(on, icons::with(icon, label));
+                let b = if id == "system" { b.on_hover_text(tr("Dark or light as the computer is set, changing when it does")) } else { b };
+                if b.clicked() {
+                    out.push(Out::SetTheme(id));
+                }
             }
-        }
+        });
     });
-    ui.add_space(crate::theme::space::M);
     colors(ui, st, out);
     crate::theme::group_gap(ui);
-    crate::theme::group_title(ui, tr("Language"), Some(tr("Menus, panels, tools, presets and messages. Rules downloaded from JOSM keep their own wording.")));
+    crate::theme::group_title(ui, tr("Language"), None);
     let languages: Vec<(&'static str, String)> = crate::i18n::languages().iter().map(|l| (l.code.as_str(), if l.percent < 100 { format!("{} · {} %", l.name, l.percent) } else { l.name.clone() })).collect();
-    if let Some(code) = crate::ui::segmented_pick(ui, crate::i18n::current(), &languages) {
-        out.push(Out::SetLanguage(code));
-    }
-    ui.add_space(crate::theme::space::M);
-    ui.hyperlink_to(icons::with("languages", tr("Help us translate Mapache")), TRANSLATING_URL)
-        .on_hover_text(tr("How to translate it, in the contributing guide"));
+    crate::ui::setting_row(ui, tr("Interface language"), Some(tr("Menus, panels, tools, presets and messages. Rules downloaded from JOSM keep their own wording.")), |ui| {
+        if let Some(code) = crate::ui::segmented_pick(ui, crate::i18n::current(), &languages) {
+            out.push(Out::SetLanguage(code));
+        }
+    });
+    ui.add_space(crate::theme::space::S);
+    crate::ui::web_link_small(ui, tr("Help us translate Mapache"), TRANSLATING_URL).on_hover_text(tr("How to translate it, in the contributing guide"));
     crate::theme::group_gap(ui);
-    crate::theme::group_title(ui, tr("Help"), None);
+    crate::theme::group_title(ui, tr("Help and updates"), None);
     let mut on = st.mode_help;
-    ui.horizontal(|ui| {
-        if ui.checkbox(&mut on, tr("Show what to do in a map mode, over the map")).changed() {
-            out.push(Out::SetModeHelp(on));
-        }
-        crate::theme::info(ui, tr("In drawing, building mode, a new note, an area to download and the modules' tools on the map (cutting a building, moving a sidewalk…), a blue tag at the top of the map says what each click does and how to leave."));
-    });
-    crate::theme::group_gap(ui);
-    crate::theme::group_title(ui, tr("Updates"), None);
+    if crate::ui::setting_toggle(ui, &mut on, tr("Hints over the map"), Some(tr("In drawing, building mode, a new note, an area to download and the modules' tools on the map (cutting a building, moving a sidewalk…), a blue tag at the top of the map says what each click does and how to leave."))) {
+        out.push(Out::SetModeHelp(on));
+    }
     let mut on = st.check_updates;
-    ui.horizontal(|ui| {
-        if ui.checkbox(&mut on, tr("Tell me in the start window when a new version is out")).changed() {
-            out.push(Out::SetCheckUpdates(on));
-        }
-        crate::theme::info(ui, tr("Mapache asks GitHub each time it opens, in the start window, and again 6 hours later if it stays open. It sends nothing but its version."));
-    });
+    if crate::ui::setting_toggle(ui, &mut on, tr("New versions in the start window"), Some(tr("Mapache asks GitHub each time it opens, in the start window, and again 6 hours later if it stays open. It sends nothing but its version."))) {
+        out.push(Out::SetCheckUpdates(on));
+    }
     crate::theme::group_gap(ui);
     at_start(ui, st, out);
 }
@@ -1291,12 +1357,9 @@ fn general(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
 fn tagging_help(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     crate::theme::group_title(ui, tr("Tagging help"), None);
     let mut on = st.tag_hints;
-    ui.horizontal(|ui| {
-        if ui.checkbox(&mut on, tr("Suggest what all of OSM uses (taginfo) and warn about outdated tags (OSM wiki)")).changed() {
-            out.push(Out::SetTagHints(on));
-        }
-        crate::theme::info(ui, tr("Only the keys and values you type are sent; names, addresses and other free text never are. Without it, suggestions come from the loaded data and the presets."));
-    });
+    if crate::ui::setting_toggle(ui, &mut on, tr("Suggest what all of OSM uses (taginfo) and warn about outdated tags (OSM wiki)"), Some(tr("Only the keys and values you type are sent; names, addresses and other free text never are. Without it, suggestions come from the loaded data and the presets."))) {
+        out.push(Out::SetTagHints(on));
+    }
     ui.add_space(crate::theme::space::M);
     let off = crate::tag_hints::offline_status();
     match (&off.working, &off.data_until) {
@@ -1335,12 +1398,9 @@ fn tagging_help(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
 fn remote_control(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     crate::theme::group_title(ui, tr("Remote control"), None);
     let mut on = st.remote_on;
-    ui.horizontal(|ui| {
-        if ui.checkbox(&mut on, tr("Open “Edit in JOSM” links in Mapache (port 8111)")).changed() {
-            out.push(Out::SetRemote(on));
-        }
-        crate::theme::info(ui, tr("openstreetmap.org, Osmose, MapRoulette and other tools send these links to the editor on your computer; Mapache loads the area or objects from openstreetmap.org."));
-    });
+    if crate::ui::setting_toggle(ui, &mut on, tr("Open “Edit in JOSM” links in Mapache (port 8111)"), Some(tr("openstreetmap.org, Osmose, MapRoulette and other tools send these links to the editor on your computer; Mapache loads the area or objects from openstreetmap.org."))) {
+        out.push(Out::SetRemote(on));
+    }
     if let (true, Some(e)) = (st.remote_on, st.remote_error) {
         crate::ui::notice_raw(ui, crate::ui::Status::Warning, &trf("Not listening: {error}. Is JOSM open? Close it and turn this off and on.", &[("error", &e)]));
     }
@@ -1410,11 +1470,10 @@ fn module_pills(ui: &mut egui::Ui, st: &State, info: &mapache_editor::module::Mo
 
 fn module_page(ui: &mut egui::Ui, id: &str, st: &State, out: &mut Vec<Out>) {
     let Some((info, enabled)) = st.editor.modules().find(|(m, _)| m.id == id) else { return };
-    ui.horizontal(|ui| {
+    crate::theme::panel_title_with(ui, |ui| {
         ui.label(crate::theme::strong(tr(info.name), crate::theme::size::TITLE));
         crate::theme::info(ui, tr(info.description));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| module_pills(ui, st, &info, enabled));
-    });
+    }, |ui| module_pills(ui, st, &info, enabled));
     ui.add_space(crate::theme::space::M);
     if !enabled {
         ui.label(crate::theme::hint(tr("It's off. Turn it on in Modules to change its options.")));
@@ -1653,13 +1712,11 @@ fn packs(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>, confirm: &mut Option
                 }
             }
             if !p.report.is_empty() {
-                egui::CollapsingHeader::new(crate::theme::hint(trn("{n} note on its conversion", "{n} notes on its conversion", p.report.len())))
-                    .id_salt(("pack_report", &p.id))
-                    .show(ui, |ui| {
-                        for line in &p.report {
-                            ui.label(crate::theme::hint(line));
-                        }
-                    });
+                crate::ui::fold(ui, &format!("settings.pack_report.{}", p.id), crate::theme::hint(trn("{n} note on its conversion", "{n} notes on its conversion", p.report.len())), |ui| {
+                    for line in &p.report {
+                        ui.label(crate::theme::hint(line));
+                    }
+                });
             }
         });
     }
@@ -1722,8 +1779,7 @@ fn packs(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>, confirm: &mut Option
 }
 
 fn driving_side(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
-    ui.horizontal(|ui| {
-        ui.label(tr("Traffic drives on"));
+    crate::ui::setting_row(ui, tr("Traffic drives on"), None, |ui| {
         if let Some(v) = crate::ui::segmented_pick(ui, st.driving_side, &[("", tr("Side of the place")), ("right", tr("Right")), ("left", tr("Left"))]) {
             out.push(Out::SetDrivingSide(v.to_string()));
         }
@@ -1731,8 +1787,7 @@ fn driving_side(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
 }
 
 fn centre_colour(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
-    ui.horizontal(|ui| {
-        ui.label(tr("Center lines"));
+    crate::ui::setting_row(ui, tr("Center lines"), None, |ui| {
         if let Some(v) = crate::ui::segmented_pick(ui, st.centre_colour, &[("", tr("Color of the place")), ("white", crate::i18n::trc("centre line", "White")), ("yellow", crate::i18n::trc("centre line", "Yellow"))]) {
             out.push(Out::SetCentreColour(v.to_string()));
         }
@@ -1743,43 +1798,31 @@ pub const LANES_ARROW_EVERY: std::ops::RangeInclusive<u16> = 20..=200;
 
 fn lanes_drawing(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     let mut o = st.lanes.clone();
-    ui.add_space(crate::theme::space::S);
-    ui.horizontal(|ui| {
-        ui.label(tr("Draw lanes from"));
-        // TRANSLATORS: from how close roads are drawn with their lanes.
+    // TRANSLATORS: from how close roads are drawn with their lanes.
+    crate::ui::setting_row(ui, tr("Draw lanes from"), Some(tr("How close you zoom in before roads are drawn with their lanes. Farther shows more of them, and takes longer to draw.")), |ui| {
         if let Some(v) = crate::ui::segmented_pick(ui, o.zoom.as_str(), &[("closer", tr("Closer")), ("", tr("Usual")), ("farther", tr("Farther"))]) {
             o.zoom = v.to_string();
         }
-        crate::theme::info(ui, tr("How close you zoom in before roads are drawn with their lanes. Farther shows more of them, and takes longer to draw."));
     });
-    ui.horizontal(|ui| {
-        ui.checkbox(&mut o.repeat_arrows, tr("Repeat turn arrows along the road"));
-        ui.add_enabled_ui(o.repeat_arrows, |ui| {
+    crate::ui::setting_check(ui, &mut o.repeat_arrows, tr("Repeat turn arrows along the road"), Some(tr("A lane that turns has its arrow again along the road, evenly, about this often, so you see where it starts. When off, it has one arrow before the road's end.")), |ui| {
+        ui.horizontal(|ui| {
             // TRANSLATORS: "Repeat turn arrows along the road" every … m.
             ui.label(tr("every"));
             ui.add(crate::theme::Number::new(&mut o.arrow_every).range(LANES_ARROW_EVERY).suffix(" m"));
         });
-        crate::theme::info(ui, tr("A lane that turns has its arrow again along the road, evenly, about this often, so you see where it starts. When off, it has one arrow before the road's end."));
     });
-    ui.horizontal(|ui| {
-        ui.checkbox(&mut o.sign_lines, tr("Stop lines at signals, stops and give ways along the road"));
-        crate::theme::info(ui, tr("Worked out from the signal or sign and the road's direction, only when it's clear. Those where lanes come into a junction are always drawn."));
-    });
-    crate::ui::FormGrid::new("lanes_colours").tight().show(ui, |ui| {
-        for (name, slot, usual) in [(tr("Bus lanes"), &mut o.bus, crate::lanes_ui::BUS_RED), (tr("Bike lanes"), &mut o.bike, crate::lanes_ui::BIKE_GREEN)] {
-            ui.label(name);
-            ui.horizontal(|ui| {
-                let mut c = slot.unwrap_or([usual.r(), usual.g(), usual.b()]);
-                if ui.color_edit_button_srgb(&mut c).changed() {
-                    *slot = Some(c);
-                }
-                if slot.is_some() && ui.button(tr("Usual color")).clicked() {
-                    *slot = None;
-                }
-            });
-            ui.end_row();
-        }
-    });
+    crate::ui::setting_toggle(ui, &mut o.sign_lines, tr("Stop lines at signals, stops and give ways along the road"), Some(tr("Worked out from the signal or sign and the road's direction, only when it's clear. Those where lanes come into a junction are always drawn.")));
+    for (name, slot, usual) in [(tr("Bus lanes"), &mut o.bus, crate::lanes_ui::BUS_RED), (tr("Bike lanes"), &mut o.bike, crate::lanes_ui::BIKE_GREEN)] {
+        crate::ui::setting_row(ui, name, None, |ui| {
+            let mut c = slot.unwrap_or([usual.r(), usual.g(), usual.b()]);
+            if ui.color_edit_button_srgb(&mut c).changed() {
+                *slot = Some(c);
+            }
+            if slot.is_some() && ui.button(tr("Usual color")).clicked() {
+                *slot = None;
+            }
+        });
+    }
     if o != st.lanes {
         out.push(Out::SetLanes(o));
     }
@@ -1826,48 +1869,28 @@ fn road_widths(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
 fn mouse(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     crate::theme::group_title(ui, tr("Mouse and trackpad"), None);
     let (shift, alt, cmd) = (icons::shortcut("Shift"), icons::shortcut("Alt"), icons::shortcut("Cmd"));
-    crate::ui::form_grid(ui, "mouse_settings", |ui| {
-        ui.horizontal(|ui| {
-            ui.label(tr("Drag on empty map"));
-            crate::theme::info(ui, crate::i18n::trf("Either way, {shift} + drag selects with a box and {alt} + drag with a lasso; dragging an object moves it; the right or middle button, or Space + drag, move the map.", &[("shift", &shift), ("alt", &alt)]));
-        });
-        let mut pans = st.drag_pans;
-        if crate::theme::switch(ui, &mut pans, tr("Select"), tr("Move the map")).changed() {
-            out.push(Out::SetDragPans(pans));
-        }
-        ui.end_row();
-        ui.horizontal(|ui| {
-            ui.label(tr("Two fingers on a trackpad"));
-            crate::theme::info(ui, crate::i18n::trf("Pinching zooms, and so does {cmd} + scrolling. A trackpad that scrolls in steps, as a mouse wheel does, can't be told apart from one, so it zooms.", &[("cmd", &cmd)]));
-        });
-        let mut pad = st.pad_pans;
-        if crate::theme::switch(ui, &mut pad, tr("Zoom"), tr("Move the map")).changed() {
-            out.push(Out::SetPadPans(pad));
-        }
-        ui.end_row();
-        ui.horizontal(|ui| {
-            ui.label(tr("Scrolling"));
-            crate::theme::info(ui, tr("Moving or zooming the map by scrolling (two fingers, a mouse wheel) goes the way the system scrolls, as macOS's Natural scrolling has it. Reversed, it goes the other way on the map only. Pinching isn't reversed."));
-        });
-        let mut reversed = st.scroll_reversed;
-        if ui.checkbox(&mut reversed, tr("Reverse the direction on the map")).changed() {
-            out.push(Out::SetScrollReversed(reversed));
-        }
-        ui.end_row();
-        ui.horizontal(|ui| {
-            ui.label(tr("Long drags"));
-            crate::theme::info(ui, tr("A drag that moves a point or the selection farther than this asks before moving it: usually a point grabbed when the map was meant to move."));
-        });
-        let (mut on, mut meters) = st.far_drag;
-        ui.horizontal(|ui| {
-            let mut changed = ui.checkbox(&mut on, tr("Ask when a drag moves something more than")).changed();
-            changed |= ui.add_enabled(on, crate::theme::Number::new(&mut meters).range(10.0..=10_000.0).step(10.0).speed(1.0).fixed_decimals(0).suffix(" m")).changed();
-            if changed {
-                out.push(Out::SetFarDrag(on, meters));
-            }
-        });
-        ui.end_row();
+    let mut pans = st.drag_pans;
+    let about = crate::i18n::trf("Either way, {shift} + drag selects with a box and {alt} + drag with a lasso; dragging an object moves it; the right or middle button, or Space + drag, move the map.", &[("shift", &shift), ("alt", &alt)]);
+    if crate::ui::setting_row(ui, tr("Drag on empty map"), Some(&about), |ui| crate::ui::either(ui, &mut pans, tr("Select"), tr("Move the map")).changed()) {
+        out.push(Out::SetDragPans(pans));
+    }
+    let mut pad = st.pad_pans;
+    let about = crate::i18n::trf("Pinching zooms, and so does {cmd} + scrolling. A trackpad that scrolls in steps, as a mouse wheel does, can't be told apart from one, so it zooms.", &[("cmd", &cmd)]);
+    if crate::ui::setting_row(ui, tr("Two fingers on a trackpad"), Some(&about), |ui| crate::ui::either(ui, &mut pad, tr("Zoom"), tr("Move the map")).changed()) {
+        out.push(Out::SetPadPans(pad));
+    }
+    let mut reversed = st.scroll_reversed;
+    if crate::ui::setting_toggle(ui, &mut reversed, tr("Reverse scrolling on the map"), Some(tr("Moving or zooming the map by scrolling (two fingers, a mouse wheel) goes the way the system scrolls, as macOS's Natural scrolling has it. Reversed, it goes the other way on the map only. Pinching isn't reversed."))) {
+        out.push(Out::SetScrollReversed(reversed));
+    }
+    let (mut on, mut meters) = st.far_drag;
+    let (flipped, typed) = crate::ui::setting_check(ui, &mut on, tr("Ask before long drags"), Some(tr("A drag that moves a point or the selection farther than this asks before moving it: usually a point grabbed when the map was meant to move.")), |ui| {
+        ui.add(crate::theme::Number::new(&mut meters).range(10.0..=10_000.0).step(10.0).speed(1.0).fixed_decimals(0).suffix(" m")).changed()
     });
+    let changed = flipped || typed;
+    if changed {
+        out.push(Out::SetFarDrag(on, meters));
+    }
 }
 
 fn map(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
@@ -1946,19 +1969,13 @@ fn map(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
 fn at_start(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     crate::theme::group_title(ui, tr("At start"), None);
     let mut layer = st.start_layer;
-    ui.horizontal(|ui| {
-        if ui.checkbox(&mut layer, tr("An empty layer to draw on")).changed() {
-            out.push(Out::SetStartLayer(layer));
-        }
-        crate::theme::info(ui, tr("When Mapache opens with no file, and for a new session; it gives way to the first file opened while it is still empty."));
-    });
+    if crate::ui::setting_toggle(ui, &mut layer, tr("An empty layer to draw on"), Some(tr("When Mapache opens with no file, and for a new session; it gives way to the first file opened while it is still empty."))) {
+        out.push(Out::SetStartLayer(layer));
+    }
     let mut start = st.start_window;
-    ui.horizontal(|ui| {
-        if ui.checkbox(&mut start, tr("The start window")).changed() {
-            out.push(Out::SetStartWindow(start));
-        }
-        crate::theme::info(ui, tr("Recent files and downloads, picking up where you left off, a tip; also in Help → Start Window. Unsaved edits to recover are offered either way."));
-    });
+    if crate::ui::setting_toggle(ui, &mut start, tr("The start window"), Some(tr("Recent files and downloads, picking up where you left off, a tip; also in Help → Start Window. Unsaved edits to recover are offered either way."))) {
+        out.push(Out::SetStartWindow(start));
+    }
 }
 
 fn style_options_ui(ui: &mut egui::Ui, id: &str, title: &str, opts: &[mapache_render::mapcss::StyleSetting], values: &mut std::collections::BTreeMap<String, bool>) -> bool {
@@ -2080,7 +2097,7 @@ fn severity_combo(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debu
         Some(s) => sev_label(severity_name(Some(s))),
     };
     let mut picked = set;
-    egui::ComboBox::from_id_salt(salt).width(90.0).selected_text(label(set)).show_ui(ui, |ui| {
+    crate::ui::select(salt).width(90.0).selected_text(label(set)).show_ui(ui, |ui| {
         for s in [None, Some(S::Error), Some(S::Warning), Some(S::Info)] {
             ui.selectable_value(&mut picked, s, label(s));
         }

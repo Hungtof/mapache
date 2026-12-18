@@ -68,7 +68,7 @@ off.
 ### Update checks
 
 Mapache can check for new releases automatically. This is off by default;
-turn it on in **Settings → General → Updates** or click **Tell me about
+turn it on in **Settings → General → Help and updates** or click **Tell me about
 new versions** at the top of the Start Window. When enabled, Mapache
 checks GitHub on startup (and again after 6 hours if you reopen the Start
 Window from the Help menu), sending only its own version number, and

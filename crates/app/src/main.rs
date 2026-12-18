@@ -4316,7 +4316,7 @@ impl eframe::App for App {
                 let open3d = self.view3d.open;
                 if self.editor.has_3d() {
                     let tip = key_tip(tr("3D view around the selection (or the map's middle)"), "app.buildings_3d");
-                    let b = theme::toolbar_button("box").selected(open3d);
+                    let b = theme::toolbar_toggle("box", open3d);
                     if ui.add(b).on_hover_text(&tip).clicked() {
                         if open3d {
                             self.view3d.open = false;
@@ -4329,7 +4329,7 @@ impl eframe::App for App {
                     let open = self.shapes_win.open;
                     let to_edit = self.has_shape_areas() && !(open && *self.shapes_win.sources() == *self.shape_areas());
                     let tip = if to_edit { tr("Edit the selection precisely") } else { tr("Precision shapes") };
-                    let b = theme::toolbar_button("drafting-compass").selected(open);
+                    let b = theme::toolbar_toggle("drafting-compass", open);
                     if ui.add(b).on_hover_text(tip).clicked() {
                         if to_edit {
                             calls.push(ActionCall::new("shapes.edit", json!({ "ids": *self.shape_areas() })));
@@ -4343,7 +4343,7 @@ impl eframe::App for App {
                 if self.notes.added && self.notes.enabled {
                     group(ui);
                     let placing = self.map.placing_note;
-                    let b = theme::toolbar_button("message-square-plus").selected(placing);
+                    let b = theme::toolbar_toggle("message-square-plus", placing);
                     if ui.add(b).on_hover_text(key_tip(tr("New note"), "app.new_note")).clicked() {
                         if placing {
                             self.map.placing_note = false;
@@ -4758,7 +4758,7 @@ impl eframe::App for App {
                                         Some(((k, _, _), Err(e))) if self.hovered_tool.as_deref() == Some(id.as_str()) && k.split('|').next() == Some(id.as_str()) => Some(i18n::tr_msg(e)),
                                         _ => None,
                                     };
-                                    let b = theme::toolbar_button(icon).selected(adjusting.as_ref() == Some(id));
+                                    let b = theme::toolbar_toggle(icon, adjusting.as_ref() == Some(id));
                                     let r = ui.add(b).on_hover_ui(|ui| {
                                         ui.set_max_width(crate::ui::width::INPUT_MD);
                                         ui.horizontal(|ui| {
@@ -4813,7 +4813,7 @@ impl eframe::App for App {
                     ui.horizontal(|ui| {
                         ui.label(icons::with("square-dashed", &size));
                         let configured = self.settings.server();
-                        egui::ComboBox::from_id_salt("download_from").selected_text(icons::with(servers::icon(&from), &servers::label(&from))).show_ui(ui, |ui| {
+                        crate::ui::select("download_from").selected_text(icons::with(servers::icon(&from), &servers::label(&from))).show_ui(ui, |ui| {
                             for s in servers::of_mode(&configured) {
                                 if ui.selectable_label(from.web == s.web, servers::label(&s)).clicked() {
                                     self.download_from = Some(s.key());
@@ -4952,7 +4952,7 @@ impl eframe::App for App {
                             if along.clicked() {
                                 app_cmds.push("app.download_along_selected");
                             }
-                            egui::ComboBox::from_id_salt("along_width").width(72.0).selected_text(format!("{} m", self.along_width)).show_ui(ui, |ui| {
+                            crate::ui::select("along_width").width(72.0).selected_text(format!("{} m", self.along_width)).show_ui(ui, |ui| {
                                 for w in [25.0, 50.0, 100.0, 250.0, 500.0, 1000.0] {
                                     ui.selectable_value(&mut self.along_width, w, format!("{w} m"));
                                 }

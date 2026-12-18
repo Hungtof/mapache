@@ -12,6 +12,9 @@ pub mod space {
 
 pub const MARGIN: f32 = space::L;
 pub const ROW: f32 = 24.0;
+pub const CHIP: f32 = 22.0;
+
+pub const CHIP_RADIUS: f32 = 4.0;
 pub const ROW_RADIUS: f32 = radius::M;
 
 #[allow(dead_code)]
@@ -19,8 +22,10 @@ pub mod size {
     pub const MICRO: f32 = 10.0;
     pub const SMALL: f32 = 11.5;
     pub const MONO: f32 = 12.0;
+    pub const LABEL: f32 = 12.5;
     pub const BODY: f32 = 13.0;
     pub const SECTION: f32 = 13.0;
+    pub const CAPS: f32 = 11.0;
     pub const TITLE: f32 = 15.0;
     pub const ROW_ICON: f32 = 14.0;
     pub const ICON: f32 = 15.0;
@@ -30,8 +35,8 @@ pub mod size {
 pub mod radius {
     pub const XS: f32 = 2.0;
     pub const S: f32 = 3.0;
-    pub const M: f32 = 4.0;
-    pub const L: f32 = 6.0;
+    pub const M: f32 = 5.0;
+    pub const L: f32 = 8.0;
     pub const PILL: f32 = 999.0;
 }
 
@@ -103,15 +108,15 @@ pub mod color {
     }
 
     pub fn border_subtle(ui: &egui::Ui) -> Color32 {
-        if ui.visuals().dark_mode { Color32::from_gray(58) } else { Color32::from_gray(205) }
+        if ui.visuals().dark_mode { Color32::from_rgb(54, 54, 60) } else { Color32::from_rgb(228, 228, 231) }
     }
 
     pub fn border_default(ui: &egui::Ui) -> Color32 {
-        if ui.visuals().dark_mode { Color32::from_gray(120) } else { Color32::from_gray(170) }
+        if ui.visuals().dark_mode { Color32::from_rgb(78, 78, 86) } else { Color32::from_rgb(180, 180, 188) }
     }
 
     pub fn border_strong(ui: &egui::Ui) -> Color32 {
-        if ui.visuals().dark_mode { Color32::from_gray(130) } else { Color32::from_gray(140) }
+        if ui.visuals().dark_mode { Color32::from_rgb(110, 110, 118) } else { Color32::from_rgb(140, 140, 148) }
     }
 
     pub fn border_emphasis(ui: &egui::Ui) -> Color32 {
@@ -130,6 +135,14 @@ pub mod color {
         ui.visuals().weak_text_color()
     }
 
+    pub fn ink_tertiary(ui: &egui::Ui) -> Color32 {
+        if ui.visuals().dark_mode { Color32::from_rgb(130, 130, 139) } else { Color32::from_rgb(107, 107, 116) }
+    }
+
+    pub fn row_hover(ui: &egui::Ui) -> Color32 {
+        if ui.visuals().dark_mode { Color32::from_rgb(31, 31, 35) } else { Color32::from_rgb(244, 244, 246) }
+    }
+
     pub fn ink_on_accent(ui: &egui::Ui) -> Color32 {
         ink_on(ui.visuals().selection.bg_fill)
     }
@@ -140,6 +153,13 @@ pub mod color {
 
     pub fn accent_fill(ui: &egui::Ui) -> Color32 {
         ui.visuals().selection.bg_fill
+    }
+
+    pub fn accent_edge(ui: &egui::Ui) -> egui::Stroke {
+        let fill = ui.visuals().selection.bg_fill;
+        let [r, g, b, _] = fill.to_array();
+        let dark_fill = (r as u32 + g as u32 + b as u32) < 3 * 48;
+        if ui.visuals().dark_mode && dark_fill { egui::Stroke::new(1.0, Color32::from_white_alpha(36)) } else { egui::Stroke::NONE }
     }
 
     pub fn accent_soft(ui: &egui::Ui) -> Color32 {
@@ -249,6 +269,7 @@ pub fn ink_on(fill: Color32) -> Color32 {
     if lum > 0.18 { Color32::from_rgb(0x1d, 0x1d, 0x20) } else { Color32::WHITE }
 }
 
+#[cfg(test)]
 pub fn contrast(a: Color32, b: Color32) -> f32 {
     let lum = |c: Color32| {
         let l = mapache_core::colour::linear;
@@ -318,6 +339,10 @@ pub fn strong(text: impl Into<String>, size: f32) -> egui::RichText {
 
 pub fn hint(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).weak().size(size::SMALL)
+}
+
+pub fn field_label(text: impl Into<String>) -> egui::RichText {
+    egui::RichText::new(text).weak().size(size::LABEL)
 }
 
 pub fn rgb(c: [u8; 3]) -> Color32 {

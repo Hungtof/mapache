@@ -51,7 +51,7 @@ impl ReplaceWindow {
             };
             ui.horizontal(|ui| {
                 ui.label(crate::theme::hint(tr("Replace in")));
-                crate::theme::switch(ui, &mut self.keys, tr("Values"), tr("Keys"));
+                crate::ui::either(ui, &mut self.keys, tr("Values"), tr("Keys"));
             });
             ui.add_space(crate::theme::space::S);
             if !self.keys {
@@ -66,7 +66,7 @@ impl ReplaceWindow {
             ui.horizontal(|ui| {
                 ui.label(crate::theme::hint(tr("Where")));
                 ui.add_enabled_ui(has_selection, |ui| {
-                    crate::theme::switch(ui, &mut self.all, tr("Selection"), tr("All data"));
+                    crate::ui::either(ui, &mut self.all, tr("Selection"), tr("All data"));
                 });
             });
             field(ui, tr("Only objects matching (optional)"), &mut self.query, "highway type:way", true);

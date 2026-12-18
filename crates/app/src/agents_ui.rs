@@ -56,19 +56,16 @@ fn client_config(command: &str, allow: &str) -> String {
 
 fn permissions(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
     let mut on = st.on;
-    if crate::ui::option_row(ui, &mut on, tr("Let AI agents work on the currently open data"), tr("Their edits are marked as theirs, and they never upload.")) {
+    if crate::ui::setting_toggle(ui, &mut on, tr("Let AI agents work on the currently open data"), Some(tr("Their edits are marked as theirs, and they never upload."))) {
         out.push(Out::SetOn(on));
     }
 
     crate::theme::group_gap(ui);
     crate::theme::group_title(ui, tr("What agents may do"), None);
     let (mut files, mut network, mut ask) = (st.files, st.network, st.ask);
-    let mut changed = ui.checkbox(&mut files, tr("Also open and save files")).changed();
-    changed |= ui.checkbox(&mut network, tr("Also use the network (download data, look things up)")).changed();
-    ui.horizontal(|ui| {
-        changed |= ui.checkbox(&mut ask, tr("Ask before letting each agent in")).changed();
-        crate::theme::info(ui, tr("Any program on this computer that runs mapache-cli mcp gets in, with this access."));
-    });
+    let mut changed = crate::ui::setting_toggle(ui, &mut files, tr("Also open and save files"), None);
+    changed |= crate::ui::setting_toggle(ui, &mut network, tr("Also use the network (download data, look things up)"), None);
+    changed |= crate::ui::setting_toggle(ui, &mut ask, tr("Ask before letting each agent in"), Some(tr("Any program on this computer that runs mapache-cli mcp gets in, with this access.")));
     if changed {
         out.push(Out::SetAccess { files, network, ask });
     }
@@ -135,7 +132,7 @@ pub fn section(ui: &mut egui::Ui, st: &State, out: &mut Vec<Out>) {
         ui.add_space(crate::theme::space::S);
         let id = egui::Id::unique("agents_config_as_command");
         let mut as_command = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-        if crate::theme::switch(ui, &mut as_command, "JSON", tr("Command and arguments")).changed() {
+        if crate::ui::either(ui, &mut as_command, "JSON", tr("Command and arguments")).changed() {
             ui.ctx().data_mut(|d| d.insert_temp(id, as_command));
         }
         ui.add_space(crate::theme::space::S);

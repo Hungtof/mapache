@@ -128,7 +128,7 @@ pub fn show(ui: &mut egui::Ui, f: &BuildingForm, cx: &mut PanelCx) {
     let row = |ui: &mut egui::Ui, name: &str, content: &mut dyn FnMut(&mut egui::Ui)| {
         ui.horizontal_top(|ui| {
             let (r, _) = ui.allocate_exact_size(Vec2::new(label_w, crate::theme::ROW), Sense::hover());
-            ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, name, egui::TextStyle::Body.resolve(ui.style()), ui.visuals().text_color());
+            ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(crate::theme::size::LABEL), ui.visuals().weak_text_color());
             ui.vertical(|ui| content(ui));
         });
     };
@@ -152,7 +152,7 @@ pub fn show(ui: &mut egui::Ui, f: &BuildingForm, cx: &mut PanelCx) {
         if f.value("roof:direction").is_none() {
             row(ui, tr("Ridge"), &mut |ui| {
                 let mut across = f.value("roof:orientation") == Some("across");
-                if crate::theme::switch(ui, &mut across, tr("Along"), tr("Across")).on_hover_text(tr("The ridge along the building's long side, or across it")).changed() {
+                if crate::ui::either(ui, &mut across, tr("Along"), tr("Across")).on_hover_text(tr("The ridge along the building's long side, or across it")).changed() {
                     out.push(set("roof:orientation", across.then(|| "across".to_string())));
                 }
             });
@@ -247,7 +247,7 @@ fn roof_size(ui: &mut egui::Ui, f: &BuildingForm, scope: egui::Id, out: &mut Vec
     let (angle, height) = (f.value("roof:angle").is_some(), f.value("roof:height").is_some());
     let mut by_angle: bool = if height { false } else if angle { true } else { ui.data(|d| d.get_temp(id)).unwrap_or(false) };
     ui.horizontal(|ui| {
-        if crate::theme::switch(ui, &mut by_angle, tr("Height"), tr("Angle")).changed() {
+        if crate::ui::either(ui, &mut by_angle, tr("Height"), tr("Angle")).changed() {
             ui.data_mut(|d| d.insert_temp(id, by_angle));
             let other = if by_angle { "roof:height" } else { "roof:angle" };
             if f.value(other).is_some() {

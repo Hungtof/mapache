@@ -1375,7 +1375,7 @@ impl Imagery {
                 ui.add(crate::ui::TextEdit::singleline(&mut f.name).hint_text(host).desired_width(crate::ui::width::INPUT_LG));
                 ui.end_row();
                 ui.label(tr("Kind"));
-                crate::theme::switch(ui, &mut f.wms, tr("Tiles"), tr("WMS"));
+                crate::ui::either(ui, &mut f.wms, tr("Tiles"), tr("WMS"));
                 ui.end_row();
                 ui.label(tr("Up to zoom"));
                 ui.add(crate::theme::Number::new(&mut f.max_zoom).range(1..=24));

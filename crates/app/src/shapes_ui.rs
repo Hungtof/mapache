@@ -673,11 +673,11 @@ impl ShapesWindow {
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            let snap = ui.add(crate::theme::toolbar_button("magnet").selected(self.snap)).on_hover_ui(|ui| tool_tip(ui, tr("Snap"), &trf("Vertices go to the grid, every {g} m", &[("g", &self.grid_shown())])));
+            let snap = ui.add(crate::theme::toolbar_toggle("magnet", self.snap)).on_hover_ui(|ui| tool_tip(ui, tr("Snap"), &trf("Vertices go to the grid, every {g} m", &[("g", &self.grid_shown())])));
             if snap.clicked() {
                 self.snap = !self.snap;
             }
-            let dims = ui.add(crate::theme::toolbar_button("ruler").selected(self.dims)).on_hover_ui(|ui| tool_tip(ui, tr("Dimensions"), tr("Sides' lengths, angles and the shape's width and height")));
+            let dims = ui.add(crate::theme::toolbar_toggle("ruler", self.dims)).on_hover_ui(|ui| tool_tip(ui, tr("Dimensions"), tr("Sides' lengths, angles and the shape's width and height")));
             if dims.clicked() {
                 self.dims = !self.dims;
             }
@@ -697,13 +697,13 @@ impl ShapesWindow {
         crate::theme::block(ui, |ui| {
             self.panel_head(ui, Panel::Grid, icons::with("grid-3x3", tr("Grid and symmetry")), None, tr("Grid: how far apart the lines are; with Snap on (the magnet above the drawing) vertices go to them. Symmetry: a vertex moved, its mirror across the design's middle moves too, and one on the axis stays on it"));
             crate::ui::FormGrid::new("shapes_grid").tight().show(ui, |ui| {
-                ui.label(tr("Grid"));
+                ui.label(crate::ui::field_label(tr("Grid")));
                 let r = ui.add(crate::theme::Number::new(&mut self.grid).step(0.1).range(GRID_STEPS).speed(0.05).fixed_decimals(1).suffix(" m"));
                 if r.changed() {
                     self.grid = ((self.grid * 10.0).round() / 10.0).clamp(*GRID_STEPS.start(), *GRID_STEPS.end());
                 }
                 ui.end_row();
-                ui.label(tr("Symmetry")).on_hover_text(tr("A vertex moved, its mirror across the design's middle follows; one on the axis stays on it"));
+                ui.label(crate::ui::field_label(tr("Symmetry"))).on_hover_text(tr("A vertex moved, its mirror across the design's middle follows; one on the axis stays on it"));
                 if let Some(a) = crate::ui::segmented_pick(ui, self.symmetry, &[(None, tr("None")), (Some(Axis::Vertical), tr("Left–right")), (Some(Axis::Horizontal), tr("Top–bottom"))]) {
                     self.symmetry = a;
                 }
@@ -1142,7 +1142,7 @@ impl ShapesWindow {
                     });
                 });
                 ui.horizontal(|ui| {
-                    ui.label(tr("Opacity"));
+                    ui.label(crate::ui::field_label(tr("Opacity")));
                     ui.spacing_mut().slider_width = (ui.available_width() - crate::theme::ROW - ui.spacing().item_spacing.x - 1.0).max(0.0);
                     ui.add(egui::Slider::new(&mut ph.opacity, 0.1..=1.0).show_value(false));
                     if crate::ui::square_icon_button(ui, "x", false).on_hover_text(tr("Remove photo")).clicked() {
@@ -1357,7 +1357,7 @@ impl ShapesWindow {
                     let mut len = ops::side(&ring, v.i);
                     let mut ang = ops::angle(&ring, v.i);
                     crate::ui::FormGrid::new("shapes_side_angle").tight().show(ui, |ui| {
-                        ui.label(tr("Side to the next")).on_hover_text(tr("Its end moves along it"));
+                        ui.label(crate::ui::field_label(tr("Side to the next"))).on_hover_text(tr("Its end moves along it"));
                         let r = ui.add(crate::theme::Number::new(&mut len).step(0.1).range(0.01..=100_000.0).speed(0.05).fixed_decimals(3).suffix(" m"));
                         if self.tweak(&r) {
                             let next = Vertex { i: (v.i + 1) % ring.pts.len(), ..v };
@@ -1366,7 +1366,7 @@ impl ShapesWindow {
                             self.follow(pairs);
                         }
                         ui.end_row();
-                        ui.label(tr("Angle inside")).on_hover_text(tr("The side to the next turns about this vertex"));
+                        ui.label(crate::ui::field_label(tr("Angle inside"))).on_hover_text(tr("The side to the next turns about this vertex"));
                         let r = ui.add(crate::theme::Number::new(&mut ang).range(1.0..=359.0).speed(0.5).fixed_decimals(2).suffix("°"));
                         if self.tweak(&r) {
                             let next = Vertex { i: (v.i + 1) % ring.pts.len(), ..v };
@@ -1420,7 +1420,7 @@ impl ShapesWindow {
             }
             self.panel_head(ui, Panel::Place, icons::with("map-pin", tr("Place shape on the map")), None, tr("Each shape becomes an untagged area on the map, with holes a multipolygon; choose its type after. Turned turns it clockwise there. With the pointer on a button, the map shows where it would go"));
             ui.horizontal(|ui| {
-                ui.label(tr("Turned"));
+                ui.label(crate::ui::field_label(tr("Turned")));
                 ui.add(crate::theme::Number::new(&mut self.rotation).range(-360.0..=360.0).speed(0.5).fixed_decimals(1).suffix("°")).on_hover_text(tr("Degrees clockwise"));
             });
             let ok = problem.is_none();

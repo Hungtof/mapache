@@ -52,8 +52,11 @@ pub fn row_with(ui: &mut egui::Ui, opts: RowOpts) -> (egui::Rect, egui::Response
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, opts.height), sense);
     let v = ui.visuals();
     if opts.selected {
-        let fill = if opts.soft { color::accent_soft(ui) } else { color::accent_fill(ui) };
-        ui.painter().rect_filled(rect, ROW_RADIUS, fill);
+        if opts.soft {
+            ui.painter().rect_filled(rect, ROW_RADIUS, color::accent_soft(ui));
+        } else {
+            ui.painter().rect(rect, ROW_RADIUS, color::accent_fill(ui), color::accent_edge(ui), egui::StrokeKind::Inside);
+        }
     } else if opts.flash > 0.0 {
         ui.painter().rect_filled(rect, ROW_RADIUS, color::accent_indicator(ui).gamma_multiply(0.25 * opts.flash));
     } else if ui.rect_contains_pointer(rect) {

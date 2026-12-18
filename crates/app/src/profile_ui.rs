@@ -132,7 +132,7 @@ pub fn show(ui: &mut egui::Ui, p: &StreetProfile, ds: &mapache_core::DataSet, on
                 painter.text(r.center(), egui::Align2::CENTER_CENTER, format!("{}\n{}", icons::icon("split"), tr("separate")), small.clone(), weak);
             }
             _ => {
-                painter.rect_filled(r, 2.0, ui.visuals().faint_bg_color);
+                painter.rect(r, 2.0, ui.visuals().faint_bg_color, ui.visuals().widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
                 painter.text(r.center(), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(18.0), weak);
             }
         }
@@ -199,13 +199,13 @@ pub fn show(ui: &mut egui::Ui, p: &StreetProfile, ds: &mapache_core::DataSet, on
             job.append(&surface_label(s), 0.0, egui::TextFormat { font_id: font, color: ui.visuals().text_color(), ..Default::default() });
             job
         };
-        ui.label(crate::theme::hint(tr("Surface")));
+        ui.label(crate::ui::field_label(tr("Surface")));
         let surfaces: Vec<(&str, egui::WidgetText)> = mapache_mod_sidewalks::SURFACES.iter().map(|(s, c)| (*s, swatch(ui, s, *c).into())).collect();
         if let Some(v) = crate::ui::ValueCombo::new(("surface", p.way.as_str(), pick), shown.surface.as_deref()).blank().show(ui, &surfaces) {
             out.push(call(side_name, "surface", v.as_deref()));
         }
         ui.end_row();
-        ui.label(crate::theme::hint(tr("Width")));
+        ui.label(crate::ui::field_label(tr("Width")));
         ui.horizontal(|ui| {
             let buf_key = egui::Id::unique(("street_profile_width", p.way.as_str(), pick));
             let now = shown.width.clone().unwrap_or_default();
@@ -215,7 +215,7 @@ pub fn show(ui: &mut egui::Ui, p: &StreetProfile, ds: &mapache_core::DataSet, on
             ui.label("m");
         });
         ui.end_row();
-        ui.label(crate::theme::hint(tr("State")));
+        ui.label(crate::ui::field_label(tr("State")));
         let states: Vec<(&str, egui::WidgetText)> = mapache_mod_sidewalks::SMOOTHNESS.iter().map(|s| (*s, tr(&s.replace('_', " ")).into())).collect();
         if let Some(v) = crate::ui::ValueCombo::new(("smoothness", p.way.as_str(), pick), shown.smoothness.as_deref()).blank().show(ui, &states) {
             out.push(call(side_name, "smoothness", v.as_deref()));
@@ -304,13 +304,13 @@ impl Default for GenerateChoices {
 fn label_width<'a>(ui: &egui::Ui, labels: impl IntoIterator<Item = &'a str>) -> f32 {
     labels
         .into_iter()
-        .map(|t| egui::WidgetText::from(crate::theme::hint(t)).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x)
+        .map(|t| egui::WidgetText::from(crate::ui::field_label(t)).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x)
         .fold(0.0, f32::max)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn meters_cell(ui: &mut egui::Ui, label: &str, tip: &str, v: &mut f32, default: f32, back: &str, range: std::ops::RangeInclusive<f32>) -> bool {
-    ui.label(crate::theme::hint(label));
+    ui.label(crate::ui::field_label(label));
     let on = ui
         .horizontal(|ui| {
             let d = ui.add_sized([METERS_W, crate::theme::ROW], crate::theme::Number::new(v).step(0.1).range(range).speed(0.1).fixed_decimals(1)).on_hover_text(tip);
@@ -351,7 +351,7 @@ pub fn show_generate(ui: &mut egui::Ui, g: &mapache_editor::module::GenerateForm
                 hot = true;
             }
             ui.label(crate::theme::hint(tr("Sides with no sidewalk info")));
-            hot |= crate::theme::switch(ui, &mut c.unknown_draw, tr("Skip"), tr("Draw")).on_hover_text(tr("Skip draws only sides tagged as having one. Draw adds those with no info too.")).hovered();
+            hot |= crate::ui::either(ui, &mut c.unknown_draw, tr("Skip"), tr("Draw")).on_hover_text(tr("Skip draws only sides tagged as having one. Draw adds those with no info too.")).hovered();
             ui.end_row();
         });
         let cb = ui.checkbox(&mut c.crossings, tr("With crossings over the streets")).on_hover_text(tr("Over each street at its junctions (their kind left to review)"));

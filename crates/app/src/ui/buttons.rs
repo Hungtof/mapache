@@ -27,7 +27,11 @@ pub fn destructive_button_if(ui: &mut egui::Ui, on: bool, label: impl Into<Strin
 }
 
 pub fn toolbar_button(icon: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(crate::icons::icon(icon)).size(size::ICON + 1.0)).min_size(egui::Vec2::splat(super::tokens::control::BTN_TOOLBAR))
+    egui::Button::new(RichText::new(crate::icons::icon(icon)).size(size::ICON + 1.0)).frame_when_inactive(false).min_size(egui::Vec2::splat(super::tokens::control::BTN_TOOLBAR))
+}
+
+pub fn toolbar_toggle(icon: &str, on: bool) -> egui::Button<'static> {
+    toolbar_button(icon).selected(on).frame_when_inactive(on)
 }
 
 pub fn square_icon_button(ui: &mut egui::Ui, icon: &str, on: bool) -> egui::Response {
@@ -65,12 +69,49 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, current: &mut T, option
     }
 }
 
+pub fn select<'a>(id_salt: impl egui::AsIdSalt) -> Select<'a> {
+    Select(egui::ComboBox::from_id_salt(id_salt).icon(|ui, rect, _visuals, _open| {
+        let font = egui::FontId::proportional(super::tokens::size::ROW_ICON);
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, crate::icons::icon("chevron-down"), font, ui.visuals().weak_text_color());
+    }))
+}
+
+#[must_use = "show it with show_ui"]
+pub struct Select<'a>(egui::ComboBox<'a>);
+
+impl<'a> Select<'a> {
+    pub fn selected_text(self, text: impl egui::IntoAtoms<'a>) -> Self {
+        Self(self.0.selected_text(text))
+    }
+    pub fn width(self, width: f32) -> Self {
+        Self(self.0.width(width))
+    }
+    pub fn height(self, height: f32) -> Self {
+        Self(self.0.height(height))
+    }
+    pub fn truncate(self) -> Self {
+        Self(self.0.truncate())
+    }
+    pub fn close_behavior(self, behavior: egui::PopupCloseBehavior) -> Self {
+        Self(self.0.close_behavior(behavior))
+    }
+    pub fn show_ui<R>(self, ui: &mut egui::Ui, menu: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<Option<R>> {
+        ui.scope(|ui| {
+            super::inputs::input_fill(ui);
+            let w = &mut ui.visuals_mut().widgets;
+            w.open.weak_bg_fill = w.open.bg_fill;
+            self.0.show_ui(ui, menu)
+        })
+        .inner
+    }
+}
+
 pub fn segmented_pick<T: PartialEq + Copy, S: AsRef<str>>(ui: &mut egui::Ui, current: T, options: &[(T, S)]) -> Option<T> {
     let mut picked = None;
     if options.len() > 3 {
         let w = select_width(ui, options.iter().map(|o| o.1.as_ref()));
         let shown = options.iter().find(|o| o.0 == current).map_or("", |o| o.1.as_ref());
-        egui::ComboBox::from_id_salt(ui.next_auto_id()).selected_text(shown).width(w.min(ui.available_width())).truncate().show_ui(ui, |ui| {
+        select(ui.next_auto_id()).selected_text(shown).width(w.min(ui.available_width())).truncate().show_ui(ui, |ui| {
             for (val, label) in options {
                 if ui.selectable_label(*val == current, label.as_ref()).clicked() && *val != current {
                     picked = Some(*val);
@@ -168,9 +209,13 @@ pub fn chip_button(ui: &mut egui::Ui, label: impl Into<String>) -> egui::Respons
     ui.small_button(label.into())
 }
 
-#[allow(dead_code)]
-pub fn removable_chip(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    ui.small_button(format!("{label}  {}", crate::icons::icon("x")))
+pub fn value_chip(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    let x = RichText::new(crate::icons::icon("x")).size(size::SMALL).color(ui.visuals().weak_text_color());
+    let was = ui.spacing().button_padding;
+    ui.spacing_mut().button_padding = egui::vec2(space::S + space::XS, 0.0);
+    let r = ui.add(egui::Button::new((label, x)).corner_radius(super::tokens::CHIP_RADIUS).min_size(egui::vec2(0.0, super::tokens::CHIP)));
+    ui.spacing_mut().button_padding = was;
+    r
 }
 
 pub fn wide_button(ui: &mut egui::Ui, on: bool, text: impl Into<egui::WidgetText>) -> egui::Response {
@@ -202,45 +247,19 @@ pub fn row_icon_button_if(ui: &mut egui::Ui, on: bool, icon: &str) -> egui::Resp
     .inner
 }
 
-pub fn switch(ui: &mut egui::Ui, on: &mut bool, left: impl Into<String>, right: impl Into<String>) -> egui::Response {
-    let h = size::BODY + 1.0;
-    let track = egui::vec2(h * 1.75, h);
-    let before = *on;
-    let (strong, weak) = (ui.visuals().strong_text_color(), ui.visuals().weak_text_color());
-    let name = |text: String, chosen: bool| egui::Label::new(egui::RichText::new(text).color(if chosen { strong } else { weak })).sense(egui::Sense::click()).selectable(false);
+pub fn square_icon(ui: &mut egui::Ui, icon: &str) -> egui::Response {
+    let text = RichText::new(crate::icons::icon(icon)).size(size::ICON).color(ui.visuals().weak_text_color());
+    ui.add(egui::Button::new(text).frame(true).frame_when_inactive(false).min_size(egui::vec2(super::tokens::ROW, super::tokens::ROW)))
+}
+
+pub fn either(ui: &mut egui::Ui, on: &mut bool, left: impl Into<String>, right: impl Into<String>) -> egui::Response {
     let (left, right) = (left.into(), right.into());
-    let info = format!("{left} / {right}");
-    let inner = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = space::S + space::XS;
-        let a = ui.add(name(left, !*on));
-        let (rect, t) = ui.allocate_exact_size(track, egui::Sense::click());
-        let b = ui.add(name(right, *on));
-        if a.clicked() {
-            *on = false;
-        }
-        if b.clicked() {
-            *on = true;
-        }
-        if t.clicked() {
-            *on = !*on;
-        }
-        if ui.is_rect_visible(rect) {
-            let x = egui::lerp((rect.left() + h / 2.0)..=(rect.right() - h / 2.0), ui.ctx().animate_bool_responsive(t.id, *on));
-            let v = ui.style().interact(&t);
-            let p = ui.painter();
-            let track = ui.visuals().widgets.inactive.bg_fill;
-            p.rect(rect, h / 2.0, track, v.bg_stroke, egui::StrokeKind::Inside);
-            let accent = ui.visuals().selection.bg_fill;
-            let knob = if super::tokens::contrast(accent, track) < 1.5 { ui.visuals().strong_text_color() } else { accent };
-            p.circle_filled(egui::pos2(x, rect.center().y), h / 2.0 - 2.0, knob);
-        }
-        a.union(t).union(b)
-    });
-    let mut resp = inner.inner;
-    if *on != before {
+    let r = ui.scope(|ui| segmented_pick(ui, *on, &[(false, left.as_str()), (true, right.as_str())]));
+    let mut resp = r.response;
+    if let Some(v) = r.inner {
+        *on = v;
         resp.mark_changed();
     }
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, ui.is_enabled(), *on, &info));
     resp
 }
 

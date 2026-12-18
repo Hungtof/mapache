@@ -4,10 +4,10 @@ use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId,
 
 use super::tokens::{ACCENT, MARGIN, ROW, SEMIBOLD, default_link, ink_on, radius, size, space};
 
-const DARK_WINDOW: u8 = 48;
+const DARK_WINDOW: u8 = 35;
 
 pub(crate) fn window_fill(v: &egui::Visuals) -> Color32 {
-    if v.dark_mode { Color32::from_gray(DARK_WINDOW) } else { v.window_fill }
+    if v.dark_mode { DARK.window } else { v.window_fill }
 }
 
 pub fn apply(ctx: &egui::Context) {
@@ -78,55 +78,101 @@ pub fn set_theme(ctx: &egui::Context, setting: &str) {
     ctx.set_theme(theme_preference(setting));
 }
 
+struct Neutrals {
+    panel: Color32,
+    window: Color32,
+    popup: Color32,
+    faint: Color32,
+    sunken: Color32,
+    button: Color32,
+    button_hovered: Color32,
+    button_active: Color32,
+    input_hovered: Color32,
+    input_active: Color32,
+    line: Color32,
+    edge: Color32,
+    edge_hovered: Color32,
+    window_edge: Color32,
+    ink: Color32,
+    ink_secondary: Color32,
+}
+
+const DARK: Neutrals = Neutrals {
+    panel: Color32::from_rgb(27, 27, 30),
+    window: Color32::from_rgb(DARK_WINDOW, DARK_WINDOW, DARK_WINDOW + 4),
+    popup: Color32::from_rgb(42, 42, 47),
+    faint: Color32::from_rgb(35, 35, 39),
+    sunken: Color32::from_rgb(19, 19, 21),
+    button: Color32::from_rgb(42, 42, 47),
+    button_hovered: Color32::from_rgb(52, 52, 58),
+    button_active: Color32::from_rgb(64, 64, 71),
+    input_hovered: Color32::from_rgb(26, 26, 29),
+    input_active: Color32::from_rgb(32, 32, 36),
+    line: Color32::from_rgb(54, 54, 60),
+    edge: Color32::from_rgb(48, 48, 54),
+    edge_hovered: Color32::from_rgb(78, 78, 86),
+    window_edge: Color32::from_rgb(52, 52, 58),
+    ink: Color32::from_rgb(236, 236, 238),
+    ink_secondary: Color32::from_rgb(163, 163, 171),
+};
+
+const LIGHT: Neutrals = Neutrals {
+    panel: Color32::from_rgb(250, 250, 250),
+    window: Color32::from_rgb(255, 255, 255),
+    popup: Color32::from_rgb(255, 255, 255),
+    faint: Color32::from_rgb(241, 241, 243),
+    sunken: Color32::from_rgb(255, 255, 255),
+    button: Color32::from_rgb(236, 236, 239),
+    button_hovered: Color32::from_rgb(226, 226, 230),
+    button_active: Color32::from_rgb(214, 214, 219),
+    input_hovered: Color32::from_rgb(255, 255, 255),
+    input_active: Color32::from_rgb(255, 255, 255),
+    line: Color32::from_rgb(228, 228, 231),
+    edge: Color32::from_rgb(216, 216, 220),
+    edge_hovered: Color32::from_rgb(180, 180, 188),
+    window_edge: Color32::from_rgb(222, 222, 226),
+    ink: Color32::from_rgb(24, 24, 27),
+    ink_secondary: Color32::from_rgb(82, 82, 90),
+};
+
 fn palette(v: &mut egui::Visuals, light: bool, accent: Color32, link: Option<Color32>) {
-    let grey = |g: u8| Color32::from_gray(if light { 255 - g / 2 - g / 4 + 8 } else { g });
-    let (panel, window, faint, sunken) = if light { (grey(43), grey(36), grey(51), Color32::from_gray(252)) } else { (grey(43), grey(58), grey(51), grey(29)) };
-    v.panel_fill = panel;
-    v.window_fill = window;
-    v.faint_bg_color = faint;
-    v.extreme_bg_color = sunken;
-    v.code_bg_color = sunken;
-    v.window_stroke = egui::Stroke::new(1.0, if light { Color32::from_gray(190) } else { grey(75) });
-    let shade = |a: u8| Color32::from_black_alpha(if light { a / 2 } else { a });
-    v.window_shadow = egui::epaint::Shadow { offset: [0, 4], blur: 12, spread: 0, color: shade(90) };
-    v.popup_shadow = egui::epaint::Shadow { offset: [0, 2], blur: 6, spread: 0, color: shade(80) };
+    let n = if light { &LIGHT } else { &DARK };
+    v.panel_fill = n.panel;
+    v.window_fill = n.popup;
+    v.faint_bg_color = n.faint;
+    v.extreme_bg_color = n.sunken;
+    v.code_bg_color = n.sunken;
+    v.window_stroke = egui::Stroke::new(1.0, n.window_edge);
+    let shade = |a: u8| Color32::from_black_alpha(if light { a / 3 } else { a });
+    v.window_shadow = egui::epaint::Shadow { offset: [0, 8], blur: 24, spread: 0, color: shade(110) };
+    v.popup_shadow = egui::epaint::Shadow { offset: [0, 4], blur: 12, spread: 0, color: shade(90) };
     v.window_corner_radius = radius::L.into();
-    v.menu_corner_radius = 5.0.into();
+    v.menu_corner_radius = radius::L.into();
     v.selection.bg_fill = accent;
     v.selection.stroke = egui::Stroke::new(1.0, ink_on(accent));
     v.hyperlink_color = link.unwrap_or_else(|| default_link(light));
-    let (inactive, hovered, open) = if light {
-        (Color32::from_gray(214), Color32::from_gray(200), Color32::from_gray(214))
-    } else {
-        (grey(61), grey(74), grey(61))
-    };
+    v.weak_text_color = Some(n.ink_secondary);
     for (w, fill) in [
-        (&mut v.widgets.noninteractive, panel),
-        (&mut v.widgets.inactive, inactive),
-        (&mut v.widgets.hovered, hovered),
-        (&mut v.widgets.active, if light { Color32::from_gray(186) } else { grey(92) }),
-        (&mut v.widgets.open, open),
+        (&mut v.widgets.noninteractive, n.panel),
+        (&mut v.widgets.inactive, n.button),
+        (&mut v.widgets.hovered, n.button_hovered),
+        (&mut v.widgets.active, n.button_active),
+        (&mut v.widgets.open, n.button),
     ] {
         w.corner_radius = radius::M.into();
         w.bg_fill = fill;
         w.weak_bg_fill = fill;
+        w.fg_stroke = egui::Stroke::new(1.0, n.ink);
     }
-    let text = if light { Color32::from_gray(28) } else { Color32::from_gray(230) };
-    v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, if light { Color32::from_gray(205) } else { grey(36) });
-    v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, text);
-    v.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, text);
-    v.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, text);
-    v.widgets.open.fg_stroke = egui::Stroke::new(1.0, text);
+    v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, n.line);
     v.widgets.active.fg_stroke = egui::Stroke::new(1.0, if light { Color32::BLACK } else { Color32::WHITE });
-    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, if light { Color32::from_gray(150) } else { grey(110) });
-    v.text_edit_bg_color = Some(if light { Color32::WHITE } else { grey(32) });
-    if !light {
-        v.widgets.inactive.bg_fill = grey(32);
-        v.widgets.open.bg_fill = grey(32);
-        v.widgets.hovered.bg_fill = grey(40);
-        v.widgets.active.bg_fill = grey(48);
-    }
-    v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, if light { Color32::from_gray(185) } else { grey(82) });
+    v.text_edit_bg_color = Some(n.sunken);
+    v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, n.edge);
+    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, n.edge_hovered);
+    v.widgets.inactive.bg_fill = n.sunken;
+    v.widgets.open.bg_fill = n.sunken;
+    v.widgets.hovered.bg_fill = n.input_hovered;
+    v.widgets.active.bg_fill = n.input_active;
 }
 
 #[cfg(test)]

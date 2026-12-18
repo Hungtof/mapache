@@ -76,8 +76,7 @@ address), an invalid phone number or opening hours, a module's check on
 a tag, a pack's rule. The key comes from the rule itself: the key its
 fix changes, the key it says is missing, or the key it checks. The
 field is outlined in the issue's color: yellow for a warning, red for an
-error, grey for a note. A warning or an error also hides its **Open**
-link. This shows for any object you select, edited or not.
+error, grey for a note. A warning or an error also hides its link. This shows for any object you select, edited or not.
 
 ![The Issues tab with an outdated tag, its Fix button beside it](images/issues.jpg)
 

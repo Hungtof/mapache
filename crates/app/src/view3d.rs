@@ -1030,7 +1030,7 @@ impl View3d {
             ui.separator();
             let shown = crate::icons::with("layers", tr("Layers"));
             let width = crate::ui::select_width(ui, [shown.as_str()]);
-            egui::ComboBox::from_id_salt("view3d_layers").selected_text(shown).width(width).height(f32::INFINITY).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
+            crate::ui::select("view3d_layers").selected_text(shown).width(width).height(f32::INFINITY).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
                 for x in layers {
                     let mut on = self.layer_on(x.id);
                     if ui.checkbox(&mut on, tr(x.name)).changed() {
@@ -1057,7 +1057,7 @@ impl View3d {
             let km = |r: u32| if r < 1000 { format!("{r} m") } else { format!("{} km", r / 1000) };
             let reaches: Vec<String> = REACHES.iter().map(|&r| crate::icons::with("radius", &km(r))).collect();
             let width = crate::ui::select_width(ui, reaches.iter().map(String::as_str));
-            egui::ComboBox::from_id_salt("view3d_reach")
+            crate::ui::select("view3d_reach")
                 .selected_text(crate::icons::with("radius", &km(self.reach)))
                 .width(width)
                 .height(f32::INFINITY)

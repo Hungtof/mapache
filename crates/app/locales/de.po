@@ -999,6 +999,10 @@ msgstr "Jeder"
 msgid "App"
 msgstr "Anwendung"
 
+#: crates/app/src/settings_ui.rs
+msgid "Appearance"
+msgstr ""
+
 #: crates/app/src/shapes_ui.rs
 msgid "Apply"
 msgstr "Anwenden"
@@ -1085,13 +1089,13 @@ msgstr ""
 msgid "Ask before letting each agent in"
 msgstr "Nachfragen, bevor der jeweilige Agent Zugriff erhält"
 
+#: crates/app/src/settings_ui.rs
+msgid "Ask before long drags"
+msgstr ""
+
 #: crates/app/src/main.rs
 msgid "Ask the next Overpass instance (Settings → Services sets which first)"
 msgstr ""
-
-#: crates/app/src/settings_ui.rs
-msgid "Ask when a drag moves something more than"
-msgstr "Nachfragen, wann beim Verschieben von mehr als"
 
 #: crates/app/src/wiki_ui.rs
 msgid "Asking the OSM wiki…"
@@ -1921,7 +1925,6 @@ msgstr "Änderungssatz {id} geschlossen"
 msgid "Closed these days (off)"
 msgstr "An diesen Tagen geschlossen (off)"
 
-#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "Closer"
 msgstr "Näher"
@@ -2923,6 +2926,7 @@ msgstr ""
 msgid "Draw it"
 msgstr ""
 
+#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "Draw lanes from"
 msgstr ""
@@ -3139,10 +3143,6 @@ msgstr "Alle"
 msgid "Everything within this distance of the line (on each side)"
 msgstr ""
 
-#: crates/app/src/settings_ui.rs
-msgid "Example link"
-msgstr "Beispiellink"
-
 #: crates/app/src/query_ui.rs
 msgid "Examples:"
 msgstr "Beispiele:"
@@ -3245,7 +3245,6 @@ msgstr ""
 msgid "Far from its Wikidata item"
 msgstr "Weit entfernt von Wikidata-Eintrag"
 
-#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "Farther"
 msgstr "Weiter"
@@ -3836,9 +3835,13 @@ msgstr ""
 msgid "Height isn't in meters"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/settings_ui.rs
+#: crates/app/src/menus.rs
 msgid "Help"
 msgstr "Hilfe"
+
+#: crates/app/src/settings_ui.rs
+msgid "Help and updates"
+msgstr ""
 
 #: crates/app/src/settings_ui.rs
 msgid "Help us translate Mapache"
@@ -3874,6 +3877,12 @@ msgstr "Heatmap ausblenden"
 msgid "Hide levels"
 msgstr "Etagen ausblenden"
 
+#: crates/app/src/props.rs
+msgid "Hide {n} field"
+msgid_plural "Hide {n} fields"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/app/src/outliner.rs crates/app/src/palette.rs
 msgid "Hide: {query}"
 msgstr "Blendet aus: {query}"
@@ -3893,6 +3902,10 @@ msgstr "Neue Objekte hervorheben"
 #: crates/app/src/palette.rs
 msgid "Highlight new objects: on/off"
 msgstr "Neue Objekte hervorheben: an/aus"
+
+#: crates/app/src/settings_ui.rs
+msgid "Hints over the map"
+msgstr ""
 
 #: crates/app/src/building_ui.rs
 msgid "Hipped"
@@ -3942,6 +3955,7 @@ msgstr "Hausname"
 msgid "Houses"
 msgstr "Häuser"
 
+#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "How close you zoom in before roads are drawn with their lanes. Farther shows more of them, and takes longer to draw."
 msgstr "Wie stark du zoomen musst, bevor Straßen mit ihren Fahrspuren dargestellt werden. Je weiter du zoomst, desto mehr Fahrspuren werden angezeigt, und desto länger dauert das Zeichnen."
@@ -4193,6 +4207,14 @@ msgstr "Den Stil {title} installieren"
 #: crates/app/src/settings_ui.rs
 msgid "Installing {what}…"
 msgstr "{what} wird installiert…"
+
+#: crates/app/src/settings_ui.rs
+msgid "Instance"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Interface language"
+msgstr ""
 
 #: crates/app/src/download_object_ui.rs crates/app/src/query_ui.rs
 msgid "Into a new layer"
@@ -4606,10 +4628,6 @@ msgstr ""
 msgid "Language"
 msgstr "Sprache"
 
-#: crates/app/src/props.rs
-msgid "Last edited by"
-msgstr "Zuletzt bearbeitet von"
-
 #: crates/app/src/query_help.rs
 msgid "Last edited by that user (user:\"Some Name\" with spaces)"
 msgstr ""
@@ -4768,8 +4786,12 @@ msgid "Lines"
 msgstr "Linien"
 
 #: crates/app/src/settings_ui.rs
-msgid "Links"
-msgstr "Links"
+msgid "Link color"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "Links in panels and windows"
+msgstr ""
 
 #: crates/editor/src/actions.rs
 msgid "List actions"
@@ -4838,10 +4860,6 @@ msgstr ""
 #: crates/app/src/props.rs
 msgid "Lon"
 msgstr "Lon"
-
-#: crates/app/src/settings_ui.rs
-msgid "Long drags"
-msgstr "Langes Ziehen"
 
 #: crates/editor/src/actions.rs
 msgid "Look a tag up in the OSM wiki"
@@ -5338,10 +5356,6 @@ msgstr ""
 msgid "Mon–Fri"
 msgstr "Mon–Fre"
 
-#: crates/app/src/props.rs
-msgid "More fields ({n})"
-msgstr "Weitere Felder ({n})"
-
 #: crates/io/src/api.rs
 msgid "More than {n} objects down these relations. Download their area instead"
 msgstr ""
@@ -5604,6 +5618,10 @@ msgstr "Neue Sitzung"
 
 #: crates/app/src/shapes_ui.rs
 msgid "New shape"
+msgstr ""
+
+#: crates/app/src/settings_ui.rs
+msgid "New versions in the start window"
 msgstr ""
 
 #: crates/app/src/analysis_ui.rs
@@ -5869,6 +5887,10 @@ msgstr ""
 #: crates/mod-transit/src/others.rs
 msgid "No routes yet"
 msgstr "Noch keine Routen"
+
+#: crates/app/src/settings_ui.rs
+msgid "No setting is named so"
+msgstr ""
 
 #: crates/app/src/lanes_ui.rs
 msgid "No standing"
@@ -6595,10 +6617,6 @@ msgstr ""
 
 #: crates/app/src/continuity.rs
 msgid "Open {name}"
-msgstr ""
-
-#: crates/app/src/props.rs
-msgid "Open {n}"
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
@@ -7828,13 +7846,13 @@ msgstr ""
 msgid "Reverse route"
 msgstr "Route umkehren"
 
+#: crates/app/src/settings_ui.rs
+msgid "Reverse scrolling on the map"
+msgstr ""
+
 #: crates/tools/src/geometry/lines.rs
 msgid "Reverse the direction of ways and fix left/right and forward/backward tags"
 msgstr ""
-
-#: crates/app/src/settings_ui.rs
-msgid "Reverse the direction on the map"
-msgstr "Scrollrichtung auf der Karte umkehren"
 
 #: crates/editor/src/actions.rs
 msgid "Reverse the order of {n} member"
@@ -8281,10 +8299,6 @@ msgstr[1] ""
 msgid "School holidays"
 msgstr "Schulferien"
 
-#: crates/app/src/settings_ui.rs
-msgid "Scrolling"
-msgstr "Scrollen"
-
 #: crates/app/src/imagery.rs crates/app/src/props.rs
 msgid "Search"
 msgstr "Suche"
@@ -8324,6 +8338,10 @@ msgstr "Orte für „{q}“ suchen"
 #: crates/app/src/props.rs
 msgid "Search presets: building, bus stop, street…"
 msgstr "Vorlagen durchsuchen: Gebäude, Bushaltestellen, Straßen…"
+
+#: crates/app/src/settings_ui.rs
+msgid "Search settings"
+msgstr ""
 
 #: crates/app/src/query_ui.rs
 msgid "Search syntax (key, key=value, -key, key~text, type:way, a | b) or Overpass QL, where {{bbox}} is the area and overpass-turbo's {{center}} and {{geocodeArea:…}} work too."
@@ -9102,10 +9120,6 @@ msgstr "Erneut anzeigen"
 msgid "Show untagged"
 msgstr ""
 
-#: crates/app/src/settings_ui.rs
-msgid "Show what to do in a map mode, over the map"
-msgstr "Zeige im Kartenmodus über der Karte an, was man tun kann"
-
 #: crates/app/src/start_ui.rs
 msgid "Show when Mapache opens"
 msgstr "Beim Öffnen von Mapache anzeigen"
@@ -9117,6 +9131,12 @@ msgstr ""
 #: crates/app/src/remote.rs
 msgid "Show {name} from {url}, read only"
 msgstr ""
+
+#: crates/app/src/props.rs
+msgid "Show {n} more field"
+msgid_plural "Show {n} more fields"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/app/src/menus.rs
 msgid "Show/Hide Both Panels"
@@ -9888,10 +9908,6 @@ msgstr "Taxis"
 #: crates/app/src/start_ui.rs
 msgid "Tell me about new versions"
 msgstr "Gib mir bei neuen Versionen Bescheid"
-
-#: crates/app/src/settings_ui.rs
-msgid "Tell me in the start window when a new version is out"
-msgstr "Im Startdialog benachrichtigen, wenn eine neu Version verfügbar ist"
 
 #: crates/app/src/analysis_ui.rs
 msgid "Temporal quality: validity"
@@ -11015,10 +11031,6 @@ msgstr ""
 msgid "Updated {0} areas: {1} new, {2} updated{kept}"
 msgstr ""
 
-#: crates/app/src/settings_ui.rs
-msgid "Updates"
-msgstr "Aktualisierungen"
-
 #: crates/app/src/loader.rs
 msgid "Updating {n} downloaded area from {server}"
 msgid_plural "Updating {n} downloaded areas from {server}"
@@ -11181,7 +11193,6 @@ msgstr "Benutzername"
 msgid "Uses the wiki downloaded for offline use"
 msgstr ""
 
-#. TRANSLATORS: from how close roads are drawn with their lanes.
 #: crates/app/src/settings_ui.rs
 msgid "Usual"
 msgstr "Üblich"

@@ -9,12 +9,12 @@ All of iD's presets and fields are built into Mapache as a default pack
 
 ## Presets
 
-Click **Change type…** in the right panel to browse your starred presets
-and recently used ones; typing filters the list with favorites shown
-first. Click the star next to any preset to favorite or unfavorite it.
-Presets that only apply to another geometry appear grayed out so you can
-see why they aren't selectable (for example, *Building* only applies to
-areas, not points).
+Click the type's name at the top of the right panel (**Restaurant ▾**,
+for example) to browse your starred presets and recently used ones;
+typing filters the list with favorites shown first. Click the star next
+to any preset to favorite or unfavorite it. Presets that only apply to
+another geometry appear grayed out so you can see why they aren't
+selectable (for example, *Building* only applies to areas, not points).
 
 When you select a node that belongs to a line or area, Mapache also
 suggests features commonly placed there (matching iD's presets): towers
@@ -66,16 +66,18 @@ Form fields make common tagging patterns quick and consistent:
   same, since it can change along a street. Only downloaded data is
   searched.
 - **External service IDs** (such as a Panoramax photo or an Instagram
-  account) include an **Open** link and flag values that look invalid.
-  Multi-value keys (`panoramax=a;b`) get one link per value (**Open 1**,
-  **Open 2**), and numbered keys (`panoramax:1`, `panoramax:2`…) appear
-  underneath with their own links. Keys without a dedicated field show
-  their links under their row in the Tags table.
-- **Websites, emails, and phone numbers** each get an **Open** button:
-  websites open in your browser (`example.com` opens as
+  account) have a link icon at the right end of their field, and values
+  that look invalid are flagged. Multi-value keys (`panoramax=a;b`) get
+  a chip per value under the field, each opening its own; numbered keys
+  (`panoramax:1`, `panoramax:2`…) appear underneath with their own
+  links. Keys without a dedicated field show their links (**Open**)
+  under their row in the Tags table.
+- **Websites, emails, and phone numbers** open from the link icon at the
+  right end of their field: websites open in your browser (`example.com` opens as
   `https://example.com`), emails in your mail app, and phone numbers in
   your system's calling app. Multiple values separated by `;`
-  (`phone=+34 600 000 000;+34 911 000 000`) each get their own link.
+  (`phone=+34 600 000 000;+34 911 000 000`) each get their own chip
+  under the field.
   Many other keys link out directly beneath their row in the Tags table
   (`wikipedia` to its article, `mapillary` to its image), just like
   osm.org and JOSM — these come from the default **Tag links

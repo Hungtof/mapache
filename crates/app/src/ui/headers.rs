@@ -8,14 +8,25 @@ pub fn panel_title(ui: &mut egui::Ui, title: impl Into<String>, right: impl FnOn
     ui.add_space(space::S);
 }
 
+pub fn panel_title_with(ui: &mut egui::Ui, title: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
+    let w = ui.available_width();
+    ui.allocate_ui_with_layout(egui::vec2(w, ROW), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.set_min_size(egui::vec2(w, ROW));
+        right(ui);
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), title);
+    });
+    ui.add_space(space::S);
+}
+
 pub fn group_title(ui: &mut egui::Ui, title: impl Into<String>, about: Option<&str>) {
     ui.horizontal(|ui| {
-        ui.label(strong(title, size::TITLE));
+        let text = section_text(ui, title);
+        ui.label(text);
         if let Some(a) = about {
             info(ui, a);
         }
     });
-    ui.add_space(space::M);
+    ui.add_space(space::XS);
 }
 
 pub fn info(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
@@ -28,9 +39,53 @@ pub fn info(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
 }
 
 pub fn fold(ui: &mut egui::Ui, id: &str, title: impl Into<egui::WidgetText>, add: impl FnOnce(&mut egui::Ui)) {
+    let mut open = is_open(id, false);
+    let clicked = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = space::XS;
+            let chevron = egui::RichText::new(crate::icons::icon(if open { "chevron-down" } else { "chevron-right" })).size(size::ROW_ICON).weak();
+            let click = |ui: &mut egui::Ui, label: egui::Label| ui.add(label.sense(egui::Sense::click()).selectable(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
+            click(ui, egui::Label::new(chevron)) | click(ui, egui::Label::new(title))
+        })
+        .inner;
+    if clicked {
+        open = !open;
+        set_open(id, open);
+    }
+    if open {
+        ui.indent(id, add);
+    }
+}
+
+pub fn show_more(ui: &mut egui::Ui, id: &str, text: impl Into<String>, open_text: impl Into<String>, add: impl FnOnce(&mut egui::Ui)) {
     let open = is_open(id, false);
-    if egui::CollapsingHeader::new(title).id_salt(id).open(Some(open)).show(ui, add).header_response.clicked() {
+    ui.add_space(space::S);
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW), egui::Sense::click());
+    let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if ui.is_rect_visible(rect) {
+        let v = ui.visuals();
+        if r.hovered() {
+            ui.painter().rect_filled(rect, ROW_RADIUS, v.widgets.hovered.weak_bg_fill);
+        }
+        let edge = rect.shrink(0.5);
+        let corners = vec![edge.left_top(), edge.right_top(), edge.right_bottom(), edge.left_bottom(), edge.left_top()];
+        ui.painter().extend(egui::Shape::dashed_line(&corners, egui::Stroke::new(1.0, v.widgets.inactive.bg_stroke.color), 4.0, 3.0));
+        let ink = if r.hovered() { v.text_color() } else { v.weak_text_color() };
+        let words = if open { open_text.into() } else { text.into() };
+        let chevron = crate::icons::icon(if open { "chevron-up" } else { "chevron-down" });
+        let galley = ui.painter().layout_no_wrap(format!("{words}  {chevron}"), egui::FontId::proportional(size::BODY), ink);
+        ui.painter().galley(rect.center() - galley.size() / 2.0, galley, ink);
+    }
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, if open { "open" } else { "closed" }));
+    let open = if r.clicked() {
         set_open(id, !open);
+        !open
+    } else {
+        open
+    };
+    if open {
+        ui.add_space(space::S);
+        add(ui);
     }
 }
 
@@ -67,24 +122,34 @@ pub fn indent_marked(ui: &mut egui::Ui, id: impl egui::AsIdSalt, add: impl FnOnc
 }
 
 pub fn group_gap(ui: &mut egui::Ui) {
-    ui.add_space(space::L);
-    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
-    ui.painter().hline(r.x_range(), r.center().y, ui.visuals().widgets.noninteractive.bg_stroke);
-    ui.add_space(space::L);
+    ui.add_space(space::XL + space::S);
+}
+
+pub fn section_rule(ui: &mut egui::Ui) {
+    let w = 2.0;
+    let y = ui.cursor().top() + w / 2.0;
+    ui.painter().hline(ui.max_rect().x_range(), y, egui::Stroke::new(w, super::tokens::color::border_default(ui)));
+    ui.add_space(w);
+}
+
+fn section_text(ui: &egui::Ui, title: impl Into<String>) -> egui::RichText {
+    strong(title.into().to_uppercase(), size::CAPS).extra_letter_spacing(0.6).color(ui.visuals().strong_text_color())
 }
 
 pub fn section_title(ui: &mut egui::Ui, title: impl Into<String>, count: Option<usize>, right: impl FnOnce(&mut egui::Ui)) {
     if ui.min_rect().height() > 0.0 {
         ui.add_space(space::M);
     }
-    header(ui, strong(title, size::SECTION), count, None, right);
+    let text = section_text(ui, title);
+    header(ui, text, count, None, right);
 }
 
 pub fn section_title_about(ui: &mut egui::Ui, title: impl Into<String>, count: Option<usize>, about: &str, right: impl FnOnce(&mut egui::Ui)) {
     if ui.min_rect().height() > 0.0 {
         ui.add_space(space::M);
     }
-    header(ui, strong(title, size::SECTION), count, Some(about), right);
+    let text = section_text(ui, title);
+    header(ui, text, count, Some(about), right);
 }
 
 pub fn section_title_info(ui: &mut egui::Ui, title: impl Into<String>, about: &str) {
@@ -100,14 +165,15 @@ pub fn section_info_after_rule(ui: &mut egui::Ui, title: impl Into<String>, abou
 fn info_header(ui: &mut egui::Ui, title: impl Into<String>, about: &str) {
     ui.horizontal(|ui| {
         ui.set_min_height(ROW);
-        ui.label(strong(title, size::SECTION));
+        ui.label(section_text(ui, title));
         info(ui, about);
     });
 }
 
 pub fn section_after_rule(ui: &mut egui::Ui, title: impl Into<String>, count: Option<usize>, right: impl FnOnce(&mut egui::Ui)) {
     group_gap(ui);
-    header(ui, strong(title, size::SECTION), count, None, right);
+    let text = section_text(ui, title);
+    header(ui, text, count, None, right);
 }
 
 pub fn collapsible(ui: &mut egui::Ui, id: &str, title: impl Into<String>, count: Option<usize>, right: impl FnOnce(&mut egui::Ui)) -> bool {
@@ -121,17 +187,18 @@ pub fn collapsible_with(ui: &mut egui::Ui, id: &str, title: impl Into<String>, c
     let mut clicked = false;
     ui.allocate_ui_with_layout(egui::vec2(w, ROW), egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.set_min_size(egui::vec2(w, ROW));
-        let hot = ui.rect_contains_pointer(ui.max_rect());
-        let bg = if hot { ui.visuals().widgets.hovered.weak_bg_fill } else { ui.visuals().faint_bg_color };
-        ui.painter().rect_filled(ui.max_rect(), ROW_RADIUS, bg);
+        if ui.rect_contains_pointer(ui.max_rect()) {
+            ui.painter().rect_filled(ui.max_rect(), ROW_RADIUS, ui.visuals().widgets.hovered.weak_bg_fill);
+        }
         ui.spacing_mut().item_spacing.x = space::S;
         ui.add_space(space::XS);
         right(ui);
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.add_space(space::XS);
             let click = |ui: &mut egui::Ui, label: egui::Label| ui.add(label.sense(egui::Sense::click()).selectable(false)).clicked();
-            clicked |= click(ui, egui::Label::new(egui::RichText::new(crate::icons::icon(if open { "chevron-down" } else { "chevron-right" })).size(size::ROW_ICON).weak()));
-            clicked |= click(ui, egui::Label::new(strong(title, size::SECTION)).truncate());
+            clicked |= click(ui, egui::Label::new(egui::RichText::new(crate::icons::icon(if open { "chevron-down" } else { "chevron-right" })).size(size::CAPS + 1.0).color(super::tokens::color::ink_tertiary(ui))));
+            let text = section_text(ui, title);
+            clicked |= click(ui, egui::Label::new(text).truncate());
             if let Some(n) = count {
                 clicked |= click(ui, egui::Label::new(hint(n.to_string())));
             }
@@ -165,4 +232,44 @@ fn header(ui: &mut egui::Ui, title: egui::RichText, count: Option<usize>, about:
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_title_button_and_show_more_keep_their_panels_width() {
+        let ctx = egui::Context::default();
+        let mut widths = Vec::new();
+        for _ in 0..12 {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..Default::default() };
+            let mut w = 0.0;
+            let mut out = ctx.run_ui(input, |ui| {
+                w = crate::ui::right_panel("props")
+                    .default_size(340.0)
+                    .min_size(310.0)
+                    .show(ui, |ui| {
+                        let title = |ui: &mut egui::Ui| {
+                            let chevron = egui::RichText::new(crate::icons::icon("chevron-down")).size(size::ROW_ICON).weak();
+                            ui.add(egui::Button::new(strong("A type with a rather long name to cut", size::TITLE)).right_text(chevron).truncate());
+                        };
+                        panel_title_with(ui, title, |ui| {
+                            ui.add(egui::Button::new(crate::icons::icon("history")).min_size(egui::vec2(ROW, ROW)));
+                        });
+                        show_more(ui, "test.more", "Show 54 more fields", "Hide 54 fields", |ui| {
+                            ui.label("A field");
+                        });
+                    })
+                    .response
+                    .rect
+                    .width();
+                egui::CentralPanel::default().show(ui, |_| {});
+            });
+            out.textures_delta.clear();
+            widths.push(w);
+        }
+        assert!(widths.iter().all(|w| (*w - widths[0]).abs() < 0.5), "the panel's width changed: {widths:?}");
+        assert!(widths[0] <= 341.0, "wider than it starts: {widths:?}");
+    }
 }

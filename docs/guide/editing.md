@@ -415,15 +415,16 @@ see its ID and tags.
 ## Focus mode and history
 
 - **Focus mode**: the right-panel header displays the selection's type
-  (**Mixed types** when mixed), count, and measurements (length, area
-  and perimeter, or a point's latitude and longitude: drag either
-  sideways, or click its arrows, to nudge the point, about 10 cm a
-  step, ten times as much with `Shift`, `Esc` while dragging to leave
+  (**Mixed types** when mixed) with its icon and the object's name
+  under it, a line with its id, version, state and who edited it last,
+  and its count and measurements (length, area and perimeter, or a
+  point's latitude and longitude: drag either sideways to nudge the
+  point, ten times as fast with `Shift`, `Esc` while dragging to leave
   it where it was; or double-click to type, the point moving on `Enter`
   and `Esc` taking the typing back, or paste a pair into either; the
   buttons after them swap them, when they came the other way round, and
-  copy them as a pair). Click **Focus on this object** above
-  it — or use **View → Focus on the Selection** — to hide everything
+  copy them as a pair). Click the focus button beside the type
+  — or use **View → Focus on the Selection** — to hide everything
   else on the map while you work. While focus mode is active, the top of
   the right panel shows how many objects are in focus, with **Select
   all** and **Focus mode off**.

@@ -184,7 +184,7 @@ impl ObjectWindow {
             ui.horizontal(|ui| {
                 ui.label(tr("From"));
                 ui.add_enabled_ui(claimed.is_empty() && off.is_empty() && self.waiting.is_none(), |ui| {
-                    egui::ComboBox::from_id_salt("objects_from").selected_text(icons::with(servers::icon(&from), &servers::label(&from))).show_ui(ui, |ui| {
+                    crate::ui::select("objects_from").selected_text(icons::with(servers::icon(&from), &servers::label(&from))).show_ui(ui, |ui| {
                         for s in choices {
                             if ui.selectable_label(from.web == s.web, icons::with(servers::icon(s), &servers::label(s))).clicked() {
                                 self.pick = Some(s.clone());

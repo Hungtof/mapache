@@ -147,7 +147,7 @@ pub(crate) fn account_picker(ui: &mut egui::Ui, id: &str, label: &str, names: &[
     let current: Option<&str> = names.iter().copied().find(|n| chosen.as_deref() == Some(*n)).or(default.and_then(|d| names.get(d).copied()));
     let mut changed = false;
     ui.label(label);
-    egui::ComboBox::from_id_salt(id).selected_text(current.map(str::to_string).unwrap_or_else(|| tr("Pick an account").to_string())).show_ui(ui, |ui| {
+    crate::ui::select(id).selected_text(current.map(str::to_string).unwrap_or_else(|| tr("Pick an account").to_string())).show_ui(ui, |ui| {
         for (i, name) in names.iter().enumerate() {
             let text = if Some(i) == default { trf("{user} (default)", &[("user", name)]) } else { name.to_string() };
             if ui.selectable_label(Some(*name) == current, text).clicked() && Some(*name) != current {
@@ -502,7 +502,7 @@ impl ReviewPanel {
                                 Some((id, c, _)) => format!("#{id} · {c}"),
                                 None => tr("New changeset").to_string(),
                             };
-                            egui::ComboBox::from_id_salt("upload_into").selected_text(shown).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+                            crate::ui::select("upload_into").selected_text(shown).width(ui.available_width()).truncate().show_ui(ui, |ui| {
                                 if ui.selectable_label(self.upload_into.is_none(), tr("New changeset")).clicked() {
                                     self.upload_into = None;
                                 }

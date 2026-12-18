@@ -238,6 +238,46 @@ pub fn web_link_small(ui: &mut egui::Ui, text: &str, url: impl ToString) -> egui
     ui.hyperlink_to(egui::RichText::new(crate::icons::with("external-link", text)).size(size::SMALL), url)
 }
 
+pub fn link_chip(ui: &mut egui::Ui, value: &str, url: impl ToString) -> egui::Response {
+    let url = url.to_string();
+    let bare = value.trim();
+    let bare = bare.strip_prefix("https://").or_else(|| bare.strip_prefix("http://")).unwrap_or(bare);
+    let bare = bare.strip_prefix("www.").unwrap_or(bare).trim_end_matches('/');
+    let short: String = if bare.chars().count() > 28 { format!("{}…", bare.chars().take(27).collect::<String>()) } else { bare.to_string() };
+    let pad = space::M;
+    let line = ui.max_rect().width() - 2.0 * pad;
+    let text = egui::WidgetText::from(egui::RichText::new(crate::icons::with("external-link", &short)).size(size::SMALL));
+    let galley = text.into_galley(ui, Some(egui::TextWrapMode::Truncate), line, egui::TextStyle::Body);
+    let chip = egui::vec2(galley.size().x + 2.0 * pad, ROW - 6.0);
+    if ui.layout().main_wrap && ui.cursor().min.x > ui.max_rect().min.x + 1.0 && chip.x > ui.available_size_before_wrap().x {
+        ui.end_row();
+    }
+    let (rect, r) = ui.allocate_exact_size(chip, egui::Sense::click());
+    let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if ui.is_rect_visible(rect) {
+        let w = &ui.visuals().widgets;
+        let fill = if r.hovered() { w.hovered.weak_bg_fill } else { w.inactive.weak_bg_fill };
+        ui.painter().rect_filled(rect, radius::PILL, fill);
+        ui.painter().galley(rect.center() - galley.size() / 2.0, galley, ui.visuals().hyperlink_color);
+    }
+    if r.clicked() {
+        let new_tab = ui.input(|i| i.modifiers.any());
+        ui.ctx().open_url(egui::OpenUrl { url: url.clone(), new_tab });
+    }
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, value));
+    r.on_hover_text(format!("{value}\n{url}"))
+}
+
+pub fn link_icon(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, url: &str) -> egui::Response {
+    let r = ui.interact(rect, id, egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    if r.clicked() {
+        let new_tab = ui.input(|i| i.modifiers.any());
+        ui.ctx().open_url(egui::OpenUrl { url: url.to_string(), new_tab });
+    }
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, url));
+    r.on_hover_text(url)
+}
+
 pub fn user_link(ui: &mut egui::Ui, web: &str, user: &str) -> egui::Response {
     let url = mapache_io::url::user_page(web, user);
     let site = web.trim_start_matches("https://").trim_end_matches('/');
@@ -319,7 +359,7 @@ pub fn header_card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
 }
 
 pub fn block_frame(ui: &egui::Ui) -> egui::Frame {
-    let fill = if ui.visuals().dark_mode { Color32::from_gray(38) } else { Color32::from_gray(216) };
+    let fill = if ui.visuals().dark_mode { Color32::from_rgb(20, 20, 23) } else { Color32::from_rgb(241, 241, 243) };
     egui::Frame::new().fill(fill).corner_radius(radius::L).inner_margin(space::M)
 }
 
@@ -334,9 +374,9 @@ pub fn block_in<R>(ui: &mut egui::Ui, frame: egui::Frame, add: impl FnOnce(&mut 
             ui.set_width(ui.available_width());
             if !ui.visuals().dark_mode {
                 let w = &mut ui.visuals_mut().widgets;
-                for (state, gray) in [(&mut w.inactive, 238), (&mut w.open, 238), (&mut w.hovered, 226)] {
-                    state.bg_fill = Color32::from_gray(gray);
-                    state.weak_bg_fill = Color32::from_gray(gray);
+                for (state, fill) in [(&mut w.inactive, Color32::WHITE), (&mut w.open, Color32::WHITE), (&mut w.hovered, Color32::from_rgb(248, 248, 250))] {
+                    state.bg_fill = fill;
+                    state.weak_bg_fill = fill;
                 }
             }
             add(ui)
@@ -347,9 +387,9 @@ pub fn block_in<R>(ui: &mut egui::Ui, frame: egui::Frame, add: impl FnOnce(&mut 
 pub fn toggle_card(ui: &egui::Ui, on: bool) -> egui::Frame {
     let v = ui.visuals();
     let (stroke, fill) = if on {
-        (egui::Stroke::new(stroke::EMPHASIS, if v.dark_mode { Color32::WHITE } else { Color32::BLACK }), v.faint_bg_color)
+        (egui::Stroke::new(stroke::HAIRLINE, color::border_strong(ui)), v.faint_bg_color)
     } else {
-        let line = if v.dark_mode { Color32::from_gray(70) } else { Color32::from_gray(205) };
+        let line = if v.dark_mode { Color32::from_rgb(60, 60, 66) } else { Color32::from_rgb(216, 216, 220) };
         (egui::Stroke::new(stroke::HAIRLINE, line), Color32::TRANSPARENT)
     };
     egui::Frame::new().stroke(stroke).fill(fill).corner_radius(radius::L).inner_margin(egui::Margin::same(space::M as i8))
@@ -385,7 +425,8 @@ fn bar(ui: &mut egui::Ui, title: &str, maximized: Option<&mut bool>, open: Optio
     let h = ROW - space::S;
     let b = egui::vec2(h, h);
     let galley = ui.painter().layout_no_wrap(title.to_owned(), egui::FontId::proportional(size::BODY), ui.visuals().strong_text_color());
-    let least = galley.size().x + 2.0 * (2.0 * b.x + space::XS + space::M);
+    let side = if mac { MAC_DOT + 2.0 * MAC_DOT_STEP + 1.0 } else { 2.0 * b.x + space::XS };
+    let least = galley.size().x + 2.0 * (side + space::M);
     let width = ui.available_width().max(least);
     let (rect, resp) = match drag {
         Some(id) => {
@@ -428,39 +469,51 @@ const MAC_DOT: f32 = 12.0;
 const MAC_DOT_STEP: f32 = 20.0;
 
 fn mac_dots(ui: &mut egui::Ui, rect: egui::Rect, close: bool, maximized: Option<bool>) -> (Option<egui::Response>, Option<egui::Response>) {
+    if !close && maximized.is_none() {
+        return (None, None);
+    }
     let r = MAC_DOT / 2.0;
     let first = egui::pos2(rect.left() + r + 1.0, rect.center().y);
-    let count = close as usize + maximized.is_some() as usize;
-    let group = egui::Rect::from_min_max(first - egui::vec2(r, r), first + egui::vec2(r + MAC_DOT_STEP * count.saturating_sub(1) as f32, r));
+    let group = egui::Rect::from_min_max(first - egui::vec2(r, r), first + egui::vec2(r + MAC_DOT_STEP * 2.0, r));
     let symbols = ui.rect_contains_pointer(group.expand(2.0));
-    let mut at = first;
-    let mut dot = |ui: &mut egui::Ui, salt: &str, fill: Color32, ink: Color32, symbol: &dyn Fn(&egui::Painter, egui::Pos2, Color32)| {
+    let off = if ui.visuals().dark_mode { Color32::from_rgb(74, 74, 80) } else { Color32::from_rgb(214, 214, 219) };
+    let centre = |i: usize| first + egui::vec2(MAC_DOT_STEP * i as f32, 0.0);
+    let grey = |ui: &egui::Ui, i: usize| ui.painter().circle(centre(i), r, off, egui::Stroke::new(0.5, darker(off, 0.9)));
+    let dot = |ui: &mut egui::Ui, i: usize, salt: &str, fill: Color32, ink: Color32, symbol: &dyn Fn(&egui::Painter, egui::Pos2, Color32)| {
+        let at = centre(i);
         let resp = ui.interact(egui::Rect::from_center_size(at, egui::Vec2::splat(MAC_DOT + 2.0)), ui.scope_id().with(salt), egui::Sense::click());
         let fill = if resp.is_pointer_button_down_on() { darker(fill, 0.8) } else { fill };
         ui.painter().circle(at, r, fill, egui::Stroke::new(0.5, darker(fill, 0.85)));
         if symbols {
             symbol(ui.painter(), at, ink);
         }
-        at.x += MAC_DOT_STEP;
         resp
     };
-    let close = close.then(|| {
-        dot(ui, "mac close", Color32::from_rgb(255, 95, 87), Color32::from_rgb(77, 0, 0), &|p, c, ink| {
+    let close = if close {
+        Some(dot(ui, 0, "mac close", Color32::from_rgb(255, 95, 87), Color32::from_rgb(77, 0, 0), &|p, c, ink| {
             let d = egui::vec2(2.5, 2.5);
             let stroke = egui::Stroke::new(1.2, ink);
             p.line_segment([c - d, c + d], stroke);
             p.line_segment([c + egui::vec2(-d.x, d.y), c + egui::vec2(d.x, -d.y)], stroke);
-        })
-    });
-    let max = maximized.map(|max| {
-        dot(ui, "mac maximize", Color32::from_rgb(40, 200, 64), Color32::from_rgb(0, 80, 0), &|p, c, ink| {
+        }))
+    } else {
+        grey(ui, 0);
+        None
+    };
+    grey(ui, 1);
+    let max = match maximized {
+        Some(max) => Some(dot(ui, 2, "mac maximize", Color32::from_rgb(40, 200, 64), Color32::from_rgb(0, 80, 0), &|p, c, ink| {
             for s in [-1.0, 1.0] {
                 let (corner, leg) = if max { (c + egui::vec2(0.6, 0.6) * s, 4.0 * s) } else { (c + egui::vec2(3.2, 3.2) * s, -4.6 * s) };
                 let points = vec![corner, corner + egui::vec2(leg, 0.0), corner + egui::vec2(0.0, leg)];
                 p.add(egui::Shape::convex_polygon(points, ink, egui::Stroke::NONE));
             }
-        })
-    });
+        })),
+        None => {
+            grey(ui, 2);
+            None
+        }
+    };
     (close, max)
 }
 
@@ -567,8 +620,8 @@ mod tests {
         let last = settled(true, title);
         let ctx = egui::Context::default();
         ctx.run_ui(RawInput::default(), |_| {}).textures_delta.clear();
-        let wide = ctx.fonts_mut(|f| f.layout_no_wrap(title.to_owned(), FontId::proportional(size::TITLE), Color32::WHITE).size().x);
-        assert!(last.width() > wide + 2.0 * MAC_DOT_STEP, "room for its title and the dots: {last:?}, title {wide}");
+        let wide = ctx.fonts_mut(|f| f.layout_no_wrap(title.to_owned(), FontId::proportional(size::BODY), Color32::WHITE).size().x);
+        assert!(last.width() > wide + 2.0 * (MAC_DOT + 2.0 * MAC_DOT_STEP), "room for its title and the dots: {last:?}, title {wide}");
     }
 
     #[test]
@@ -586,7 +639,7 @@ mod tests {
             top
         };
         let top = run(Vec::new(), &mut max, &mut open);
-        let green = top + egui::vec2(MAC_DOT / 2.0 + 1.0 + MAC_DOT_STEP, (ROW + space::S) / 2.0);
+        let green = top + egui::vec2(MAC_DOT / 2.0 + 1.0 + 2.0 * MAC_DOT_STEP, (ROW + space::S) / 2.0);
         for expected in [true, false] {
             run(vec![Event::PointerMoved(green), press(green, true)], &mut max, &mut open);
             run(vec![press(green, false)], &mut max, &mut open);
