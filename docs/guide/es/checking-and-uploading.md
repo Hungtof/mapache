@@ -80,7 +80,7 @@ la comprobación de un módulo sobre una etiqueta o la regla de un pack.
 La clave sale de la propia regla: la que cambia su corrección, la que
 dice que falta o la que revisa. El campo se resalta con el color del problema: amarillo si es un aviso,
 rojo si es un error y gris si es una nota. Con un aviso o un error
-también deja de mostrar su enlace **Abrir**. Ahí se muestra en
+también oculta su enlace. Ahí se muestra en
 cualquier objeto que selecciones, lo hayas editado o no.
 
 ![La pestaña Problemas con una etiqueta obsoleta y, a su lado, el botón Corregir](images/issues.jpg)

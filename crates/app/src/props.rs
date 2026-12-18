@@ -71,6 +71,7 @@ pub struct Props {
     solo: Option<(SelKey, std::sync::Arc<[mapache_core::OsmId]>, bool)>,
     pub wants_history: bool,
     pub wants_isolate: bool,
+    connected: Option<((u64, u64), Vec<Prim>)>,
     scrolls: bool,
     pub preview_call: Option<ActionCall>,
     suggest: Option<(String, egui::Rect, egui::Id)>,
@@ -154,12 +155,41 @@ fn common_tags(ds: &DataSet, sel: &[Prim]) -> BTreeMap<String, Option<String>> {
     seen.into_iter().map(|(k, (v, n))| (ds.str(k).to_string(), v.filter(|_| n == sel.len()).map(|v| ds.str(v).to_string()))).collect()
 }
 
+fn text_edit(tags: &BTreeMap<String, Option<String>>, parsed: &[(String, String)]) -> Result<(Map<String, Value>, Vec<(String, String)>), String> {
+    for (i, (k, _)) in parsed.iter().enumerate() {
+        if parsed[..i].iter().any(|(pk, _)| pk == k) {
+            return Err(trf("{key} is on more than one line", &[("key", k)]));
+        }
+    }
+    let written = |k: &String| parsed.iter().any(|(pk, _)| pk == k);
+    let gone: Vec<&String> = tags.iter().filter(|(k, v)| v.is_none() && !written(k)).map(|(k, _)| k).collect();
+    let new: Vec<&String> = parsed.iter().filter(|(k, v)| v == MIXED && tags.get(k) != Some(&None)).map(|(k, _)| k).collect();
+    if !new.is_empty() && new.len() != gone.len() {
+        return Err(trf("A key written with {mixed} takes the values of a {mixed} key it replaces, line for line", &[("mixed", &MIXED)]));
+    }
+    let renames: Vec<(String, String)> = gone.iter().zip(&new).map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    let mut changes = Map::new();
+    for (k, v) in parsed {
+        if v != MIXED && tags.get(k) != Some(&Some(v.clone())) {
+            changes.insert(k.clone(), if v.is_empty() { Value::Null } else { json!(v) });
+        }
+    }
+    for k in tags.keys() {
+        if !written(k) && !renames.iter().any(|(from, _)| from == k) {
+            changes.insert(k.clone(), Value::Null);
+        }
+    }
+    Ok((changes, renames))
+}
+
 fn tags_text(tags: &BTreeMap<String, Option<String>>) -> String {
     tags.iter()
         .map(|(k, v)| format!("{k}={}", v.as_deref().unwrap_or(MIXED)))
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+const CONNECTED_FOR: usize = 50;
 
 const OFTEN: usize = 10;
 
@@ -612,9 +642,14 @@ impl Props {
             } else if kr.lost_focus() || vr.lost_focus() {
                 let (nk, nv) = (kb.trim().to_string(), vb.trim().to_string());
                 if nk != *k {
-                    changes.insert(k.clone(), Value::Null);
-                    if !nk.is_empty() && !(v.is_none() && nv.is_empty()) {
-                        changes.insert(nk, json!(if nv.is_empty() { shown_v.clone() } else { nv }));
+                    if nk.is_empty() {
+                        changes.insert(k.clone(), Value::Null);
+                    } else if nv.is_empty() || v.as_deref() == Some(nv.as_str()) {
+                        out.push(ActionCall::new("edit.rename_key", json!({ "from": k, "to": nk })));
+                        *kb = k.clone();
+                    } else {
+                        changes.insert(k.clone(), Value::Null);
+                        changes.insert(nk, json!(nv));
                     }
                 } else if v.as_deref() != Some(nv.as_str()) && !(v.is_none() && nv.is_empty()) {
                     changes.insert(nk, if nv.is_empty() { Value::Null } else { json!(nv) });
@@ -735,24 +770,20 @@ impl Props {
             let c = crate::theme::warning(ui);
             ui.label(RichText::new(p).color(c).small());
         }
+        let edit = if problems.is_empty() { text_edit(tags, &parsed) } else { Err(String::new()) };
+        if problems.is_empty()
+            && let Err(p) = &edit
+        {
+            let c = crate::theme::warning(ui);
+            ui.label(RichText::new(p).color(c).small());
+        }
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.text = tags_text(tags);
-        } else if r.lost_focus() && problems.is_empty() {
-            let mut changes = Map::new();
-            for (k, v) in &parsed {
-                if v == MIXED {
-                    continue;
-                }
-                if tags.get(k) != Some(&Some(v.clone())) {
-                    changes.insert(k.clone(), if v.is_empty() { Value::Null } else { json!(v) });
-                }
-            }
-            for k in tags.keys() {
-                if !parsed.iter().any(|(pk, _)| pk == k) {
-                    changes.insert(k.clone(), Value::Null);
-                }
-            }
+        } else if r.lost_focus()
+            && let Ok((changes, renames)) = edit
+        {
             out.extend(set_tags(changes));
+            out.extend(renames.into_iter().map(|(from, to)| ActionCall::new("edit.rename_key", json!({ "from": from, "to": to }))));
         }
     }
 
@@ -1700,6 +1731,21 @@ impl Props {
                 if !solo && crate::ui::square_icon(ui, "focus").on_hover_text(trn("Focus on this object", "Focus on these objects", sel.len())).clicked() {
                     isolate = true;
                 }
+                let key = (l.selection_version(), ds.generation());
+                if self.connected.as_ref().is_none_or(|(k, _)| *k != key) {
+                    let found = if sel.len() <= CONNECTED_FOR && sel.iter().any(|p| matches!(p, Prim::Way(_))) { editor.connected_pieces(sel).added.into_iter().map(Prim::Way).collect() } else { Vec::new() };
+                    self.connected = Some((key, found));
+                }
+                if let Some((_, pieces)) = self.connected.as_ref().filter(|(_, p)| !p.is_empty()) {
+                    let tip = crate::keymap::with_key(&trn("Select the {n} connected piece", "Select the {n} connected pieces", pieces.len()), "selection.connected");
+                    let r = crate::ui::square_icon(ui, "waypoints");
+                    if r.hovered() {
+                        self.hover.clone_from(pieces);
+                    }
+                    if r.on_hover_text(tip).clicked() {
+                        out.push(ActionCall::new("selection.connected", Value::Null));
+                    }
+                }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = gap;
                     let (rect, _) = ui.allocate_exact_size(egui::vec2(tile, tile), egui::Sense::hover());
@@ -2399,7 +2445,7 @@ pub(crate) fn kind_of(editor: &Editor, ds: &DataSet, p: Prim) -> Option<String> 
     editor.presets.match_prim(ds, p).map(|r| kind_named(editor, r, mapache_presets::is_superroute(ds, p)))
 }
 
-fn kind_named(editor: &Editor, r: PresetRef, superroute: bool) -> String {
+pub(crate) fn kind_named(editor: &Editor, r: PresetRef, superroute: bool) -> String {
     let preset = editor.presets.get(r);
     if !superroute || preset.tags.get("type").is_none_or(|t| t != "route") {
         return preset.name.clone();
@@ -4126,6 +4172,23 @@ fn edited_tags(editor: &Editor, ds: &DataSet) -> FxHashMap<String, Edited> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_text_renames_a_mixed_key_in_place() {
+        let tags: BTreeMap<String, Option<String>> = [("leisure", Some("fitness_station")), ("name", None), ("note", None)].into_iter().map(|(k, v)| (k.to_string(), v.map(str::to_string))).collect();
+        let lines = |t: &[(&str, &str)]| t.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+        let (changes, renames) = text_edit(&tags, &lines(&[("leisure", "fitness_station"), ("ref", MIXED), ("note", MIXED)])).unwrap();
+        assert!(changes.is_empty());
+        assert_eq!(renames, [("name".to_string(), "ref".to_string())]);
+        let (changes, renames) = text_edit(&tags, &lines(&[("leisure", "park"), ("ref", MIXED), ("description", MIXED)])).unwrap();
+        assert_eq!(changes, Map::from_iter([("leisure".to_string(), json!("park"))]));
+        assert_eq!(renames, [("name".to_string(), "ref".to_string()), ("note".to_string(), "description".to_string())]);
+        let (changes, renames) = text_edit(&tags, &lines(&[("leisure", "fitness_station"), ("note", MIXED)])).unwrap();
+        assert_eq!(changes, Map::from_iter([("name".to_string(), Value::Null)]));
+        assert!(renames.is_empty());
+        assert!(text_edit(&tags, &lines(&[("ref", MIXED), ("ref2", MIXED), ("note", MIXED)])).is_err());
+        assert!(text_edit(&tags, &lines(&[("note", MIXED), ("note", "x")])).is_err());
+    }
 
     fn field(v: serde_json::Value) -> mapache_presets::Field {
         serde_json::from_value(v).unwrap()

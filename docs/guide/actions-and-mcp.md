@@ -112,6 +112,7 @@ enabled modules.
 | Find and replace in tags | `tag.replace` | `find` `replace` [`key`] [`keys`] [`query`] [`ids`] [`all`] |  |
 | Preview a find and replace | `tag.replace_preview` | `find` `replace` |  |
 | Change each one's tags | `edit.set_tags_each` | `changes` [`name`] |  |
+| Rename a key | `edit.rename_key` | `from` `to` [`ids`] |  |
 | Change tags | `edit.set_tags` | `tags` [`ids`] |  |
 | Move nodes to coordinates | `edit.set_coords` | `coords` |  |
 | Revert | `edit.revert` | [`ids`] |  |
@@ -156,6 +157,15 @@ enabled modules.
 | Add to selection | `selection.add` | `ids` |  |
 | Toggle selection | `selection.toggle` | `ids` |  |
 | Deselect | `selection.clear` |  |  |
+| Previous selection | `selection.back` |  |  |
+| Next selection | `selection.forward` |  |  |
+| Select connected pieces | `selection.connected` | [`ids`] |  |
+| Recent selections | `selection.history` |  |  |
+| Select a recent selection | `selection.restore` | `index` [`pinned`] [`add`] |  |
+| Pin selection | `selection.pin` | [`ids`] [`recent`] [`name`] |  |
+| Pinned selections | `selection.pins` |  |  |
+| Rename pinned selection | `selection.rename_pin` | `index` `name` |  |
+| Unpin selection | `selection.unpin` | `index` |  |
 | Select inside a box | `selection.box` | `bbox` [`add`] |  |
 | Select inside a shape | `selection.polygon` | `polygon` [`add`] |  |
 | Select by tags | `selection.query` | `query` |  |

@@ -112,7 +112,33 @@ escribes.
 | `Esc` | Cerrar primero lo que está encima (un menú o una lista abierta, luego la ventana de delante), después cancelar o quitar la selección |
 | Clic derecho | Menú radial con las herramientas para lo que hay bajo el puntero (su nombre aparece a su lado; se cierra al hacer clic fuera, mover el mapa o pulsar `Esc`) |
 | `Ctrl+Z` / `⌘Z` y `Ctrl+⇧+Z` / `⇧⌘Z` | Deshacer / Rehacer |
+| `Ctrl+Alt+Z` / `⌥⌘Z` y `Ctrl+Alt+⇧+Z` / `⌥⇧⌘Z` | Selección anterior / siguiente |
+| `⇧L` | Seleccionar tramos conectados |
 | `Supr` / `Retroceso` | Eliminar la selección |
+
+Mapache recuerda las selecciones recientes de cada capa, así que una
+perdida por un clic de más o por `Esc` vuelve con **Edición → Selección
+anterior**. Una selección que construyes clic a clic con `⇧` cuenta como
+una sola. Cuando se sustituye o se quita una selección de varios
+objetos, la barra de estado dice cómo recuperarla. El icono del puntero de abajo a
+la izquierda las muestra todas: señala una para verla en el mapa, haz
+clic para volver a seleccionarla o `⇧`+clic para añadirla a lo
+seleccionado.
+
+Una selección que vayas a querer otra vez (los tramos de un río, las
+tiendas de una calle) se puede fijar: **Edición → Fijar selección**, o
+la chincheta al final de su fila en esa lista, que pide un nombre. Las
+selecciones fijadas siguen arriba en la lista hasta que dejas de
+fijarlas, más allá de las veinte recientes, y se guardan con la sesión
+(**Archivo → Guardar sesión…**).
+
+Una calle o un río suelen estar dibujados como varias vías seguidas.
+Con una de ellas seleccionada, **Edición → Seleccionar tramos
+conectados** (`⇧L`, o el botón de arriba del panel, que los muestra en
+el mapa al señalarlo) añade las vías que siguen desde sus extremos con
+el mismo tipo y nombre, hasta donde la línea se bifurca. Añade a la
+selección el tramo que quieras seguir y pulsa `⇧L` otra vez para
+continuar tras la bifurcación.
 
 En **Ajustes → Teclado y ratón → Ratón y panel táctil** eliges qué hace
 arrastrar sobre una zona vacía: seleccionar con un rectángulo (por

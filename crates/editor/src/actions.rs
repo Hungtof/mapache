@@ -34,6 +34,8 @@ pub fn param_schema(action: &str, name: &str) -> Option<Value> {
     let tags = || json!({ "type": "object", "additionalProperties": { "type": ["string", "null"] } });
     Some(match (action, name) {
         ("edit.connect_node", "to") => id(),
+        ("selection.restore", "pinned") => t("boolean"),
+        ("selection.pin", "recent") => json!({ "type": "integer", "minimum": 0 }),
         ("draw.rectangle", "extend") => id(),
         ("edit.connect_node", "between") => json!({ "type": "array", "items": id(), "minItems": 2, "maxItems": 2 }),
         ("shapes.editor", "design") => t("object"),
@@ -226,7 +228,7 @@ fn icon_for(id: &str) -> Option<&'static str> {
         "edit.undo" => "undo-2",
         "edit.redo" => "redo-2",
         "edit.history_go" => "history",
-        "edit.set_tags" => "tag",
+        "edit.set_tags" | "edit.rename_key" => "tag",
         "edit.set_coords" => "move",
         "edit.revert" => "rotate-ccw",
         "edit.connect_node" => "plug",
@@ -238,6 +240,13 @@ fn icon_for(id: &str) -> Option<&'static str> {
         "edit.paste" => "clipboard-paste",
         "draw.node" => "map-pin",
         "selection.clear" => "x",
+        "selection.back" => "undo-dot",
+        "selection.forward" => "redo-dot",
+        "selection.history" | "selection.restore" => "mouse-pointer-click",
+        "selection.connected" => "waypoints",
+        "selection.pin" | "selection.pins" => "pin",
+        "selection.unpin" => "pin-off",
+        "selection.rename_pin" => "pencil",
         "selection.query" => "search",
         "selection.set" | "selection.add" | "selection.toggle" => "mouse-pointer-2",
         "selection.polygon" => "lasso-select",
@@ -324,6 +333,7 @@ fn make_core_specs() -> Vec<ActionSpec> {
         spec("tag.replace", "Find and replace in tags", "Edit", "Regular expressions over tag values (of keys matching \"key\" whole) or, with keys: true, over keys (renaming them); one undo step. Where: ids, else the selection, else all: true for all data; query narrows it down", None, &[("find", "regular expression", true), ("replace", "replacement, $1 for groups (\"\" removes)", true), ("key", "regular expression for the keys (values mode)", false), ("keys", "true: rename keys", false), ("query", "only objects matching it", false), ("ids", IDS, false), ("all", "true: all data instead of the selection", false)], true),
         spec("tag.replace_preview", "Preview a find and replace", "Edit", "What tag.replace would change (same params), without changing anything", None, &[("find", "regular expression", true), ("replace", "replacement", true)], false),
         spec("edit.set_tags_each", "Change each one's tags", "Edit", "Change tags object by object, as one undo step: {changes: {\"n1\": {key: value|null}, \"w2\": {...}}}", None, &[("changes", "object {id: {key: value|null}}", true), ("name", "the undo step's name", false)], true),
+        spec("edit.rename_key", "Rename a key", "Edit", "Rename one key (as written, not a pattern) on each object that has it, its own value moving with it; an object that already has the new key with another value keeps both as they are (listed in conflicts). One undo step", None, &[("from", "the key now", true), ("to", "its new name", true), ("ids", IDS, false)], true),
         spec("edit.set_tags", "Change tags", "Edit", "Change tags; a null value deletes the key", None, &[("tags", "object {key: value|null}", true), ("ids", IDS, false)], true),
         spec("edit.set_coords", "Move nodes to coordinates", "Edit", "Place nodes at exact coordinates", None, &[("coords", "object {\"n1\": [lat, lon]}", true)], true),
         spec("edit.revert", "Revert", "Edit", "Put changed objects back as they were loaded (a way with its untagged nodes that moved), in one undo step, so they have nothing left to upload. Only objects whose every change this session's history saw, and only changes of tags or a node's place: refused (saying which) for a way whose nodes or a relation whose members changed, a new or deleted object, or one changed before the history began (a recovered session)", None, &[("ids", IDS, false)], true),
@@ -343,6 +353,15 @@ fn make_core_specs() -> Vec<ActionSpec> {
         spec("selection.add", "Add to selection", "Selection", "Add to the selection", None, &[("ids", "list of ids", true)], true),
         spec("selection.toggle", "Toggle selection", "Selection", "Add to or remove from the selection", None, &[("ids", "list of ids", true)], true),
         spec("selection.clear", "Deselect", "Selection", "Clear the selection", Some("Escape"), &[], true),
+        spec("selection.back", "Previous selection", "Selection", "Select again what was selected before (a selection cleared, or replaced by a stray click); objects deleted since are left out. Adding to a selection or taking from it doesn't make a new one", Some("Cmd+Alt+Z"), &[], true),
+        spec("selection.forward", "Next selection", "Selection", "After going back, the selection after it again", Some("Cmd+Alt+Shift+Z"), &[], true),
+        spec("selection.connected", "Select connected pieces", "Selection", "Add to the selection the ways that go on end to end from the selected ones (or ids) with the same type and name, as a stream or a road drawn in pieces. Stops where the line forks (forks: those nodes), to go on with the piece chosen there", Some("Shift+L"), &[("ids", IDS, false)], true),
+        spec("selection.history", "Recent selections", "Selection", "The active layer's recent selections, newest first (at most 20, kept for the session): index, count, the first ids, seconds since, and which one is selected now", None, &[], false),
+        spec("selection.restore", "Select a recent selection", "Selection", "Select one of the recent selections again (index from selection.history, 0 the newest), or with pinned: true a pinned one (index from selection.pins), its objects that still exist; with add: true, added to what is selected", None, &[("index", "position in selection.history or selection.pins", true), ("pinned", "true: index is a pinned selection's", false), ("add", "true: add to the selection", false)], true),
+        spec("selection.pin", "Pin selection", "Selection", "Keep the selection (or ids, or recent: a recent selection's index from selection.history) until unpinned, saved with the session, named name if given. Pinned again: stays where it was, renamed if name is given", None, &[("ids", IDS, false), ("recent", "position in selection.history", false), ("name", "its name", false)], true),
+        spec("selection.pins", "Pinned selections", "Selection", "The active layer's pinned selections, in the order pinned: index, name, count, the first ids", None, &[], false),
+        spec("selection.rename_pin", "Rename pinned selection", "Selection", "Name a pinned selection (index from selection.pins); an empty name takes it away", None, &[("index", "position in selection.pins", true), ("name", "its name", true)], true),
+        spec("selection.unpin", "Unpin selection", "Selection", "Stop keeping a pinned selection (index from selection.pins)", None, &[("index", "position in selection.pins", true)], true),
         spec("place.search", "Find a place", "View", "Places matching a name or an address, best first, from OpenStreetMap Nominatim (as ⌘K does): name, kind, lat, lon, bbox [min_lat, min_lon, max_lat, max_lon] and the OSM object it is (id), when it is one", None, &[("query", "a place's name or an address", true), ("outline", "true: also its outline's outer rings (area), when it has one", false)], false),
         spec("view.go_to", "Go to a place", "View", "Move the map to an area (bbox) or a point (lat, lon). Only in the app", None, &[("bbox", "[min_lat, min_lon, max_lat, max_lon]", false), ("lat", "latitude", false), ("lon", "longitude", false)], false),
         spec("data.query", "Find by tags", "Data", "The ids of what matches a query (the selection stays as it is): highway=residential name~main -oneway type:way", None, &[("query", "query", true), ("limit", "at most this many ids", false)], false),
@@ -691,6 +710,10 @@ impl Editor {
         match id {
             "edit.undo" if !l.history.can_undo() => Err("Nothing to undo".into()),
             "edit.redo" if !l.history.can_redo_on(&l.ds) => Err("Nothing to redo".into()),
+            "selection.back" if l.selection_history().previous().is_none() => Err("There is no earlier selection".into()),
+            "selection.forward" if !l.selection_history().has_next() => Err("There is no later selection".into()),
+            "selection.connected" if !l.selection().iter().any(|p| matches!(p, Prim::Way(_))) => Err("Select a way first".into()),
+            "selection.pin" if l.selection().is_empty() => Err("Select something first".into()),
             "file.save" if l.path.is_none() => Err("Specify a path with \"path\"".into()),
             "relation.download_members" => self.missing_members(&Value::Null).map(|_| ()),
             "osm.update" | "osm.download_referrers" => self.server_objects(&Value::Null).map(|_| ()),
@@ -1035,12 +1058,141 @@ impl Editor {
             }
             "selection.set" | "selection.add" | "selection.toggle" => {
                 let ids = self.ids_param(p, false)?;
-                let sel = if id == "selection.set" { Vec::new() } else { self.selection().to_vec() };
-                self.set_selection(merged_selection(sel, ids, id == "selection.toggle"));
+                if id == "selection.set" {
+                    self.set_selection(merged_selection(Vec::new(), ids, false));
+                } else {
+                    self.refine_selection(merged_selection(self.selection().to_vec(), ids, id == "selection.toggle"));
+                }
                 Ok(json!({ "count": self.selection().len() }))
             }
             "selection.clear" => {
                 self.set_selection(Vec::new());
+                Ok(Value::Null)
+            }
+            "selection.back" | "selection.forward" => {
+                let back = id == "selection.back";
+                match self.select_from_history(back, None) {
+                    Some(n) => Ok(json!({ "count": n })),
+                    None if back => Err("There is no earlier selection".into()),
+                    None => Err("There is no later selection".into()),
+                }
+            }
+            "selection.connected" => {
+                let from = self.ids_param(p, true)?;
+                let found = self.connected_pieces(&from);
+                let n = found.added.len();
+                if n == 0 {
+                    if found.forks.is_empty() {
+                        return Err("No piece of the same type and name goes on from it".into());
+                    }
+                    return Err("The line forks right there, add the piece to follow to the selection".into());
+                }
+                let l = self.layer().ok_or("no layer")?;
+                let forks: Vec<String> = found.forks.iter().map(|&x| l.ds.osm_id(Prim::Node(x)).to_string()).collect();
+                let sel = merged_selection(l.selection.clone(), from.into_iter().chain(found.added.into_iter().map(Prim::Way)), false);
+                self.refine_selection(sel);
+                self.emit(Event::Message(if forks.is_empty() {
+                    crate::trn("{n} connected piece added", "{n} connected pieces added", n)
+                } else {
+                    crate::trn("{n} connected piece added, up to where the line forks", "{n} connected pieces added, up to where the line forks", n)
+                }));
+                Ok(json!({ "added": n, "forks": forks }))
+            }
+            "selection.history" => {
+                let l = self.layer().ok_or("no layer")?;
+                let h = l.selection_history();
+                let now = std::time::SystemTime::now();
+                let list: Vec<Value> = h
+                    .entries()
+                    .enumerate()
+                    .map(|(i, e)| {
+                        let live: Vec<Prim> = e.prims.iter().copied().filter(|&x| l.ds.is_live(x)).collect();
+                        let ids: Vec<String> = live.iter().take(20).map(|&x| l.ds.osm_id(x).to_string()).collect();
+                        let seconds = now.duration_since(e.when).map_or(0, |d| d.as_secs());
+                        json!({ "index": i, "count": live.len(), "ids": ids, "seconds": seconds, "current": h.current() == Some(i) })
+                    })
+                    .collect();
+                Ok(Value::Array(list))
+            }
+            "selection.restore" => {
+                let index = u64_param(p, "index")? as usize;
+                let pinned = p.get("pinned").and_then(Value::as_bool).unwrap_or(false);
+                let add = p.get("add").and_then(Value::as_bool).unwrap_or(false);
+                let added = if add || pinned {
+                    let l = self.layer().ok_or("no layer")?;
+                    let h = l.selection_history();
+                    let prims = if pinned { h.pins().get(index).map(|x| &x.prims) } else { h.entries().nth(index).map(|e| &e.prims) };
+                    let found: Vec<Prim> = prims.map(|ps| ps.iter().copied().filter(|&x| l.ds.is_live(x)).collect()).unwrap_or_default();
+                    let n = found.len();
+                    if n > 0 {
+                        if add {
+                            self.refine_selection(merged_selection(l.selection.clone(), found, false));
+                        } else {
+                            self.set_selection(found);
+                        }
+                    }
+                    n
+                } else {
+                    self.select_from_history(false, Some(index)).unwrap_or(0)
+                };
+                if added == 0 {
+                    return Err("No such selection, or none of its objects are left".into());
+                }
+                Ok(json!({ "count": self.selection().len() }))
+            }
+            "selection.pin" => {
+                let name = p.get("name").and_then(Value::as_str).map(|s| s.trim().to_string());
+                let prims = match p.get("recent").and_then(Value::as_u64) {
+                    Some(i) => {
+                        let l = self.layer().ok_or("no layer")?;
+                        let e = l.selection_history().entries().nth(i as usize).ok_or("No such selection")?;
+                        let live: Vec<Prim> = e.prims.iter().copied().filter(|&x| l.ds.is_live(x)).collect();
+                        if live.is_empty() {
+                            return Err("No such selection, or none of its objects are left".into());
+                        }
+                        live
+                    }
+                    None => self.ids_param(p, true)?,
+                };
+                if prims.is_empty() {
+                    return Err("Select something first".into());
+                }
+                let n = prims.len();
+                let l = self.layer_mut().ok_or("no layer")?;
+                let index = l.selections.pin(prims, name);
+                self.emit(Event::Message(crate::trn("{n} object pinned, in the list of recent selections", "{n} objects pinned, in the list of recent selections", n)));
+                Ok(json!({ "index": index, "count": n }))
+            }
+            "selection.pins" => {
+                let l = self.layer().ok_or("no layer")?;
+                let list: Vec<Value> = l
+                    .selection_history()
+                    .pins()
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| {
+                        let live: Vec<Prim> = x.prims.iter().copied().filter(|&p| l.ds.is_live(p)).collect();
+                        let ids: Vec<String> = live.iter().take(20).map(|&p| l.ds.osm_id(p).to_string()).collect();
+                        json!({ "index": i, "name": x.name, "count": live.len(), "ids": ids })
+                    })
+                    .collect();
+                Ok(Value::Array(list))
+            }
+            "selection.rename_pin" => {
+                let index = u64_param(p, "index")? as usize;
+                let name = mapache_tools::str_param(p, "name")?.trim().to_string();
+                let l = self.layer_mut().ok_or("no layer")?;
+                if !l.selections.rename_pin(index, name) {
+                    return Err("No such pinned selection".into());
+                }
+                Ok(Value::Null)
+            }
+            "selection.unpin" => {
+                let index = u64_param(p, "index")? as usize;
+                let l = self.layer_mut().ok_or("no layer")?;
+                if !l.selections.unpin(index) {
+                    return Err("No such pinned selection".into());
+                }
                 Ok(Value::Null)
             }
             "tag.replace" | "tag.replace_preview" => {
@@ -1151,9 +1303,15 @@ impl Editor {
                 if self.view.filters.is_active() {
                     found.retain(|&x| self.view.filters.pickable(&l.ds, x));
                 }
-                let sel = if p.get("add").and_then(Value::as_bool).unwrap_or(false) { merged_selection(l.selection.clone(), found, false) } else { found };
-                let n = sel.len();
-                self.set_selection(sel);
+                let n;
+                if p.get("add").and_then(Value::as_bool).unwrap_or(false) {
+                    let sel = merged_selection(l.selection.clone(), found, false);
+                    n = sel.len();
+                    self.refine_selection(sel);
+                } else {
+                    n = found.len();
+                    self.set_selection(found);
+                }
                 Ok(json!({ "count": n }))
             }
             "selection.query" => {
@@ -1238,6 +1396,31 @@ impl Editor {
                     cmd.push(Edit::Tags { prim: *prim, tags: new });
                 }
                 Ok(json!({ "changed": self.commit(cmd, None) }))
+            }
+            "edit.rename_key" => {
+                let from = str_param(p, "from")?.trim().to_string();
+                let to = str_param(p, "to")?.trim().to_string();
+                if from.is_empty() || to.is_empty() {
+                    return Err("\"from\" and \"to\" can't be empty".into());
+                }
+                let targets = self.ids_param(p, true)?;
+                let l = self.layer().ok_or("no layer")?;
+                let plan = crate::replace::plan(&l.ds, &targets, &crate::replace::Replace::key_rename(&from, &to));
+                let summary = json!({ "objects": plan.objects.len(), "conflicts": plan.conflicts });
+                if !plan.objects.is_empty() {
+                    let l = self.layer_mut().ok_or("no layer")?;
+                    let mut cmd = Command::new(crate::trn("Change tags of {n} object", "Change tags of {n} objects", plan.objects.len()));
+                    for (prim, edits) in &plan.objects {
+                        let new = l.ds.tags_with(*prim, edits.iter());
+                        cmd.push(Edit::Tags { prim: *prim, tags: new });
+                    }
+                    self.commit(cmd, None);
+                }
+                let n = plan.conflicts.len();
+                if n > 0 {
+                    self.emit(Event::Message(crate::trn("{n} key not renamed because the object already has the new key with another value", "{n} keys not renamed because the objects already have the new key with another value", n)));
+                }
+                Ok(summary)
             }
             "edit.set_tags" => {
                 let targets = self.ids_param(p, true)?;
@@ -2359,7 +2542,7 @@ impl Editor {
         let Some(l) = self.layer() else { return };
         let keep: Vec<Prim> = l.selection.iter().copied().filter(|&p| self.view.filters.pickable(&l.ds, p)).collect();
         if keep.len() != l.selection.len() {
-            self.set_selection(keep);
+            self.refine_selection(keep);
         }
     }
 
@@ -2982,6 +3165,115 @@ mod tests {
         let got = e.run_id("data.get", Value::Null).unwrap();
         assert_eq!(got[0]["tags"]["maxspeed"], "30");
         assert!(got[0]["tags"].get("name").is_none());
+    }
+
+    #[test]
+    fn connected_pieces_are_added() {
+        let mut e = ed();
+        let s = json!({"waterway": "stream", "name": "Arroyo"});
+        let draw = |e: &mut Editor, from: Value, to: [f64; 2], tags: &Value| {
+            let id = e.run_id("draw.way", json!({"nodes": [from, to], "tags": tags})).unwrap()["id"].as_str().unwrap().to_string();
+            let all = e.run_id("data.get", Value::Null).unwrap();
+            let end = all.as_array().unwrap().iter().find(|o| o["id"] == id.as_str()).unwrap()["nodes"][1].clone();
+            (id, end)
+        };
+        let (w1, end) = draw(&mut e, json!([0.0, 0.0]), [0.0, 0.001], &s);
+        let (_, end) = draw(&mut e, end, [0.0, 0.002], &s);
+        draw(&mut e, end.clone(), [0.0, 0.003], &s);
+        draw(&mut e, end, [0.001, 0.002], &json!({"highway": "track"}));
+        e.run_id("selection.set", json!({"ids": [w1]})).unwrap();
+        let r = e.run_id("selection.connected", Value::Null).unwrap();
+        assert_eq!(r, json!({"added": 2, "forks": []}));
+        assert_eq!(e.selection().len(), 3);
+        assert_eq!(e.run_id("selection.history", Value::Null).unwrap()[0]["count"], 3);
+        assert!(e.run_id("selection.connected", Value::Null).is_err());
+    }
+
+    #[test]
+    fn a_lost_selection_comes_back() {
+        let mut e = ed();
+        for i in 0..4 {
+            e.run_id("draw.node", json!({"lat": 0.001 * i as f64, "lon": 0.0, "tags": {"natural": "tree"}})).unwrap();
+        }
+        e.run_id("selection.set", json!({"ids": ["n-1"]})).unwrap();
+        e.run_id("selection.add", json!({"ids": ["n-2"]})).unwrap();
+        e.run_id("selection.toggle", json!({"ids": ["n-3"]})).unwrap();
+        e.run_id("selection.set", json!({"ids": ["n-4"]})).unwrap();
+        e.run_id("selection.clear", Value::Null).unwrap();
+        let h = e.run_id("selection.history", Value::Null).unwrap();
+        assert_eq!(h[0]["ids"], json!(["n-4"]), "{h}");
+        assert_eq!(h[1]["ids"], json!(["n-1", "n-2", "n-3"]), "{h}");
+        let three = |e: &mut Editor| e.run_id("selection.history", Value::Null).unwrap().as_array().unwrap().iter().position(|x| x["ids"][0] == "n-1" && x["count"].as_u64() >= Some(2)).unwrap();
+        assert_eq!(e.run_id("selection.back", Value::Null).unwrap()["count"], 1);
+        assert_eq!(e.run_id("selection.back", Value::Null).unwrap()["count"], 3);
+        assert_eq!(e.run_id("selection.forward", Value::Null).unwrap()["count"], 1);
+        assert!(e.run_id("selection.forward", Value::Null).is_err());
+        e.run_id("selection.set", json!({"ids": ["n-2"]})).unwrap();
+        e.run_id("tool.delete", json!({})).unwrap();
+        let i = three(&mut e);
+        e.run_id("selection.restore", json!({"index": i})).unwrap();
+        let ids: Vec<String> = e.selection().iter().map(|&p| e.osm_id(p).unwrap().to_string()).collect();
+        assert_eq!(ids, ["n-1", "n-3"]);
+        e.run_id("selection.set", json!({"ids": ["n-4"]})).unwrap();
+        let i = three(&mut e);
+        e.run_id("selection.restore", json!({"index": i, "add": true})).unwrap();
+        assert_eq!(e.selection().len(), 3);
+    }
+
+    #[test]
+    fn a_pinned_selection_stays() {
+        let mut e = ed();
+        for i in 0..3 {
+            e.run_id("draw.node", json!({"lat": 0.001 * i as f64, "lon": 0.0, "tags": {"natural": "tree"}})).unwrap();
+        }
+        e.run_id("selection.clear", Value::Null).unwrap();
+        assert_eq!(e.check("selection.pin").unwrap_err(), "Select something first");
+        e.run_id("selection.set", json!({"ids": ["n-1", "n-2"]})).unwrap();
+        assert_eq!(e.run_id("selection.pin", json!({"name": " Trees "})).unwrap()["index"], 0);
+        for _ in 0..25 {
+            e.run_id("selection.set", json!({"ids": ["n-3"]})).unwrap();
+            e.run_id("selection.clear", Value::Null).unwrap();
+        }
+        let pins = e.run_id("selection.pins", Value::Null).unwrap();
+        assert_eq!(pins, json!([{"index": 0, "name": "Trees", "count": 2, "ids": ["n-1", "n-2"]}]));
+        e.run_id("selection.restore", json!({"index": 0, "pinned": true})).unwrap();
+        assert_eq!(e.selection().len(), 2);
+        assert_eq!(e.run_id("selection.pin", json!({"recent": 1})).unwrap()["index"], 1);
+        assert_eq!(e.run_id("selection.pins", Value::Null).unwrap()[1]["ids"], json!(["n-3"]));
+        e.run_id("selection.rename_pin", json!({"index": 1, "name": "One"})).unwrap();
+        e.run_id("selection.unpin", json!({"index": 0})).unwrap();
+        assert_eq!(e.run_id("selection.pins", Value::Null).unwrap()[0]["name"], "One");
+        assert!(e.run_id("selection.unpin", json!({"index": 1})).is_err());
+    }
+
+    #[test]
+    fn rename_key_keeps_each_value() {
+        let mut e = ed();
+        for (i, (name, r)) in [(Some("20"), None), (Some("19"), None), (None, None), (Some("7"), Some("A7")), (Some("6"), Some("6"))].into_iter().enumerate() {
+            let mut t = json!({"leisure": "fitness_station"});
+            if let Some(n) = name {
+                t["name"] = json!(n);
+            }
+            if let Some(r) = r {
+                t["ref"] = json!(r);
+            }
+            e.run_id("draw.node", json!({"lat": 0.001 * i as f64, "lon": 0.0, "tags": t})).unwrap();
+        }
+        e.run_id("selection.query", json!({"query": "leisure=fitness_station"})).unwrap();
+        let r = e.run_id("edit.rename_key", json!({"from": "name", "to": "ref"})).unwrap();
+        assert_eq!(r["objects"], 3);
+        assert_eq!(r["conflicts"].as_array().unwrap().len(), 1);
+        let got = e.run_id("data.get", Value::Null).unwrap();
+        let tags = |i: usize| got[i]["tags"].clone();
+        assert_eq!(tags(0), json!({"leisure": "fitness_station", "ref": "20"}));
+        assert_eq!(tags(1), json!({"leisure": "fitness_station", "ref": "19"}));
+        assert_eq!(tags(2), json!({"leisure": "fitness_station"}));
+        assert_eq!(tags(3), json!({"leisure": "fitness_station", "name": "7", "ref": "A7"}));
+        assert_eq!(tags(4), json!({"leisure": "fitness_station", "ref": "6"}));
+        e.run_id("edit.undo", Value::Null).unwrap();
+        let got = e.run_id("data.get", Value::Null).unwrap();
+        assert_eq!(got[0]["tags"]["name"], "20");
+        assert!(e.run_id("edit.rename_key", json!({"from": "name", "to": " "})).is_err());
     }
 
     #[test]

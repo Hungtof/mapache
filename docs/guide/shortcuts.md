@@ -56,6 +56,8 @@ settings view.
 | Duplicate | `⇧D` | `⇧D` |
 | Delete selection | `Delete` / `Backspace` | `Delete` / `Backspace` |
 | Close the menu or window in front, else deselect / cancel tool | `Esc` | `Esc` |
+| Previous / Next selection | `Ctrl+Alt+Z` / `Ctrl+Alt+⇧+Z` | `⌥⌘Z` / `⌥⇧⌘Z` |
+| Select connected pieces (same type and name, up to a fork) | `⇧L` | `⇧L` |
 | OSM history of selected object | `H` | `H` |
 | New OSM note (when notes layer is visible) | `N` | `N` |
 

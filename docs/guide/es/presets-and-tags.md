@@ -10,8 +10,9 @@ campos de iD vienen integrados en Mapache como un pack por defecto
 
 ## Preajustes
 
-Haz clic en **Cambiar tipo…** en el panel derecho para ver tus
-preajustes favoritos (marcados con estrella) y los usados recientemente;
+Haz clic en el nombre del tipo arriba del panel derecho (**Restaurante ▾**,
+por ejemplo) para ver tus preajustes favoritos (marcados con estrella) y
+los usados recientemente;
 al escribir se filtran mostrando primero los favoritos. La estrella
 junto a cualquier preajuste lo añade o lo quita de favoritos. Los
 preajustes que solo aplican a otra geometría aparecen en gris para que
@@ -70,17 +71,19 @@ Los campos del formulario agilizan los casos de etiquetado más comunes:
   el código postal, porque puede cambiar a lo largo de una calle. Solo se
   busca en los datos descargados.
 - **ID de servicios externos** (una foto de Panoramax, una cuenta de
-  Instagram) con un enlace **Abrir** y aviso si el valor no parece
-  válido. Las claves con varios valores (`panoramax=a;b`) muestran un
-  enlace por cada uno (**Abrir 1**, **Abrir 2**), y las claves numeradas
-  (`panoramax:1`, `panoramax:2`…) aparecen debajo con el suyo. Si ningún
-  campo muestra la clave, el enlace aparece bajo su fila en la tabla de
+  Instagram) tienen un icono de enlace al final de su campo, y se avisa
+  si el valor no parece válido. Las claves con varios valores
+  (`panoramax=a;b`) muestran bajo el campo una pastilla por valor, que
+  abre el suyo; las claves numeradas (`panoramax:1`, `panoramax:2`…)
+  aparecen debajo con sus propios enlaces. Las claves sin campo propio
+  muestran sus enlaces (**Abrir**) bajo su fila en la tabla de
   etiquetas.
-- **Webs, correos y teléfonos** con su propio botón **Abrir**: la web en
-  el navegador (`example.com` se abre como `https://example.com`), el
-  correo en tu aplicación de correo y el teléfono en la aplicación de
-  llamadas del sistema. Varios valores separados por `;`
-  (`phone=+34 600 000 000;+34 911 000 000`) reciben un enlace cada uno.
+- **Webs, correos y teléfonos** se abren desde el icono de enlace al
+  final de su campo: la web en el navegador (`example.com` se abre como
+  `https://example.com`), el correo en tu aplicación de correo y el
+  teléfono en la aplicación de llamadas del sistema. Varios valores
+  separados por `;` (`phone=+34 600 000 000;+34 911 000 000`) tienen
+  cada uno su pastilla bajo el campo.
   Muchas otras claves muestran un enlace bajo su fila en la tabla de
   etiquetas (`wikipedia` a su artículo, `mapillary` a su imagen), igual
   que en osm.org y JOSM: proceden del pack por defecto **Enlaces de

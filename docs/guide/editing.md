@@ -103,7 +103,30 @@ icons). It stays open while you type.
 | `Esc` | Close what's on top first (an open menu or list, then the window in front), then cancel or clear the selection |
 | Right-click | Radial menu with tools for what is under the pointer (a tool's name appears beside it; click elsewhere, pan, or press `Esc` to close) |
 | `Ctrl+Z` / `⌘Z` and `Ctrl+⇧+Z` / `⇧⌘Z` | Undo / Redo |
+| `Ctrl+Alt+Z` / `⌥⌘Z` and `Ctrl+Alt+⇧+Z` / `⌥⇧⌘Z` | Previous / next selection |
+| `⇧L` | Select connected pieces |
 | `Delete` / `Backspace` | Delete the selection |
+
+Mapache remembers each layer's recent selections, so one lost to a
+stray click or `Esc` comes back with **Edit → Previous Selection**. A
+selection you build click by click with `⇧` counts as one. When a
+selection of several objects is replaced or cleared, the status bar says
+how to get it back. The pointer icon at the bottom left lists them: point at one
+to see it on the map, click it to select it again, or `⇧`+click to add it
+to what is selected.
+
+A selection you will want again (the pieces of a river, the shops of a
+street) can be pinned: **Edit → Pin Selection**, or the pin at the end
+of its row in that list, which asks for a name. Pinned selections stay
+at the top of the list until you unpin them, past the twenty recent
+ones, and are saved with the session (**File → Save Session…**).
+
+A street or a river is often drawn as several ways one after another.
+With one of them selected, **Edit → Select Connected Pieces** (`⇧L`, or
+the button at the top of the panel, which shows them on the map when you
+point at it) adds the ways that go on from its ends with the same type
+and name, up to where the line forks. Add the piece you want to follow
+to the selection and press `⇧L` again to go on past the fork.
 
 In **Settings → Keyboard and mouse → Mouse and trackpad**, you can
 choose what dragging on empty map does: draw a selection box (default)

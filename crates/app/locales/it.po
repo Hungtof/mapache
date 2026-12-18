@@ -178,6 +178,10 @@ msgstr ""
 msgid "A key that fits, with that value"
 msgstr ""
 
+#: crates/app/src/props.rs
+msgid "A key written with {mixed} takes the values of a {mixed} key it replaces, line for line"
+msgstr ""
+
 #: crates/mod-lanes/src/tools.rs
 msgid "A lane is 0.5 to 10 m wide"
 msgstr ""
@@ -1770,6 +1774,10 @@ msgstr ""
 msgid "Click or drag to set where it faces (by 45° with {shift})"
 msgstr ""
 
+#: crates/app/src/recent_selections.rs
+msgid "Click selects it again, {shift}+click adds it to the selection"
+msgstr ""
+
 #: crates/mod-transit/src/lib.rs
 msgid "Click stops in order, or a street to go along · Backspace undoes · Enter finishes"
 msgstr ""
@@ -3046,6 +3054,10 @@ msgstr ""
 
 #: crates/app/src/outliner.rs
 msgid "Edit this imagery"
+msgstr ""
+
+#: crates/app/src/main.rs
+msgid "Edit → Previous Selection"
 msgstr ""
 
 #: crates/app/src/settings_ui.rs
@@ -5621,6 +5633,14 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
+#: crates/app/src/menus.rs
+msgid "Next Selection"
+msgstr ""
+
+#: crates/app/src/recent_selections.rs
+msgid "Next selection"
+msgstr ""
+
 #: crates/app/src/start_ui.rs
 msgid "Next tip"
 msgstr ""
@@ -5833,6 +5853,10 @@ msgstr ""
 msgid "No path to there over the downloaded streets"
 msgstr ""
 
+#: crates/editor/src/actions.rs
+msgid "No piece of the same type and name goes on from it"
+msgstr ""
+
 #: crates/app/src/lanes_ui.rs
 msgid "No placement tag is set; the way defaults to the middle of the road."
 msgstr ""
@@ -5909,6 +5933,18 @@ msgstr ""
 msgid "No street near enough (80 m) to line up with"
 msgstr ""
 
+#: crates/editor/src/actions.rs
+msgid "No such pinned selection"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "No such selection"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "No such selection, or none of its objects are left"
+msgstr ""
+
 #: crates/app/src/query_help.rs
 msgid "No tags at all"
 msgstr ""
@@ -5975,6 +6011,10 @@ msgstr ""
 
 #: crates/app/src/analysis_ui.rs
 msgid "None found."
+msgstr ""
+
+#: crates/app/src/recent_selections.rs
+msgid "None of its objects are left"
 msgstr ""
 
 #: crates/app/src/query_help.rs
@@ -7102,8 +7142,28 @@ msgstr ""
 msgid "Pictures"
 msgstr ""
 
+#: crates/app/src/menus.rs
+msgid "Pin Selection"
+msgstr ""
+
+#: crates/app/src/recent_selections.rs
+msgid "Pin it and name it"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "Pin selection"
+msgstr ""
+
 #: crates/app/src/settings_ui.rs
 msgid "Pinching zooms, and so does {cmd} + scrolling. A trackpad that scrolls in steps, as a mouse wheel does, can't be told apart from one, so it zooms."
+msgstr ""
+
+#: crates/app/src/recent_selections.rs
+msgid "Pinned"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "Pinned selections"
 msgstr ""
 
 #: crates/app/src/props.rs
@@ -7250,6 +7310,14 @@ msgstr ""
 
 #: crates/app/src/analysis_ui.rs
 msgid "Previous"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "Previous Selection"
+msgstr ""
+
+#: crates/app/src/recent_selections.rs
+msgid "Previous selection"
 msgstr ""
 
 #: crates/app/src/start_ui.rs
@@ -7447,6 +7515,10 @@ msgstr ""
 
 #: crates/app/src/settings_ui.rs
 msgid "Recent files and downloads, picking up where you left off, a tip; also in Help → Start Window. Unsaved edits to recover are offered either way."
+msgstr ""
+
+#: crates/app/src/recent_selections.rs
+msgid "Recent selections"
 msgstr ""
 
 #: crates/app/src/main.rs crates/app/src/start_ui.rs
@@ -7707,12 +7779,20 @@ msgid_plural "Remove {n} members"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/app/src/outliner.rs
+#: crates/app/src/outliner.rs crates/app/src/recent_selections.rs
 msgid "Rename"
 msgstr ""
 
 #: crates/editor/src/actions.rs
+msgid "Rename a key"
+msgstr ""
+
+#: crates/editor/src/actions.rs
 msgid "Rename layer"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "Rename pinned selection"
 msgstr ""
 
 #: crates/editor/src/actions.rs
@@ -8380,6 +8460,10 @@ msgstr ""
 msgid "Select"
 msgstr ""
 
+#: crates/app/src/menus.rs
+msgid "Select Connected Pieces"
+msgstr ""
+
 #: crates/mod-buildings/src/tools.rs
 msgid "Select a building"
 msgstr ""
@@ -8425,6 +8509,10 @@ msgid "Select a public transport route or stop area"
 msgstr ""
 
 #: crates/editor/src/actions.rs
+msgid "Select a recent selection"
+msgstr ""
+
+#: crates/editor/src/actions.rs
 msgid "Select a relation first"
 msgstr ""
 
@@ -8446,6 +8534,10 @@ msgstr ""
 
 #: crates/mod-sidewalks/src/draw.rs crates/mod-sidewalks/src/tools.rs
 msgid "Select a street"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "Select a way first"
 msgstr ""
 
 #: crates/tools/src/transform.rs
@@ -8490,6 +8582,10 @@ msgstr ""
 
 #: crates/editor/src/actions.rs
 msgid "Select by tags"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "Select connected pieces"
 msgstr ""
 
 #: crates/tools/src/geometry/shape.rs
@@ -8619,6 +8715,12 @@ msgstr ""
 #: crates/tools/src/relations.rs
 msgid "Select the ways that outline the area (outer and inner rings)"
 msgstr ""
+
+#: crates/app/src/props.rs
+msgid "Select the {n} connected piece"
+msgid_plural "Select the {n} connected pieces"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/app/src/analysis_ui.rs crates/app/src/props.rs crates/app/src/settings_ui.rs
 msgid "Select them"
@@ -10111,6 +10213,10 @@ msgstr ""
 msgid "The line doesn't go through a building or part (in on one side, out on another)"
 msgstr ""
 
+#: crates/editor/src/actions.rs
+msgid "The line forks right there, add the piece to follow to the selection"
+msgstr ""
+
 #: crates/mod-buildings/src/parts.rs
 msgid "The line goes in and out at the same point"
 msgstr ""
@@ -10409,6 +10515,14 @@ msgstr ""
 
 #: crates/app/src/log_ui.rs
 msgid "There is no config folder for the log"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "There is no earlier selection"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "There is no later selection"
 msgstr ""
 
 #: crates/editor/src/actions.rs
@@ -10946,6 +11060,14 @@ msgstr ""
 
 #: crates/mod-transit/src/panel.rs
 msgid "Unnamed stop"
+msgstr ""
+
+#: crates/app/src/recent_selections.rs
+msgid "Unpin"
+msgstr ""
+
+#: crates/editor/src/actions.rs
+msgid "Unpin selection"
 msgstr ""
 
 #: crates/app/src/outliner.rs
@@ -13912,6 +14034,10 @@ msgstr ""
 msgid "{key} is longer than OSM's {MAX_LEN} characters"
 msgstr ""
 
+#: crates/app/src/props.rs
+msgid "{key} is on more than one line"
+msgstr ""
+
 #: crates/mod-buildings/src/checks.rs
 msgid "{key} takes a color as #rrggbb or a name (white, red, lightgrey…), not {v}"
 msgstr ""
@@ -14259,6 +14385,18 @@ msgstr[1] ""
 msgid "{n} conflicts with the server"
 msgstr ""
 
+#: crates/editor/src/actions.rs
+msgid "{n} connected piece added"
+msgid_plural "{n} connected pieces added"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/editor/src/actions.rs
+msgid "{n} connected piece added, up to where the line forks"
+msgid_plural "{n} connected pieces added, up to where the line forks"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/app/src/review.rs
 msgid "{n} created"
 msgid_plural "{n} created"
@@ -14397,7 +14535,7 @@ msgid_plural "{n} inner rings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/app/src/replace_ui.rs
+#: crates/app/src/replace_ui.rs crates/editor/src/actions.rs
 msgid "{n} key not renamed because the object already has the new key with another value"
 msgid_plural "{n} keys not renamed because the objects already have the new key with another value"
 msgstr[0] ""
@@ -14517,7 +14655,7 @@ msgstr[1] ""
 msgid "{n} notes"
 msgstr ""
 
-#: crates/app/src/analysis_ui.rs crates/app/src/download_object_ui.rs crates/app/src/main.rs crates/app/src/palette.rs crates/app/src/query_ui.rs crates/app/src/replace_ui.rs
+#: crates/app/src/analysis_ui.rs crates/app/src/download_object_ui.rs crates/app/src/main.rs crates/app/src/palette.rs crates/app/src/query_ui.rs crates/app/src/recent_selections.rs crates/app/src/replace_ui.rs
 msgid "{n} object"
 msgid_plural "{n} objects"
 msgstr[0] ""
@@ -14532,6 +14670,12 @@ msgstr[1] ""
 #: crates/app/src/history_list.rs
 msgid "{n} object deleted"
 msgid_plural "{n} objects deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/main.rs
+msgid "{n} object deselected, {how} selects it again"
+msgid_plural "{n} objects deselected, {how} selects them again"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -14556,6 +14700,12 @@ msgstr[1] ""
 #: crates/app/src/settings_ui.rs
 msgid "{n} object of the data would be flagged"
 msgid_plural "{n} objects of the data would be flagged"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/editor/src/actions.rs
+msgid "{n} object pinned, in the list of recent selections"
+msgid_plural "{n} objects pinned, in the list of recent selections"
 msgstr[0] ""
 msgstr[1] ""
 

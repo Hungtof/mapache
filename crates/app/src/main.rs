@@ -63,6 +63,7 @@ mod lanes_ui;
 mod lanes_marks;
 mod lanes_mesh;
 mod profile_ui;
+mod recent_selections;
 mod replace_ui;
 mod sidewalk_diagram;
 mod crossings_ui;
@@ -314,6 +315,7 @@ struct App {
     query_win: query_ui::QueryWindow,
     object_win: download_object_ui::ObjectWindow,
     replace_win: replace_ui::ReplaceWindow,
+    recent: recent_selections::RecentSelections,
     wiki: wiki_ui::Wiki,
     style_catalog: styles_ui::StyleCatalog,
     tool_params: rustc_hash::FxHashMap<String, Value>,
@@ -521,6 +523,7 @@ impl App {
             query_win: Default::default(),
             object_win: Default::default(),
             replace_win: Default::default(),
+            recent: Default::default(),
             wiki: Default::default(),
             style_catalog: Default::default(),
             last_tool: None,
@@ -3273,7 +3276,7 @@ impl App {
             version: session::VERSION,
             view: (center.lat(), center.lon(), self.map.scale),
             active: self.editor.active_index(),
-            layers: self.editor.layers().iter().map(|l| session::DataEntry { name: l.name.clone(), path: l.path.clone(), visible: l.visible, unsaved: l.is_dirty(), before: autosave::before(l) }).collect(),
+            layers: self.editor.layers().iter().map(|l| session::DataEntry { name: l.name.clone(), path: l.path.clone(), visible: l.visible, unsaved: l.is_dirty(), before: autosave::before(l), pins: session::pins(l) }).collect(),
             references: self
                 .editor
                 .references()
@@ -3349,6 +3352,7 @@ impl App {
                     l.mark_unsaved();
                 }
                 autosave::restore_before(l, &entry.before);
+                session::restore_pins(l, &entry.pins);
             }
         }
         if let Some(i) = file.active.filter(|&i| i < self.editor.layers().len()) {
@@ -4408,7 +4412,9 @@ impl eframe::App for App {
             let line = |ui: &egui::Ui, x: f32| ui.painter().vline(x, bar.y_range().shrink(theme::space::XS), ui.visuals().widgets.noninteractive.bg_stroke);
             let log_rect = egui::Rect::from_min_size(bar.min, egui::vec2(bar.height(), bar.height()));
             open_log = ui.put(log_rect, egui::Button::new(icons::icon("logs")).frame(false)).on_hover_text(tr("Log")).clicked();
-            let start = log_rect.right() + theme::space::S;
+            let recent_rect = log_rect.translate(egui::vec2(log_rect.width(), 0.0));
+            calls.extend(self.recent.ui(ui, recent_rect, &self.editor));
+            let start = recent_rect.right() + theme::space::S;
             let right = ui
                 .scope_builder(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
                     let mut cut = None;
@@ -4486,9 +4492,9 @@ impl eframe::App for App {
             self.log_window.open = !self.log_window.open;
         }
 
-        if self.review.open
-            && self.review.refresh(&self.editor)
-        {
+        if !self.review.open {
+            self.map.change_overlay = None;
+        } else if self.review.refresh(&self.editor) {
             self.map.change_overlay = Some(self.review.changes.clone());
         }
 
@@ -4684,6 +4690,9 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             if self.map.highlight.is_empty() && self.show_left {
                 self.map.highlight = self.outliner.hover.clone();
+            }
+            if self.map.highlight.is_empty() {
+                self.map.highlight.clone_from(&self.recent.hover);
             }
             self.map.keys_elsewhere = self.palette.open;
             self.map.arrows_taken = self.adjusting().and_then(|id| self.editor.tool(id)).map_or([false; 2], |t| t.arrow_params().map(|p| p.is_some()));
@@ -5876,9 +5885,13 @@ impl App {
         if std::mem::take(&mut self.checks_from_issues) {
             self.after_rules_change();
         }
+        let mut said = false;
         for e in self.editor.take_events() {
             match e {
-                Event::Message(m) => self.set_status(m),
+                Event::Message(m) => {
+                    said = true;
+                    self.set_status(m);
+                }
                 Event::Error(e) => {
                     if !self.status.0.contains(&i18n::tr_msg(&e)) {
                         self.warn(e);
@@ -5910,6 +5923,12 @@ impl App {
                     self.update_title();
                 }
             }
+        }
+        let left = self.editor.layer_mut().is_some_and(mapache_editor::Layer::take_left_selection);
+        let n = self.editor.layer().and_then(|l| Some(l.selection_history().previous()?.prims.iter().filter(|&&p| l.ds.is_live(p)).count())).unwrap_or(0);
+        if left && !said && n > 1 {
+            let how = keymap::display("selection.back").map_or_else(|| tr("Edit → Previous Selection").to_string(), |k| crate::icons::shortcut(&k));
+            self.set_status(i18n::trnf("{n} object deselected, {how} selects it again", "{n} objects deselected, {how} selects them again", n, &[("how", &how)]));
         }
     }
 }

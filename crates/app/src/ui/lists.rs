@@ -78,7 +78,13 @@ pub fn list_row(ui: &mut egui::Ui, selected: bool, text: &str, weak: bool) -> eg
 }
 
 pub fn list_row_note(ui: &mut egui::Ui, selected: bool, text: &str, note: &str, weak: bool) -> egui::Response {
+    list_row_actions(ui, selected, text, note, weak, &[]).0
+}
+
+pub fn list_row_actions(ui: &mut egui::Ui, selected: bool, text: &str, note: &str, weak: bool, icons: &[&str]) -> (egui::Response, Vec<egui::Response>) {
     let (rect, resp) = row(ui, ROW, selected);
+    let icons = if ui.rect_contains_pointer(rect) { icons } else { &[] };
+    let room = icons.len() as f32 * ROW;
     let v = ui.visuals();
     let color = if selected {
         v.selection.stroke.color
@@ -92,11 +98,16 @@ pub fn list_row_note(ui: &mut egui::Ui, selected: bool, text: &str, note: &str, 
     if !note.is_empty() {
         job.append(&format!(" · {note}"), 0.0, egui::TextFormat::simple(font, v.weak_text_color()));
     }
-    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0 * space::M);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0 * space::M - room);
     let galley = ui.fonts_mut(|f| f.layout_job(job));
     let pos = egui::pos2(rect.left() + space::M, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(pos, galley, color);
-    resp
+    let mut out = Vec::new();
+    for (i, icon) in icons.iter().enumerate() {
+        let at = egui::Rect::from_min_size(egui::pos2(rect.right() - room + i as f32 * ROW, rect.top()), egui::vec2(ROW, rect.height()));
+        out.push(ui.put(at, egui::Button::new(crate::icons::icon(icon)).frame(true).frame_when_inactive(false)));
+    }
+    (resp, out)
 }
 
 pub fn drop_line(ui: &egui::Ui, x_range: egui::Rangef, y: f32) {

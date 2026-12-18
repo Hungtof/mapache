@@ -78,6 +78,33 @@ pub struct DataEntry {
     pub unsaved: bool,
     #[serde(default)]
     pub before: crate::autosave::Before,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<PinEntry>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PinEntry {
+    pub name: String,
+    pub objects: Vec<String>,
+}
+
+pub fn pins(l: &mapache_editor::Layer) -> Vec<PinEntry> {
+    let ds = &l.ds;
+    l.selection_history()
+        .pins()
+        .iter()
+        .map(|p| PinEntry { name: p.name.clone(), objects: p.prims.iter().filter(|&&x| ds.is_live(x)).map(|&x| ds.osm_id(x).to_string()).collect() })
+        .filter(|p| !p.objects.is_empty())
+        .collect()
+}
+
+pub fn restore_pins(l: &mut mapache_editor::Layer, pins: &[PinEntry]) {
+    let found = pins
+        .iter()
+        .map(|p| mapache_editor::selection_history::Pin { name: p.name.clone(), prims: p.objects.iter().filter_map(|id| l.ds.find(id.parse().ok()?)).filter(|&x| l.ds.is_live(x)).collect() })
+        .filter(|p| !p.prims.is_empty())
+        .collect();
+    l.set_pins(found);
 }
 
 #[derive(Serialize, Deserialize)]
@@ -117,6 +144,31 @@ pub fn save_path(session: &std::path::Path, path: &std::path::Path) -> Option<Pa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pins_come_back_with_the_session() {
+        let xml = r#"<osm version="0.6"><node id="1" lat="40.0" lon="-3.0" version="1"/><node id="2" lat="40.1" lon="-3.0" version="1"/></osm>"#;
+        let (ds, _) = mapache_io::osm_xml::read(xml.as_bytes()).unwrap();
+        let mut ed = mapache_editor::Editor::new();
+        ed.add_layer(mapache_editor::Layer::new("work", ds, None));
+        ed.run_id("draw.node", serde_json::json!({"lat": 40.2, "lon": -3.0, "tags": {"natural": "tree"}})).unwrap();
+        ed.run_id("selection.pin", serde_json::json!({"ids": ["n1", "n-1"], "name": "Plaza"})).unwrap();
+        ed.run_id("selection.pin", serde_json::json!({"ids": ["n2"]})).unwrap();
+        let l = ed.layer().unwrap();
+        let mut saved = pins(l);
+        assert_eq!(saved, [PinEntry { name: "Plaza".into(), objects: vec!["n1".into(), "n-1".into()] }, PinEntry { name: String::new(), objects: vec!["n2".into()] }]);
+        saved.push(PinEntry { name: "Gone".into(), objects: vec!["w7".into()] });
+        let saved: Vec<PinEntry> = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        let mut out = Vec::new();
+        mapache_io::osm_xml::write(&l.ds, &mut out).unwrap();
+        let (ds, _) = mapache_io::osm_xml::read(&out[..]).unwrap();
+        let mut back = mapache_editor::Layer::new("work", ds, None);
+        restore_pins(&mut back, &saved);
+        assert_eq!(pins(&back), saved[..2]);
+        ed.run_id("selection.set", serde_json::json!({"ids": ["n2", "n-1"]})).unwrap();
+        ed.run_id("tool.delete", serde_json::json!({})).unwrap();
+        assert_eq!(pins(ed.layer().unwrap()), [PinEntry { name: "Plaza".into(), objects: vec!["n1".into()] }]);
+    }
 
     #[test]
     fn sessions_only_save_into_their_own_folder() {

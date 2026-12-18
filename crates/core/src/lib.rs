@@ -17,6 +17,7 @@ pub mod json;
 pub mod measure;
 pub mod merge;
 pub mod multipolygon;
+pub mod pieces;
 pub mod plane;
 pub mod query;
 pub mod restriction;

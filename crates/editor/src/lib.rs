@@ -8,6 +8,7 @@ pub mod grants;
 pub use mapache_core::query;
 pub mod replace;
 pub mod review;
+pub mod selection_history;
 pub mod tasking;
 pub mod upload;
 pub mod wikidata_facts;
@@ -45,6 +46,7 @@ pub struct Layer {
     pub history: History,
     selection: Vec<Prim>,
     selection_version: u64,
+    selections: selection_history::SelectionHistory,
     pub visible: bool,
     saved_at: Option<usize>,
     pub queries: Vec<(String, mapache_core::BBox)>,
@@ -67,6 +69,7 @@ impl Layer {
             history: History::default(),
             selection: Vec::new(),
             selection_version: next_selection_version(),
+            selections: Default::default(),
             visible: true,
             saved_at: saved.then_some(0),
             queries: Vec::new(),
@@ -82,12 +85,44 @@ impl Layer {
     }
 
     pub fn select(&mut self, sel: Vec<Prim>) -> bool {
+        self.select_as(sel, selection_history::Change::Replace)
+    }
+
+    pub fn select_as(&mut self, sel: Vec<Prim>, change: selection_history::Change) -> bool {
         if self.selection == sel {
             return false;
         }
+        self.selections.record(&sel, change);
         self.selection = sel;
         self.selection_version = next_selection_version();
         true
+    }
+
+    pub fn selection_history(&self) -> &selection_history::SelectionHistory {
+        &self.selections
+    }
+
+    pub fn set_pins(&mut self, pins: Vec<selection_history::Pin>) {
+        self.selections.set_pins(pins);
+    }
+
+    pub fn take_left_selection(&mut self) -> bool {
+        self.selections.take_left()
+    }
+
+    fn select_from_history(&mut self, back: bool, index: Option<usize>) -> Option<usize> {
+        let ds = &self.ds;
+        let alive = |p: Prim| ds.is_live(p);
+        let sel = match index {
+            Some(i) => self.selections.restore(i, &alive)?,
+            None => self.selections.step(back, &alive)?,
+        };
+        let n = sel.len();
+        if self.selection != sel {
+            self.selection = sel;
+            self.selection_version = next_selection_version();
+        }
+        Some(n)
     }
 
     pub fn revert(&self, p: Prim) -> Option<Vec<Edit>> {
@@ -679,12 +714,47 @@ impl Editor {
     pub fn selection(&self) -> &[Prim] {
         self.layer().map_or(&[], |l| l.selection())
     }
+
+    pub fn connected_pieces(&self, from: &[Prim]) -> mapache_core::pieces::Pieces {
+        let Some(l) = self.layer() else { return Default::default() };
+        let ds = &l.ds;
+        let ways: Vec<mapache_core::WayIdx> = from.iter().filter_map(|p| p.way()).collect();
+        let kinds: std::cell::RefCell<rustc_hash::FxHashMap<mapache_core::WayIdx, Option<mapache_presets::PresetRef>>> = Default::default();
+        let kind = |w| *kinds.borrow_mut().entry(w).or_insert_with(|| self.presets.match_prim(ds, Prim::Way(w)));
+        let tags = |w| {
+            let mut t = ds.tag_vec(Prim::Way(w));
+            t.sort();
+            t
+        };
+        mapache_core::pieces::connected(ds, &ways, |a, b| {
+            ds.tag(Prim::Way(a), "name") == ds.tag(Prim::Way(b), "name")
+                && match (kind(a), kind(b)) {
+                    (Some(x), Some(y)) => x == y,
+                    (None, None) => tags(a) == tags(b),
+                    _ => false,
+                }
+        })
+    }
     pub fn set_selection(&mut self, sel: Vec<Prim>) {
+        self.select_as(sel, selection_history::Change::Replace);
+    }
+
+    pub fn refine_selection(&mut self, sel: Vec<Prim>) {
+        self.select_as(sel, selection_history::Change::Refine);
+    }
+
+    fn select_as(&mut self, sel: Vec<Prim>, change: selection_history::Change) {
         if let Some(l) = self.layer_mut()
-            && l.select(sel)
+            && l.select_as(sel, change)
         {
             self.events.push(Event::SelectionChanged);
         }
+    }
+
+    pub(crate) fn select_from_history(&mut self, back: bool, index: Option<usize>) -> Option<usize> {
+        let n = self.layer_mut()?.select_from_history(back, index)?;
+        self.events.push(Event::SelectionChanged);
+        Some(n)
     }
 
     pub fn commit(&mut self, cmd: Command, select: Option<Vec<Prim>>) -> bool {

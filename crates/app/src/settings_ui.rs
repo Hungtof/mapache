@@ -347,13 +347,15 @@ impl SettingsWindow {
                             if found.is_empty() {
                                 ui.label(crate::theme::hint(tr("No setting is named so")));
                             }
-                            for (s, name) in found {
-                                let (_, icon, section) = sections.iter().find(|(x, ..)| *x == s || (matches!(s, Section::Module(_)) && *x == Section::Modules)).copied().unwrap_or(sections[0]);
-                                if crate::theme::list_row_note(ui, false, &icons::with(icon, &name), &format!(" · {section}"), false).clicked() {
-                                    self.section = Some(s);
-                                    self.capturing = None;
+                            crate::ui::Scroll::vertical().id_salt("settings_found").show(ui, |ui| {
+                                for (s, name) in found {
+                                    let (_, icon, section) = sections.iter().find(|(x, ..)| *x == s || (matches!(s, Section::Module(_)) && *x == Section::Modules)).copied().unwrap_or(sections[0]);
+                                    if crate::theme::list_row_note(ui, false, &icons::with(icon, &name), section, false).clicked() {
+                                        self.section = Some(s);
+                                        self.capturing = None;
+                                    }
                                 }
-                            }
+                            });
                             return;
                         }
                         for (s, icon, label) in sections {

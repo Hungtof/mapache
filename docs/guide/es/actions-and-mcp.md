@@ -117,6 +117,7 @@ acciones especializadas que aportan los módulos activados.
 | Buscar y reemplazar en etiquetas | `tag.replace` | `find` `replace` [`key`] [`keys`] [`query`] [`ids`] [`all`] |  |
 | Vista previa de buscar y reemplazar | `tag.replace_preview` | `find` `replace` |  |
 | Cambiar las etiquetas de cada uno | `edit.set_tags_each` | `changes` [`name`] |  |
+| Renombrar una clave | `edit.rename_key` | `from` `to` [`ids`] |  |
 | Cambiar etiquetas | `edit.set_tags` | `tags` [`ids`] |  |
 | Mover nodos a coordenadas | `edit.set_coords` | `coords` |  |
 | Revertir | `edit.revert` | [`ids`] |  |
@@ -161,6 +162,15 @@ acciones especializadas que aportan los módulos activados.
 | Añadir a la selección | `selection.add` | `ids` |  |
 | Alternar selección | `selection.toggle` | `ids` |  |
 | Deseleccionar | `selection.clear` |  |  |
+| Selección anterior | `selection.back` |  |  |
+| Selección siguiente | `selection.forward` |  |  |
+| Seleccionar tramos conectados | `selection.connected` | [`ids`] |  |
+| Selecciones recientes | `selection.history` |  |  |
+| Volver a una selección reciente | `selection.restore` | `index` [`pinned`] [`add`] |  |
+| Fijar selección | `selection.pin` | [`ids`] [`recent`] [`name`] |  |
+| Selecciones fijadas | `selection.pins` |  |  |
+| Renombrar selección fijada | `selection.rename_pin` | `index` `name` |  |
+| Dejar de fijar selección | `selection.unpin` | `index` |  |
 | Seleccionar dentro de un recuadro | `selection.box` | `bbox` [`add`] |  |
 | Seleccionar dentro de una forma | `selection.polygon` | `polygon` [`add`] |  |
 | Seleccionar por etiquetas | `selection.query` | `query` |  |

@@ -21,6 +21,11 @@ impl Replace {
         let replace = text("replace").ok_or("missing \"replace\" (\"\" to remove what matches)")?.to_string();
         Ok(Replace { key, find, replace, keys: p.get("keys").and_then(Value::as_bool).unwrap_or(false) })
     }
+
+    pub fn key_rename(from: &str, to: &str) -> Replace {
+        let find = Regex::new(&format!("^{}$", regex::escape(from))).expect("an escaped key is a valid pattern");
+        Replace { key: None, find, replace: to.replace('$', "$$"), keys: true }
+    }
 }
 
 fn bad(field: &str, e: &regex::Error) -> String {
@@ -127,6 +132,15 @@ mod tests {
         assert_eq!(p.objects.len(), 1);
         assert_eq!(p.conflicts.len(), 1);
         assert_eq!(p.conflicts[0]["id"], "n3");
+    }
+
+    #[test]
+    fn one_key_renamed_as_written() {
+        let (ds, all) = ds();
+        let p = plan(&ds, &all, &Replace::key_rename("disused:amenity", "was$1"));
+        assert_eq!(p.objects.len(), 2);
+        assert_eq!(p.objects[0].1, [("disused:amenity".to_string(), None), ("was$1".to_string(), Some("pub".to_string()))]);
+        assert!(plan(&ds, &all, &Replace::key_rename("n.me", "ref")).objects.is_empty());
     }
 
     #[test]

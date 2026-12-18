@@ -26,7 +26,7 @@ pub use inputs::{Number, TextEdit, commit_field, copy_block, copy_button, ellips
 #[allow(unused_imports)]
 pub use layout::{Col, Scroll, ScrollOutputExt, col_width, contained, left_panel, right_panel, scroll, table, virtual_rows, virtual_rows_to};
 #[allow(unused_imports)]
-pub use lists::{RowOpts, comment_row, drop_line, list_row, list_row_note, row, row_sized, row_with};
+pub use lists::{RowOpts, comment_row, drop_line, list_row, list_row_actions, list_row_note, row, row_sized, row_with};
 #[allow(unused_imports)]
 pub use paint::{turned, turned_origin};
 #[allow(unused_imports)]

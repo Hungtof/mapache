@@ -15,7 +15,7 @@ Mapache's desktop interface lives in `crates/app/src/ui/`. Existing `crate::them
 | `ui/forms.rs` | `form_grid` and `FormGrid` (more columns, tight rows, a labels' column as wide as another grid's), `ValueCombo` (a tag's values, "—" for none), `setting_row`, `setting_toggle` and `setting_check` (Settings' rows), `recent_menu`, and `percent_slider` (its number as wide as its widest, so dragging it never resizes a panel). |
 | `ui/headers.rs` | `panel_title`, `panel_title_with`, `show_more`, `section_rule`, `group_title`, `group_gap`, `section_title*`, `collapsible*`, `info`, `more`, and `indent_marked`. |
 | `ui/layout.rs` | `Scroll` builder (and `ScrollOutputExt::overflows_y`), `virtual_rows`, `table`, `contained`, and the side panels `left_panel` / `right_panel`. |
-| `ui/lists.rs` | `row`, `row_sized`, `row_with` (`RowOpts` for soft selection, drag-reorder, and flash), `list_row`, `drop_line`, and `comment_row`. |
+| `ui/lists.rs` | `row`, `row_sized`, `row_with` (`RowOpts` for soft selection, drag-reorder, and flash), `list_row`, `list_row_note`, `list_row_actions` (icons at a row's end while it is pointed at), `drop_line`, and `comment_row`. |
 | `ui/chrome.rs` | Frames, `window` (an icon before every window's title, required), `plain_window`, `maximizable_window`, `modal`, `confirm`, `dialog_title`, `dialog_buttons`, `inline_confirm`, `link_chip`, `link_icon`, pills (`pill`, `status_pill`, `warning_pill`), and `user_link`. |
 | `ui/paint.rs` | Low-level rotated-text painting helpers (`turned`, `turned_origin`). |
 
