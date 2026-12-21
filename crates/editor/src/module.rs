@@ -221,6 +221,7 @@ impl BuildingForm {
 pub struct LanesPanel {
     pub way: String,
     pub label: String,
+    pub cycle_path: bool,
     pub oneway: i8,
     pub forward: Vec<PanelLane>,
     pub backward: Vec<PanelLane>,

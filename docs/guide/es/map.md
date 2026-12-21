@@ -27,9 +27,16 @@ varias capas de imágenes, cada una con su propia opacidad.
   **Intensidad** en la pestaña **Vista** (del 10 al 90 %, por defecto
   60 %).
 - **Desfase**: si una imagen no coincide con las trazas GPS o con los
-  datos existentes, haz clic en su capa para desplazarla. El botón de
-  las personas consulta la base de datos de desfases (*Imagery Offset
-  Database*) con ajustes medidos cerca por otros mapeadores.
+  datos existentes, haz clic en su capa para ver su desfase, de hasta
+  1000 m en cada sentido. Pulsa el botón de mover y arrastra la imagen
+  en el mapa (tus datos no se mueven, y el botón derecho sigue moviendo
+  el mapa): `Intro` la deja ahí y `Esc` la devuelve a su sitio. También
+  puedes escribir los metros. El botón del marcador guarda el desfase
+  con un nombre y muestra los que has guardado para esas imágenes, el
+  más cercano primero: un desfase solo vale alrededor del lugar donde se
+  midió, así que ninguno se aplica solo. El botón de las personas
+  consulta la base de datos de desfases (*Imagery Offset Database*) con
+  ajustes medidos cerca por otros mapeadores.
 - **Claves de API**: Mapbox Satellite, Thunderforest, Bing Maps Aerial y
   Azure Maps requieren tu propia clave, que se configura en **Ajustes →
   Servicios → Claves de imágenes**.

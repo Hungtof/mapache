@@ -23,8 +23,14 @@ with its own opacity.
   are unaffected. Toggle this in **View → Dim OSM Maps Under the Data**
   (or the **View** tab), and adjust **Strength** in the **View** tab
   (10 to 90%, default 60%).
-- **Offset**: click an imagery layer to drag its alignment when it
-  doesn't line up with GPS traces or existing data; the people button
+- **Offset**: when an imagery layer doesn't line up with GPS traces or
+  existing data, click it to open its offset, up to 1000 m each way.
+  Click the move button and drag the imagery on the map (your data stays
+  put, and the right button still moves the map): `Enter` keeps it
+  there, `Esc` puts it back. Or type the meters. The bookmark button
+  saves the offset under a name, and lists the ones you saved for that
+  imagery, the nearest first: an offset is only right around the place
+  where it was measured, so none is applied by itself. The people button
   queries the Imagery Offset Database for offsets measured nearby by
   other mappers.
 - **API keys**: Mapbox Satellite, Thunderforest, Bing Maps Aerial, and

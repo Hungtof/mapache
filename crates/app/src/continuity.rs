@@ -63,6 +63,7 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
         let s = dir as f32 * 3.5;
         egui::Shape::convex_polygon(vec![pos2(x - 3.5, mid - s / 2.0), pos2(x + 3.5, mid - s / 2.0), pos2(x, mid + s / 2.0 + dir as f32)], color, Stroke::NONE)
     };
+    let alone = |x: f32| p.line_segment([pos2(x, mid - 7.0), pos2(x, mid + 7.0)], stroke);
     let own = if l.side { x1 } else { x0 };
     if l.side {
         if l.pass {
@@ -77,7 +78,7 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
         if l.closed {
             p.circle_stroke(pos2(x1, mid), 3.5, stroke);
         } else if l.dir == 0 {
-            p.circle_filled(pos2(x1, mid), 2.0, ink);
+            alone(x1);
         } else {
             p.add(arrow(x1, l.dir, ink));
         }
@@ -127,7 +128,7 @@ pub fn cell(ui: &mut egui::Ui, ds: &DataSet, members: &[Member], links: &[Link],
         if l.closed {
             p.circle_stroke(pos2(x0, mid), 3.5, stroke);
         } else if l.dir == 0 {
-            p.circle_filled(pos2(x0, mid), 2.0, ink);
+            alone(x0);
         } else {
             p.add(arrow(x0, l.dir, if matches!(l.brk, Break::AgainstRole { .. }) { orange } else { ink }));
         }

@@ -1,4 +1,4 @@
-use mapache_core::{DataSet, Prim};
+use mapache_core::{DataSet, Prim, WayIdx};
 use mapache_validator::{Fix, Issue, Severity};
 use serde_json::json;
 
@@ -27,9 +27,23 @@ use crate::tags::count;
 
 pub fn check(ds: &DataSet, p: Prim, out: &mut Vec<Issue>) {
     let Prim::Way(w) = p else { return };
-    if !ds.is_live(p) || !crate::is_road(ds, w) {
+    if !ds.is_live(p) || !crate::has_lanes(ds, w) {
         return;
     }
+    let road = crate::is_road(ds, w);
+    if road {
+        check_parking(ds, w, out);
+    }
+    if ds.tag_pairs(p).any(|(k, _)| k.contains("lanes")) {
+        if road {
+            check_kerbs(ds, w, out);
+        }
+        check_lanes(ds, w, out);
+    }
+}
+
+fn check_parking(ds: &DataSet, w: WayIdx, out: &mut Vec<Issue>) {
+    let p = Prim::Way(w);
     let id = ds.osm_id(p).to_string();
     let old = tags::old_parking_keys(ds, p);
     if !old.is_empty() {
@@ -43,15 +57,22 @@ pub fn check(ds: &DataSet, p: Prim, out: &mut Vec<Issue>) {
             break;
         }
     }
-    if !ds.tag_pairs(p).any(|(k, _)| k.contains("lanes")) {
-        return;
-    }
+}
+
+fn check_kerbs(ds: &DataSet, w: WayIdx, out: &mut Vec<Issue>) {
+    let p = Prim::Way(w);
+    let id = ds.osm_id(p).to_string();
     let off = crate::tools::kerbs_out_of_line(ds, w);
     if !off.is_empty() {
         let fix = Fix::new("Snap curbs to the road's edges", "tool.lanes_snap_kerbs", json!({ "way": id }));
         let detail = off.iter().map(|&n| ds.osm_id(Prim::Node(n)).to_string()).collect::<Vec<_>>().join(", ");
         out.push(mapache_validator::issue(Severity::Warning, "ln_kerbs_line", "Curbs of a crossing not in line with it", detail, vec![p], Some(fix)));
     }
+}
+
+fn check_lanes(ds: &DataSet, w: WayIdx, out: &mut Vec<Issue>) {
+    let p = Prim::Way(w);
+    let id = ds.osm_id(p).to_string();
     let oneway = if tags::contraflow(ds, w) { 0 } else { tags::oneway(ds, w) };
 
     let lanes = tags::read(ds, w);
@@ -137,6 +158,9 @@ mod tests {
         assert_eq!(codes(&[("highway", "primary"), ("oneway", "yes"), ("lanes", "3"), ("vehicle:lanes", "yes|no")]), ["ln_access_count"]);
         assert_eq!(codes(&[("highway", "primary"), ("oneway", "yes"), ("turn:lanes", "left|"), ("maxspeed:lanes", "50|50|30")]), ["ln_lanes_differ"]);
         assert_eq!(codes(&[("highway", "primary"), ("oneway", "yes"), ("lanes", "2"), ("turn:lanes", "left|through"), ("vehicle:lanes", "yes|yes|no")]), ["ln_lanes_differ"]);
+        assert!(codes(&[("highway", "cycleway"), ("lanes", "2"), ("oneway", "yes"), ("turn:lanes", "left|through"), ("parking:lane:both", "parallel")]).is_empty());
+        assert_eq!(codes(&[("highway", "cycleway"), ("lanes", "2"), ("oneway", "yes"), ("turn:lanes", "left|through|right")]), ["ln_turn_count"]);
+        assert_eq!(codes(&[("highway", "cycleway"), ("lanes", "3"), ("lanes:forward", "1"), ("lanes:backward", "1")]), ["ln_sum"]);
         assert!(codes(&[("highway", "footway"), ("lanes", "2"), ("turn:lanes", "x")]).is_empty());
     }
 }

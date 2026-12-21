@@ -1201,6 +1201,10 @@ msgid "Back to the packs' settings"
 msgstr "Voltar às configurações dos pacotes"
 
 #: crates/app/src/lanes_ui.rs
+msgid "Back to what belongs to the whole path"
+msgstr ""
+
+#: crates/app/src/lanes_ui.rs
 msgid "Back to what belongs to the whole road"
 msgstr "Voltar ao que pertence à via inteira"
 
@@ -1789,6 +1793,10 @@ msgstr "Clique no primeiro ponto (A) na foto"
 #: crates/app/src/props.rs
 msgid "Click the object to merge {name} into · Esc cancels"
 msgstr "Clique no objeto em que mesclar {name} · Esc cancela"
+
+#: crates/mod-lanes/src/lib.rs
+msgid "Click the path where its lanes change. It is cut there and the piece after is selected"
+msgstr ""
 
 #: crates/mod-lanes/src/lib.rs
 msgid "Click the road where its lanes change. It is cut there and the piece after is selected"
@@ -2413,6 +2421,10 @@ msgstr "Excluir definitivamente os salvamentos automáticos selecionados"
 #: crates/tools/src/edit/delete.rs
 msgid "Delete the selection and clean up anything left orphaned"
 msgstr "Excluir a seleção e limpar o que ficar órfão"
+
+#: crates/app/src/imagery.rs
+msgid "Delete this offset"
+msgstr ""
 
 #: crates/app/src/shapes_ui.rs
 msgid "Delete vertices"
@@ -3253,6 +3265,10 @@ msgstr "Longe do seu item do Wikidata"
 #: crates/app/src/settings_ui.rs
 msgid "Farther"
 msgstr "Mais longe"
+
+#: crates/app/src/imagery.rs
+msgid "Farther than an offset can be ({n} m)"
+msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Favorites"
@@ -5452,6 +5468,10 @@ msgstr "Mover a câmera da visualização 3D"
 msgid "Move the curbs of a road's crossings along them to its edges, as wide as its lanes (params: way)"
 msgstr "Mover as guias das travessias de uma via ao longo delas até as bordas, com a largura das faixas (parâmetros: way)"
 
+#: crates/app/src/outliner.rs
+msgid "Move the imagery by dragging it on the map, to line it up with GPS traces or other imagery"
+msgstr ""
+
 #: crates/app/src/settings_ui.rs
 msgid "Move the map"
 msgstr "Mover o mapa"
@@ -5519,6 +5539,10 @@ msgstr[1] "Mover {n} nós"
 #: crates/app/src/settings_ui.rs
 msgid "Moving or zooming the map by scrolling (two fingers, a mouse wheel) goes the way the system scrolls, as macOS's Natural scrolling has it. Reversed, it goes the other way on the map only. Pinching isn't reversed."
 msgstr "Mover ou aproximar o mapa com a rolagem (dois dedos, roda do mouse) vai no sentido em que o sistema rola, como na rolagem natural do macOS. Invertido, vai no outro sentido só no mapa. O gesto de pinça não é invertido."
+
+#: crates/app/src/main.rs
+msgid "Moving {name} · drag it on the map · the right button moves the map · Enter keeps it there · Esc puts it back"
+msgstr ""
 
 #: crates/app/src/building_ui.rs
 msgid "Mud"
@@ -6308,10 +6332,6 @@ msgstr "De duas vias selecionadas, a primeira fica e a segunda gira para ficar p
 msgid "Off, queries go only to the instance chosen here (Try another instance still asks the next one)"
 msgstr "Desligado, as consultas vão só para a instância escolhida aqui (Tentar outra instância ainda pergunta à próxima)"
 
-#: crates/app/src/outliner.rs
-msgid "Offset the imagery to line it up with GPS traces or other imagery"
-msgstr "Deslocar as imagens para alinhá-las com rastros de GPS ou outras imagens"
-
 #: crates/app/src/imagery.rs
 msgid "Offsets others measured"
 msgstr "Deslocamentos medidos por outros"
@@ -6319,6 +6339,10 @@ msgstr "Deslocamentos medidos por outros"
 #: crates/app/src/outliner.rs
 msgid "Offsets others measured for this imagery near here (Imagery Offset Database)"
 msgstr "Deslocamentos que outros mediram para estas imagens aqui perto (Imagery Offset Database)"
+
+#: crates/app/src/imagery.rs
+msgid "Offsets you saved for this imagery"
+msgstr ""
 
 #: crates/app/src/props.rs crates/app/src/wiki_ui.rs
 msgid "Often with:"
@@ -6468,6 +6492,10 @@ msgstr "Somente conversão à direita"
 #: crates/app/src/outliner.rs
 msgid "Only roads"
 msgstr "Somente vias"
+
+#: crates/mod-lanes/src/tools.rs
+msgid "Only roads have this, not cycle paths"
+msgstr ""
 
 #: crates/mod-turns/src/lib.rs
 msgid "Only straight on"
@@ -7822,7 +7850,7 @@ msgstr "Reabrir uma nota"
 msgid "Repeat turn arrows along the road"
 msgstr "Repetir setas de conversão ao longo da via"
 
-#: crates/app/src/replace_ui.rs
+#: crates/app/src/imagery.rs crates/app/src/replace_ui.rs
 msgid "Replace"
 msgstr "Substituir"
 
@@ -9753,6 +9781,10 @@ msgstr "Parar de percorrê-los"
 msgid "Stop lines at signals, stops and give ways along the road"
 msgstr "Linhas de parada em semáforos, paradas e placas de dar preferência ao longo da via"
 
+#: crates/app/src/outliner.rs
+msgid "Stop moving it"
+msgstr ""
+
 #: crates/mod-transit/src/checks.rs crates/mod-transit/src/lib.rs
 msgid "Stop position not on the route"
 msgstr "Posição da parada não está na rota"
@@ -11583,6 +11615,10 @@ msgstr "Quem"
 #: crates/app/src/lanes_ui.rs
 msgid "Who can use it"
 msgstr "Quem pode usar"
+
+#: crates/app/src/lanes_ui.rs
+msgid "Whole path"
+msgstr ""
 
 #: crates/app/src/main.rs
 msgid "Whole relations"
@@ -13874,6 +13910,10 @@ msgstr "{d} m do meio de {name}"
 #: crates/editor/src/upload.rs
 msgid "{errors} validation errors; fix them before uploading"
 msgstr "{errors} erros de validação; corrija-os antes de enviar"
+
+#: crates/app/src/imagery.rs
+msgid "{e} m E, {n} m N · saved {distance} away"
+msgstr ""
 
 #: crates/app/src/imagery.rs
 msgid "{e} m E, {n} m N · {km} km away · {author}, {date}"

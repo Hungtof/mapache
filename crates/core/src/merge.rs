@@ -425,18 +425,21 @@ impl DataSet {
         let mut out: Vec<OsmId> = Vec::new();
         let mut seen = rustc_hash::FxHashSet::default();
         for m in &self.relation(r).members {
-            let missing = match m.prim {
-                Prim::Way(w) if !self.way(w).meta.is_incomplete() => {
-                    self.way(w).meta.is_live() && self.way(w).nodes.iter().any(|&n| self.node(n).meta.is_incomplete())
-                }
-                p => self.meta(p).is_incomplete(),
-            };
             let id = self.osm_id(m.prim);
-            if missing && id.id > 0 && seen.insert(id) {
+            if self.is_missing(m.prim) && id.id > 0 && seen.insert(id) {
                 out.push(id);
             }
         }
         out
+    }
+
+    pub fn is_missing(&self, p: Prim) -> bool {
+        match p {
+            Prim::Way(w) if !self.way(w).meta.is_incomplete() => {
+                self.way(w).meta.is_live() && self.way(w).nodes.iter().any(|&n| self.node(n).meta.is_incomplete())
+            }
+            p => self.meta(p).is_incomplete(),
+        }
     }
 
     pub fn holds_routes(&self, r: RelIdx) -> bool {
@@ -444,33 +447,42 @@ impl DataSet {
     }
 
     pub fn members_to_download(&self, r: RelIdx) -> (Vec<OsmId>, Vec<OsmId>) {
-        let mut ids = self.missing_members(r);
-        let mut seen: rustc_hash::FxHashSet<OsmId> = ids.iter().copied().collect();
-        let mut then = Vec::new();
-        let mut looked = rustc_hash::FxHashSet::from_iter([r]);
-        let mut todo = vec![r];
-        while let Some(q) = todo.pop() {
+        let (mut ids, mut then) = (Vec::new(), Vec::new());
+        let mut seen = rustc_hash::FxHashSet::default();
+        for q in self.with_routes(r) {
+            ids.extend(self.missing_members(q).into_iter().filter(|&id| seen.insert(id)));
             if !self.holds_routes(q) {
                 continue;
             }
             for m in &self.relation(q).members {
-                let Prim::Relation(route) = m.prim else { continue };
-                if self.meta(m.prim).is_incomplete() {
-                    let id = self.osm_id(m.prim);
-                    if id.id > 0 && !then.contains(&id) {
-                        then.push(id);
-                    }
-                } else if self.meta(m.prim).is_live() && looked.insert(route) {
-                    for id in self.missing_members(route) {
-                        if seen.insert(id) {
-                            ids.push(id);
-                        }
-                    }
-                    todo.push(route);
+                let id = self.osm_id(m.prim);
+                if matches!(m.prim, Prim::Relation(_)) && self.meta(m.prim).is_incomplete() && id.id > 0 && !then.contains(&id) {
+                    then.push(id);
                 }
             }
         }
         (ids, then)
+    }
+
+    pub fn with_routes(&self, r: RelIdx) -> Vec<RelIdx> {
+        let mut looked = rustc_hash::FxHashSet::from_iter([r]);
+        let mut out = vec![r];
+        let mut next = 0;
+        while let Some(&q) = out.get(next) {
+            next += 1;
+            if !self.holds_routes(q) {
+                continue;
+            }
+            for m in &self.relation(q).members {
+                if let Prim::Relation(route) = m.prim
+                    && self.meta(m.prim).is_live()
+                    && looked.insert(route)
+                {
+                    out.push(route);
+                }
+            }
+        }
+        out
     }
 }
 

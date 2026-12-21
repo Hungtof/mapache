@@ -372,7 +372,8 @@ see its ID and tags.
   out too.
   Ways that close into a ring together, one after another in the list,
   are joined by a loop on the right of the bar (a closed way alone has a
-  circle).
+  circle). A way or route joined to neither of its neighbors is a short
+  line without an arrow, as which way it goes isn't known.
 - **Sort and reverse**: the **Sort** icon in the Members header orders
   the whole relation, or right-click a member for **Sort from here**
   (keeps earlier members fixed and orders the rest — useful when a route
@@ -382,9 +383,11 @@ see its ID and tags.
   order they had. The points of a hiking, fitness or similar route are
   ordered too: the `start` first, the `stop`, `end` or `finish` last, and
   between them the points of each role by number (`ref`) when they all
-  have one, else by how far along the route they are. They stay as they
-  are if the route has gaps, or if that order contradicts the numbers
-  some of them have. Public transport stops keep their order. The
+  have one, else by how far along the route they are, the way its ways
+  are listed when they already go one after another (round a loop too).
+  They stay as they are if the route has gaps, or if the numbers some of
+  them have don't follow it either way. Public transport stops keep
+  their order. The
   **Reverse** icon
   beside it flips the member order while keeping route stops at the
   front, each stop position with its platform in the order they had,

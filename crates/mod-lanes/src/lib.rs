@@ -12,6 +12,18 @@ pub struct Lanes;
 
 pub use mapache_core::highway::is_car_road as is_road;
 
+pub fn is_cycle_path(ds: &DataSet, w: WayIdx) -> bool {
+    mapache_core::highway::is_road_of(ds, w, &["cycleway"])
+}
+
+pub fn has_lanes(ds: &DataSet, w: WayIdx) -> bool {
+    is_road(ds, w) || is_cycle_path(ds, w)
+}
+
+pub fn is_drawn(ds: &DataSet, w: WayIdx) -> bool {
+    is_road(ds, w) || (is_cycle_path(ds, w) && ds.tag_pairs(Prim::Way(w)).any(|(k, _)| k.contains("lanes")))
+}
+
 pub fn is_ring(ds: &DataSet, w: WayIdx) -> bool {
     let closed = ds.way(w).is_closed() && ds.way(w).nodes.len() > 3;
     matches!(ds.tag(Prim::Way(w), "junction"), Some("roundabout" | "circular")) || (closed && mapache_core::highway::oneway(ds, w) != 0 && is_road(ds, w))
@@ -40,7 +52,7 @@ impl Module for Lanes {
 
     fn inspect(&self, ds: &DataSet, sel: &[Prim]) -> Option<Inspector> {
         match sel {
-            [Prim::Way(w)] if is_road(ds, *w) => Some(inspect(ds, *w)),
+            [Prim::Way(w)] if has_lanes(ds, *w) => Some(inspect(ds, *w)),
             [Prim::Node(n)] => inspect_junction(ds, *n),
             _ => None,
         }
@@ -95,6 +107,9 @@ pub fn carriageway_parking_width(p: &tags::Parking) -> f32 {
 }
 
 pub fn lane_width_for(ds: &DataSet, w: WayIdx, l: &tags::Lanes) -> f32 {
+    if l.cycle_path {
+        return cycle_path_lane_width(ds, w, l);
+    }
     let default_w = mapache_core::highway::LANE_WIDTH as f32;
     let all_dir = l.forward.iter().chain(&l.backward);
     let unmeasured_cars = all_dir.clone().filter(|x| !x.cycle && x.said_metres().is_none()).count() + l.both_ways as usize;
@@ -116,6 +131,15 @@ pub fn lane_width_for(ds: &DataSet, w: WayIdx, l: &tags::Lanes) -> f32 {
     } else {
         ((cw - fixed_sides) / l.total().max(1) as f32).clamp(2.2, 5.0)
     }
+}
+
+fn cycle_path_lane_width(ds: &DataSet, w: WayIdx, l: &tags::Lanes) -> f32 {
+    let said: Vec<f32> = l.forward.iter().chain(&l.backward).filter_map(tags::Lane::said_metres).collect();
+    let unsaid = l.total().saturating_sub(said.len()).max(1);
+    ["cycleway:width", "width"]
+        .iter()
+        .find_map(|k| ds.tag(Prim::Way(w), k).and_then(|v| mapache_core::measure::metres(&v.replace(',', "."))).filter(|m| (0.5..20.0).contains(m)))
+        .map_or(tags::BIKE_M, |m| ((m as f32 - said.iter().sum::<f32>()) / unsaid as f32).clamp(0.6, 3.0))
 }
 
 pub fn lane_width(ds: &DataSet, w: WayIdx, lanes: usize) -> f32 {
@@ -176,7 +200,7 @@ pub fn inspect(ds: &DataSet, w: WayIdx) -> Inspector {
         title: "Lanes".into(),
         summary,
         buttons: {
-            let n = tools::kerbs_to_snap(ds, w).len();
+            let n = if l.cycle_path { 0 } else { tools::kerbs_to_snap(ds, w).len() };
             if n > 0 {
                 vec![mapache_editor::module::Button { label: "Snap curbs to the road's edges".into(), icon: "magnet", action: "tool.lanes_snap_kerbs".into(), params: serde_json::json!({ "way": ds.osm_id(p).to_string() }), enabled: true, hint: String::new(), new_row: false, marks: Vec::new(), preview: false }]
             } else {
@@ -189,7 +213,7 @@ pub fn inspect(ds: &DataSet, w: WayIdx) -> Inspector {
             vec![MapMode {
                 label: "Change lanes from here".into(),
                 icon: "scissors",
-                hint: "Click the road where its lanes change. It is cut there and the piece after is selected".into(),
+                hint: if l.cycle_path { "Click the path where its lanes change. It is cut there and the piece after is selected" } else { "Click the road where its lanes change. It is cut there and the piece after is selected" }.into(),
                 action: "tool.lanes_split".into(),
                 anywhere: true,
                 start: false,
@@ -199,6 +223,7 @@ pub fn inspect(ds: &DataSet, w: WayIdx) -> Inspector {
         lanes: Some(LanesPanel {
             way: ds.osm_id(p).to_string(),
             label,
+            cycle_path: l.cycle_path,
             oneway: l.oneway,
             forward: panel(&l.forward),
             backward: panel(&l.backward),

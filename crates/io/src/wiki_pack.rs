@@ -5,10 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::wiki::{Outdated, TagWiki};
 
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 const SOURCE: &str = "https://taginfo.openstreetmap.org/download/taginfo-wiki.db.bz2";
-pub const LANGS: &[&str] = &["en", "es", "de", "fr", "it", "pt-BR", "zh-CN", "zh-HK", "zh-TW"];
+pub const LANGS: &[&str] = &["en", "es", "de", "fr", "it", "ja", "pt-BR", "zh-CN", "zh-HK", "zh-TW"];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Entry {

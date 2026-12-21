@@ -80,11 +80,24 @@ impl<R> CountingReader<R> {
 
 impl<R: Read> Read for CountingReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.progress.is_cancelled() {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
-        }
+        self.progress.check().map_err(io::Error::other)?;
         let n = self.inner.read(buf)?;
         self.progress.read.fetch_add(n as u64, Ordering::Relaxed);
         Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cancelled_read_ends() {
+        let progress = Progress::new(0);
+        let counted = CountingReader::new(io::Cursor::new(b"<osm><node id=\"1\" version=\"1\" lat=\"0\" lon=\"0\"/>".repeat(100)), progress.clone());
+        progress.cancel();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(crate::osm_xml::read(io::BufReader::new(counted)).is_err()));
+        assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(10)), Ok(true));
     }
 }

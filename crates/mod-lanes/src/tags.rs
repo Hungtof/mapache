@@ -334,6 +334,7 @@ pub struct Lanes {
     pub cycle: [Option<String>; 2],
     pub cycle_oneway: [CycleOneway; 2],
     pub parking: [Parking; 2],
+    pub cycle_path: bool,
     pub left_hand: bool,
     pub placement: Option<Placement>,
     pub placement_transition: bool,
@@ -767,6 +768,21 @@ fn apply_conditionals(ds: &DataSet, p: Prim, dirs: &[&str], lanes: &mut [Lane]) 
 }
 
 pub fn read(ds: &DataSet, w: WayIdx) -> Lanes {
+    let mut l = read_road(ds, w);
+    if crate::is_cycle_path(ds, w) {
+        l.cycle_path = true;
+        (l.cycle, l.shoulder, l.parking) = Default::default();
+        l.tagged |= l.forward.iter().chain(&l.backward).any(|x| *x != Lane::default());
+        for x in l.forward.iter_mut().chain(&mut l.backward) {
+            x.cycle = x.access[MODES.iter().position(|m| *m == "bicycle").unwrap_or(0)] != "no";
+            x.uncounted &= !x.no_cars;
+            (x.no_cars, x.closed_gore) = (false, false);
+        }
+    }
+    l
+}
+
+fn read_road(ds: &DataSet, w: WayIdx) -> Lanes {
     let p = Prim::Way(w);
     let oneway = oneway(ds, w);
     let total = count(ds, p, "lanes");
@@ -1323,6 +1339,34 @@ mod tests {
         assert_eq!(lane(&[("bicycle:lanes", "|designated")]), (true, true));
         assert_eq!(lane(&[("vehicle:lanes", "|no"), ("bus:lanes", "|designated"), ("bicycle:lanes", "|designated")]), (false, false));
         assert_eq!(lane(&[("motor_vehicle:lanes", "|no"), ("motorcycle:lanes", "|designated")]), (true, false));
+    }
+
+    #[test]
+    fn a_cycle_paths_lanes_are_for_bikes_and_share_its_width() {
+        let of = |tags: &[(&str, &str)]| {
+            let tags: Vec<(&str, &str)> = [("highway", "cycleway")].into_iter().chain(tags.iter().copied()).collect();
+            let (ds, w) = road(&tags);
+            let l = read(&ds, w);
+            let m = crate::lane_width_for(&ds, w, &l);
+            (crate::is_drawn(&ds, w), l, m)
+        };
+        for more in [&[("oneway", "no")][..], &[("oneway", "no"), ("lanes:backward", "1")]] {
+            let (drawn, l, m) = of(&[&[("lanes", "2")], more].concat());
+            assert!(drawn && l.tagged && l.cycle_path);
+            assert_eq!((l.forward.len(), l.backward.len(), m), (1, 1, BIKE_M));
+            assert!(l.forward[0].cycle && l.backward[0].cycle);
+        }
+        assert_eq!(of(&[("lanes", "2"), ("width", "4")]).2, 2.0);
+        assert_eq!(of(&[("lanes", "2"), ("width", "5"), ("cycleway:width", "2.4")]).2, 1.2, "the bikes' part of it");
+        assert!(of(&[("lanes", "1")]).1.shared(), "one both ways share");
+        let (_, l, _) = of(&[("oneway", "yes"), ("bicycle:lanes", "no|designated")]);
+        assert!(l.tagged);
+        assert_eq!(l.forward.iter().map(|x| x.cycle).collect::<Vec<_>>(), [false, true]);
+        assert!(!of(&[("width", "3")]).0, "no lanes said: not drawn");
+        assert_eq!(counted(&of(&[("oneway", "yes"), ("vehicle:lanes", "no|no"), ("bicycle:lanes", "designated|designated")]).1.forward), 2);
+        let (_, l, _) = of(&[("oneway", "yes"), ("lanes", "2"), ("turn:lanes", "left|through|right")]);
+        assert_eq!((l.forward.len(), counted(&l.forward)), (3, 2));
+        assert_eq!(of(&[("lanes", "2"), ("cycleway", "lane")]).1.cycle, [None, None]);
     }
 }
 

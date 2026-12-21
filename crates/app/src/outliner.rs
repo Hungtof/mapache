@@ -98,6 +98,7 @@ pub struct Outliner {
     pub lanes_opacity_done: bool,
     new_filter: String,
     offset_open: Option<usize>,
+    offset_name: String,
     transfer_open: Option<usize>,
     transfer: (String, String, f64, bool),
     new_filter_dim: bool,
@@ -207,6 +208,7 @@ impl Default for Outliner {
             new_filter: String::new(),
             new_filter_dim: false,
             offset_open: None,
+            offset_name: String::new(),
             transfer_open: None,
             transfer: (String::new(), "footway=sidewalk".into(), 5.0, false),
             renaming: None,
@@ -796,6 +798,7 @@ impl Outliner {
             let mut delete = None;
             let mut add_custom = None;
             let mut ask_offsets = None;
+            let mut drag_imagery = None;
             let mut reorder = None;
             let imagery_n = imagery.layers.len();
             if section_header(ui, "imagery", tr("Imagery"), tr("Add imagery"), Some(imagery_n), |ui| {
@@ -873,22 +876,31 @@ impl Outliner {
                     if o.clicked {
                         self.offset_open = if self.offset_open == Some(i) { None } else { Some(i) };
                     }
-                    if self.offset_open == Some(i) || l.offset != [0.0, 0.0] {
+                    if self.offset_open == Some(i) || l.offset != [0.0, 0.0] || l.is_moving() {
                         ui.horizontal(|ui| {
-                            ui.add_space(crate::theme::space::XL + crate::theme::space::L);
-                            ui.label(RichText::new(icons::icon("move")).weak()).on_hover_text(tr("Offset the imagery to line it up with GPS traces or other imagery"));
-                            ui.add(crate::theme::Number::new(&mut l.offset[0]).step(0.1).speed(0.1).suffix(" m E").range(-500.0..=500.0));
-                            ui.add(crate::theme::Number::new(&mut l.offset[1]).step(0.1).speed(0.1).suffix(" m N").range(-500.0..=500.0));
-                            if l.offset != [0.0, 0.0] && ui.button(icons::icon("rotate-ccw")).on_hover_text(tr("No offset")).clicked() {
+                            ui.add_space(crate::theme::space::S);
+                            let moving = l.is_moving();
+                            let tip = if moving { tr("Stop moving it") } else { tr("Move the imagery by dragging it on the map, to line it up with GPS traces or other imagery") };
+                            if ui.add(egui::Button::new(icons::icon("move")).selected(moving)).on_hover_text(tip).clicked() {
+                                drag_imagery = Some((i, !moving));
+                            }
+                            let width = crate::theme::Number::<f64>::width_for(ui, "-888.88 m N");
+                            let range = -imagery::MAX_OFFSET..=imagery::MAX_OFFSET;
+                            ui.add(crate::theme::Number::new(&mut l.offset[0]).step(0.1).speed(0.1).suffix(" m E").range(range.clone()).formatter(|m, _| imagery::offset_text(m)).width(width));
+                            ui.add(crate::theme::Number::new(&mut l.offset[1]).step(0.1).speed(0.1).suffix(" m N").range(range).formatter(|m, _| imagery::offset_text(m)).width(width));
+                            if crate::theme::icon_button_if(ui, l.offset != [0.0, 0.0], "rotate-ccw").on_hover_text(tr("No offset")).clicked() {
                                 l.offset = [0.0, 0.0];
                             }
-                            if ui.button(icons::icon("users")).on_hover_text(tr("Offsets others measured for this imagery near here (Imagery Offset Database)")).clicked() {
+                            if imagery::saved_offsets_menu(ui, l, &mut imagery.saved_offsets, &mut self.offset_name, imagery.view_center) {
+                                imagery.settings_changed = true;
+                            }
+                            if crate::theme::icon_button(ui, "users").on_hover_text(tr("Offsets others measured for this imagery near here (Imagery Offset Database)")).clicked() {
                                 ask_offsets = Some(i);
                             }
                         });
                     }
                     if o.toggle {
-                        l.visible = !l.visible;
+                        l.toggle_visible();
                     }
                     if let Some(name) = o.rename {
                         l.name = name;
@@ -901,6 +913,13 @@ impl Outliner {
                     let c = crate::theme::warning(ui);
                     ui.label(RichText::new(crate::i18n::tr_msg(e)).small().color(c));
                 }
+            }
+            match drag_imagery {
+                Some((i, true)) => imagery.start_moving(i),
+                Some((_, false)) => {
+                    imagery.stop_moving(true);
+                }
+                None => {}
             }
             if let Some(i) = delete {
                 imagery.layers.remove(i);

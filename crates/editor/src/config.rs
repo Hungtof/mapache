@@ -169,6 +169,17 @@ pub struct Settings {
     pub imagery_keys: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub custom_imagery: Vec<CustomImagery>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_offsets: Vec<SavedOffset>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedOffset {
+    pub imagery: String,
+    pub name: String,
+    pub offset: [f64; 2],
+    pub lat: f64,
+    pub lon: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

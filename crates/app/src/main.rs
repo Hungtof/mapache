@@ -641,6 +641,7 @@ impl App {
         app.start_agents(&ctx);
         app.imagery.keys = app.settings.imagery_keys.clone();
         app.imagery.custom = app.settings.custom_imagery.clone();
+        app.imagery.saved_offsets = app.settings.saved_offsets.clone();
         app.add_start_imagery();
         app.add_start_layer();
         app.sync_look();
@@ -2421,6 +2422,8 @@ impl App {
             tr("Drag a rectangle to zoom to it · Esc cancels").to_string()
         } else if m.is_drawing() {
             trf("Drawing · click adds a node · {shift} angle in 15° steps · type a length in m · F follows the way · Enter/Esc finishes · {back} takes back", &[("shift", &icons::shortcut("Shift")), ("back", &icons::shortcut("Backspace"))])
+        } else if let Some(l) = self.imagery.layers.iter().find(|l| l.is_moving()) {
+            trf("Moving {name} · drag it on the map · the right button moves the map · Enter keeps it there · Esc puts it back", &[("name", &l.name)])
         } else if let Some((_, hint, ..)) = &m.click_action {
             i18n::tr_msg(hint)
         } else {
@@ -3035,6 +3038,10 @@ impl App {
             self.download_pending_area();
             return;
         }
+        if !self.had_focus && self.imagery.moving().is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            self.imagery.stop_moving(true);
+            return;
+        }
         if self.props.map_mode_on() && !self.had_focus {
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
                 self.props.stop_map_mode();
@@ -3053,7 +3060,8 @@ impl App {
             return;
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            if self.props.cancel_coords_drag() || self.props.stop_map_mode() {
+            let area = self.map.pending_area.is_some() || self.map.picking_area || self.map.zooming_area;
+            if self.props.cancel_coords_drag() || (!area && self.imagery.stop_moving(false)) || self.props.stop_map_mode() {
                 return;
             }
             if self.map.pending_area.take().is_some() {
@@ -3601,6 +3609,7 @@ impl App {
         self.imagery = imagery::Imagery::new(self.ctx.clone());
         self.imagery.keys = self.settings.imagery_keys.clone();
         self.imagery.custom = self.settings.custom_imagery.clone();
+        self.imagery.saved_offsets = self.settings.saved_offsets.clone();
         self.add_start_imagery();
         self.preview = None;
         self.last_tool = None;
@@ -5366,8 +5375,9 @@ impl eframe::App for App {
             self.imagery.ask_offsets(i, &ctx);
         }
         self.imagery.offsets_ui(&ctx);
-        if std::mem::take(&mut self.imagery.custom_changed) {
+        if std::mem::take(&mut self.imagery.settings_changed) {
             self.settings.custom_imagery = self.imagery.custom.clone();
+            self.settings.saved_offsets = self.imagery.saved_offsets.clone();
             self.save_settings();
         }
         if let Ok(id) = std::env::var("MAPACHE_IMAGERY_ID") {

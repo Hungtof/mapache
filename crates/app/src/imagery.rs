@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use eframe::egui::{self, ColorImage, Pos2, Rect, RichText, TextureHandle};
 use mapache_core::{BBox, EastNorth, LatLon};
+use mapache_editor::config::SavedOffset;
 use crate::i18n::{tr, trf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -605,6 +607,107 @@ pub struct ImageryLayer {
     pub visible: bool,
     pub opacity: f32,
     pub offset: [f64; 2],
+    moving: Option<[f64; 2]>,
+}
+
+pub const MAX_OFFSET: f64 = 1000.0;
+
+impl ImageryLayer {
+    pub fn is_moving(&self) -> bool {
+        self.moving.is_some()
+    }
+
+    pub fn shift(&mut self, [east, north]: [f64; 2]) {
+        self.offset = [(self.offset[0] + east).clamp(-MAX_OFFSET, MAX_OFFSET), (self.offset[1] + north).clamp(-MAX_OFFSET, MAX_OFFSET)];
+    }
+
+    pub fn settle(&mut self) {
+        self.offset = self.offset.map(|m| (m * 100.0).round() / 100.0);
+    }
+
+    pub fn toggle_visible(&mut self) {
+        self.visible = !self.visible;
+        self.moving = None;
+    }
+}
+
+pub fn offset_text(m: f64) -> String {
+    let text = format!("{:.2}", (m * 100.0).round() / 100.0 + 0.0);
+    text.strip_suffix('0').unwrap_or(&text).to_string()
+}
+
+fn saved_near(saved: &[SavedOffset], imagery: &str, at: LatLon) -> Vec<(usize, f64)> {
+    let far = |o: &SavedOffset| mapache_core::measure::distance(at, LatLon::from_degrees(o.lat, o.lon));
+    let mut near: Vec<(usize, f64)> = saved.iter().enumerate().filter(|(_, o)| o.imagery == imagery).map(|(i, o)| (i, far(o))).collect();
+    near.sort_by(|a, b| a.1.total_cmp(&b.1));
+    near
+}
+
+fn save_offset(saved: &mut Vec<SavedOffset>, new: SavedOffset) {
+    saved.retain(|o| (&o.imagery, &o.name) != (&new.imagery, &new.name));
+    saved.push(new);
+}
+
+pub fn saved_offsets_menu(ui: &mut egui::Ui, layer: &mut ImageryLayer, saved: &mut Vec<SavedOffset>, name: &mut String, at: LatLon) -> bool {
+    let mut changed = false;
+    let button = egui::Button::new(crate::icons::icon("bookmark")).frame(false);
+    let shifted = layer.offset != [0.0, 0.0];
+    let any = shifted || saved.iter().any(|o| o.imagery == layer.source.id);
+    let menu = ui.add_enabled_ui(any, |ui| crate::ui::menu_with(ui, button, true, |ui| {
+        ui.reset_style();
+        ui.set_width(crate::ui::width::INPUT_LG);
+        let near = saved_near(saved, &layer.source.id, at);
+        let mut delete = None;
+        crate::ui::Scroll::vertical().max_height(280.0).show(ui, |ui| {
+            for &(i, far) in &near {
+                let o = &saved[i];
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Use")).clicked() {
+                        layer.offset = o.offset.map(|m| m.clamp(-MAX_OFFSET, MAX_OFFSET));
+                        ui.close();
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if crate::theme::icon_button(ui, "trash-2").on_hover_text(tr("Delete this offset")).clicked() {
+                            delete = Some(i);
+                        }
+                        ui.vertical(|ui| {
+                            ui.add(egui::Label::new(&o.name).truncate());
+                            let [e, n] = o.offset.map(offset_text);
+                            let far = mapache_core::measure::format_length(far);
+                            ui.label(crate::theme::hint(trf("{e} m E, {n} m N · saved {distance} away", &[("e", &e), ("n", &n), ("distance", &far)])));
+                        });
+                    });
+                });
+            }
+        });
+        if let Some(i) = delete {
+            saved.remove(i);
+            changed = true;
+            if near.len() == 1 && !shifted {
+                ui.close();
+            }
+        }
+        if !near.is_empty() {
+            ui.separator();
+        }
+        ui.add_enabled_ui(shifted, |ui| {
+            ui.horizontal(|ui| {
+                let field = ui.add(crate::ui::TextEdit::singleline(name).hint_text(tr("Name")).desired_width(ui.available_width() - crate::theme::ROW * 4.0));
+                let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let typed = name.trim();
+                let taken = near.iter().any(|&(i, _)| saved.get(i).is_some_and(|o| o.name == typed));
+                let save = ui.add_enabled(!typed.is_empty(), egui::Button::new(if taken { tr("Replace") } else { tr("Save") }));
+                if !typed.is_empty() && (save.clicked() || enter) {
+                    save_offset(saved, SavedOffset { imagery: layer.source.id.clone(), name: typed.to_string(), offset: layer.offset, lat: at.lat(), lon: at.lon() });
+                    name.clear();
+                    changed = true;
+                    ui.close();
+                }
+            });
+        });
+    }));
+    menu.inner.response.on_hover_text(tr("Offsets you saved for this imagery"));
+    changed
 }
 
 type CatalogResult = Result<Arc<Vec<Arc<Source>>>, String>;
@@ -692,7 +795,8 @@ pub struct Imagery {
     offsets: Option<OffsetsWindow>,
     pub keys: std::collections::BTreeMap<String, String>,
     pub custom: Vec<mapache_editor::config::CustomImagery>,
-    pub custom_changed: bool,
+    pub saved_offsets: Vec<SavedOffset>,
+    pub settings_changed: bool,
     pending: Vec<crate::loader::Pending<Result<Source, String>>>,
     world: String,
     earth: bool,
@@ -729,7 +833,8 @@ impl Imagery {
             offsets: None,
             keys: Default::default(),
             custom: Vec::new(),
-            custom_changed: false,
+            saved_offsets: Vec::new(),
+            settings_changed: false,
             pending: Vec::new(),
             world: mapache_io::osm_auth::OSM_WORLD.into(),
             earth: true,
@@ -870,6 +975,50 @@ impl Imagery {
         self.ancestor(key)
     }
 
+    fn with_finer(&self, si: u64, z: u8) -> HashSet<Key> {
+        let mut out = HashSet::new();
+        for (&(s, fz, x, y), t) in &self.tiles {
+            if s == si && fz > z && fz - z <= MAX_STRETCH && matches!(t, Tile::Ready(_)) {
+                out.extend((1..=fz - z).map(|up| (si, fz - up, x >> up, y >> up)));
+            }
+        }
+        out
+    }
+
+    fn stand_ins(&mut self, src: &Source, key: Key, finer: &HashSet<Key>) -> Vec<Patch> {
+        let coarse = self.stand_in(src, key).map(|(texture, uv)| Patch { place: key, texture, uv });
+        let mut out = Vec::new();
+        if matches!(self.tiles.get(&key), Some(Tile::Empty)) {
+            out.extend(coarse);
+        } else {
+            self.cover(key, coarse, finer, &mut out);
+        }
+        out
+    }
+
+    fn cover(&mut self, key: Key, coarse: Option<Patch>, finer: &HashSet<Key>, out: &mut Vec<Patch>) {
+        if !finer.contains(&key) {
+            out.extend(coarse);
+            return;
+        }
+        let (si, z, x, y) = key;
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let place = (si, z + 1, 2 * x + dx, 2 * y + dy);
+            if let Some(texture) = self.texture(place) {
+                self.lru.touch(place);
+                out.push(Patch { place, texture, uv: [[0.0, 0.0], [1.0, 1.0]] });
+                continue;
+            }
+            let quarter = coarse.as_ref().map(|c| {
+                let [[u0, v0], [u1, v1]] = c.uv;
+                let (w, h) = ((u1 - u0) / 2.0, (v1 - v0) / 2.0);
+                let (u, v) = (u0 + w * dx as f32, v0 + h * dy as f32);
+                Patch { place, texture: c.texture, uv: [[u, v], [u + w, v + h]] }
+            });
+            self.cover(place, quarter, finer, out);
+        }
+    }
+
     fn ancestor(&mut self, key: Key) -> Option<(egui::TextureId, [[f32; 2]; 2])> {
         let (si, z, x, y) = key;
         for up in 1..=MAX_STRETCH.min(z) {
@@ -902,7 +1051,27 @@ impl Imagery {
             }
             return;
         }
-        self.layers.insert(i.min(self.layers.len()), ImageryLayer { name: source.name.clone(), source, visible: true, opacity: 1.0, offset: [0.0, 0.0] });
+        self.layers.insert(i.min(self.layers.len()), ImageryLayer { name: source.name.clone(), source, visible: true, opacity: 1.0, offset: [0.0, 0.0], moving: None });
+    }
+
+    pub fn moving(&mut self) -> Option<&mut ImageryLayer> {
+        self.layers.iter_mut().find(|l| l.moving.is_some())
+    }
+
+    pub fn start_moving(&mut self, i: usize) {
+        self.stop_moving(true);
+        if let Some(l) = self.layers.get_mut(i) {
+            l.visible = true;
+            l.moving = Some(l.offset);
+        }
+    }
+
+    pub fn stop_moving(&mut self, keep: bool) -> bool {
+        let Some(l) = self.moving() else { return false };
+        if let Some(before) = l.moving.take().filter(|_| !keep) {
+            l.offset = before;
+        }
+        true
     }
 
     pub fn move_layer(&mut self, from: usize, to: usize) -> Option<Vec<usize>> {
@@ -960,7 +1129,7 @@ impl Imagery {
         self.custom.retain(|o| o.url != c.url);
         self.add(Arc::new(Source::custom(&c)));
         self.custom.push(c);
-        self.custom_changed = true;
+        self.settings_changed = true;
     }
 
     pub fn edit_custom(&mut self, i: usize) {
@@ -990,14 +1159,17 @@ impl Imagery {
             keep
         });
         self.last_error = None;
+        for o in self.saved_offsets.iter_mut().filter(|o| o.imagery == old_id) {
+            o.imagery = new.id.clone();
+        }
         self.custom[i] = c;
-        self.custom_changed = true;
+        self.settings_changed = true;
     }
 
     pub fn forget_custom(&mut self, i: usize) {
         if i < self.custom.len() {
             self.custom.remove(i);
-            self.custom_changed = true;
+            self.settings_changed = true;
         }
     }
 
@@ -1085,27 +1257,36 @@ impl Imagery {
             return;
         };
         let tint = crate::theme::tint(opacity);
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                let key = (si, z, x, y);
-                let tile_rect = |zz: u8, xx: u32, yy: u32| {
-                    Rect::from_two_pos(to_screen(tile_en(xx as f64, yy as f64, zz)), to_screen(tile_en((xx + 1) as f64, (yy + 1) as f64, zz)))
-                };
-                let target = tile_rect(z, x, y);
-                self.seen.insert(key);
-                if self.tiles.get(&key).is_some_and(|t| !matches!(t, Tile::Loading)) {
-                    self.lru.touch(key);
-                }
-                if let Some(t) = self.texture(key) {
-                    painter.image(t, target, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), tint);
-                    continue;
-                }
-                if let Some((t, [a, b])) = self.stand_in(src, key) {
-                    painter.image(t, target, Rect::from_min_max(Pos2::new(a[0], a[1]), Pos2::new(b[0], b[1])), tint);
-                }
+        let mut finer = None;
+        let mut answered = Vec::new();
+        for (x, y) in from_middle(x0..=x1, y0..=y1, tile_xy(to_world(rect.center()), z)) {
+            let key = (si, z, x, y);
+            let tile_rect = |zz: u8, xx: u32, yy: u32| {
+                Rect::from_two_pos(to_screen(tile_en(xx as f64, yy as f64, zz)), to_screen(tile_en((xx + 1) as f64, (yy + 1) as f64, zz)))
+            };
+            self.seen.insert(key);
+            if self.tiles.get(&key).is_some_and(|t| !matches!(t, Tile::Loading)) {
+                answered.push(key);
+            }
+            if let Some(t) = self.texture(key) {
+                painter.image(t, tile_rect(z, x, y), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), tint);
+                continue;
+            }
+            let finer = finer.get_or_insert_with(|| self.with_finer(si, z));
+            for Patch { place: (_, pz, px, py), texture, uv: [a, b] } in self.stand_ins(src, key, finer) {
+                painter.image(texture, tile_rect(pz, px, py), Rect::from_min_max(Pos2::new(a[0], a[1]), Pos2::new(b[0], b[1])), tint);
             }
         }
+        for key in answered {
+            self.lru.touch(key);
+        }
     }
+}
+
+struct Patch {
+    place: Key,
+    texture: egui::TextureId,
+    uv: [[f32; 2]; 2],
 }
 
 pub struct GroundTile {
@@ -1128,6 +1309,13 @@ fn tile_range(min_zoom: u8, max_zoom: u8, z_ideal: f64, tl: EastNorth, br: EastN
     let (x0, x1, y0, y1) = (t(a[0].min(b[0])), t(a[0].max(b[0])), t(a[1].min(b[1])), t(a[1].max(b[1])));
     let count = (x1 - x0 + 1) as u64 * (y1 - y0 + 1) as u64;
     (count <= MAX_TILES).then_some((z, x0, x1, y0, y1))
+}
+
+fn from_middle(xs: RangeInclusive<u32>, ys: RangeInclusive<u32>, middle: [f64; 2]) -> Vec<(u32, u32)> {
+    let mut tiles: Vec<(u32, u32)> = ys.flat_map(|y| xs.clone().map(move |x| (x, y))).collect();
+    let far = |&(x, y): &(u32, u32)| (x as f64 + 0.5 - middle[0]).powi(2) + (y as f64 + 0.5 - middle[1]).powi(2);
+    tiles.sort_by(|a, b| far(a).total_cmp(&far(b)));
+    tiles
 }
 
 fn explain_fetch(e: ureq::Error) -> String {
@@ -1312,7 +1500,10 @@ impl Imagery {
                         for o in mine {
                             let (e, n) = o.meters();
                             ui.horizontal(|ui| {
-                                if ui.button(tr("Use")).on_hover_text(trf("Shift this imagery {e} m east, {n} m north", &[("e", &format!("{e:.1}")), ("n", &format!("{n:.1}"))])).clicked() {
+                                let fits = e.abs().max(n.abs()) <= MAX_OFFSET;
+                                let shift = trf("Shift this imagery {e} m east, {n} m north", &[("e", &format!("{e:.1}")), ("n", &format!("{n:.1}"))]);
+                                let too_far = trf("Farther than an offset can be ({n} m)", &[("n", &MAX_OFFSET)]);
+                                if ui.add_enabled(fits, egui::Button::new(tr("Use"))).on_hover_text(shift).on_disabled_hover_text(too_far).clicked() {
                                     apply = Some([e, n]);
                                 }
                                 ui.vertical(|ui| {
@@ -1457,6 +1648,95 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_dragged_keeps_its_offset_or_gets_it_back() {
+        let mut im = Imagery::new(egui::Context::default());
+        for id in ["a", "b"] {
+            im.add(Arc::new(Source::simple(id, id, "https://example.org/{zoom}/{x}/{y}.png", 19, "", "other")));
+        }
+        assert!(im.moving().is_none() && !im.stop_moving(false));
+        im.layers[0].offset = [3.0, -2.0];
+        im.start_moving(0);
+        im.moving().unwrap().shift([10.004, 700.0]);
+        im.moving().unwrap().settle();
+        assert_eq!(im.layers[0].offset, [13.0, 698.0]);
+        assert!(im.stop_moving(false));
+        assert_eq!(im.layers[0].offset, [3.0, -2.0]);
+        im.start_moving(0);
+        im.moving().unwrap().shift([-5000.0, 1.0]);
+        im.start_moving(1);
+        assert_eq!(im.layers[0].offset, [-MAX_OFFSET, -1.0]);
+        im.move_layer(1, 0);
+        assert_eq!(im.moving().unwrap().name, "b");
+        im.layers[0].toggle_visible();
+        assert!(im.moving().is_none());
+    }
+
+    #[test]
+    fn offsets_shown_to_the_centimetre() {
+        let shown = [0.0, -0.001, 45.7531, -1000.0, 12.5].map(offset_text);
+        assert_eq!(shown, ["0.0", "0.0", "45.75", "-1000.0", "12.5"]);
+    }
+
+    #[test]
+    fn zoomed_out_the_finer_tiles_stay_until_theirs_comes() {
+        let ctx = egui::Context::default();
+        let mut im = Imagery::new(ctx.clone());
+        let src = Source::remote("Slow", "http://127.0.0.1:9/{z}/{x}/{y}.png", false);
+        let si = src.key();
+        let ready = |im: &mut Imagery, z: u8, x: u32, y: u32| {
+            let picture = egui::ColorImage::new([1, 1], vec![egui::Color32::WHITE]);
+            im.tiles.insert((si, z, x, y), Tile::Ready(ctx.load_texture("t", picture, egui::TextureOptions::LINEAR)));
+            im.lru.touch((si, z, x, y));
+            im.texture((si, z, x, y)).unwrap()
+        };
+        let key = (si, 10, 500, 300);
+        let places = |v: &[Patch]| v.iter().map(|p| (p.place.1, p.place.2, p.place.3)).collect::<Vec<_>>();
+        let quarter = ready(&mut im, 11, 1000, 600);
+        let sixteenth = ready(&mut im, 12, 2003, 1203);
+        ready(&mut im, 17, 500 << 7 | 64, 300 << 7);
+        ready(&mut im, 11, 1002, 600);
+        im.tiles.insert((si ^ 1, 11, 1001, 600), Tile::Empty);
+        let finer = im.with_finer(si, 10);
+        let drawn = im.stand_ins(&src, key, &finer);
+        assert_eq!(places(&drawn), [(11, 1000, 600), (12, 2003, 1203)]);
+        assert_eq!((drawn[0].texture, drawn[1].texture), (quarter, sixteenth));
+        assert!(matches!(im.tiles.get(&key), Some(Tile::Loading)), "asked for");
+        assert_eq!(im.lru.order.last_key_value().unwrap().1, &(si, 12, 2003, 1203), "in use: not the next to be let go");
+
+        let coarse = ready(&mut im, 9, 250, 150);
+        let drawn = im.stand_ins(&src, key, &finer);
+        assert_eq!(drawn.len(), 7);
+        let area: f64 = drawn.iter().map(|p| 0.25f64.powi(p.place.1 as i32 - 10)).sum();
+        assert_eq!(area, 1.0);
+        let east = drawn.iter().find(|p| p.place == (si, 11, 1001, 600)).unwrap();
+        assert_eq!((east.texture, east.uv), (coarse, [[0.25, 0.0], [0.5, 0.25]]));
+
+        im.tiles.insert(key, Tile::Empty);
+        assert_eq!(places(&im.stand_ins(&src, key, &finer)), [(10, 500, 300)]);
+    }
+
+    #[test]
+    fn a_view_s_tiles_go_from_its_middle_outwards() {
+        let tiles = from_middle(4..=6, 7..=9, [5.6, 8.5]);
+        assert_eq!(tiles.len(), 9);
+        assert_eq!(tiles[..2], [(5, 8), (6, 8)]);
+        assert_eq!(tiles[7..], [(4, 7), (4, 9)]);
+    }
+
+    #[test]
+    fn saved_offsets_are_by_imagery_and_name_nearest_first() {
+        let offset = |imagery: &str, name: &str, east: f64, lat: f64| SavedOffset { imagery: imagery.into(), name: name.into(), offset: [east, 0.0], lat, lon: 0.0 };
+        let mut saved = Vec::new();
+        for o in [offset("a", "far", 1.0, 5.0), offset("b", "near", 2.0, 0.0), offset("a", "near", 3.0, 1.0), offset("a", "far", 4.0, 6.0)] {
+            save_offset(&mut saved, o);
+        }
+        let near = |saved: &[SavedOffset], at: f64| saved_near(saved, "a", LatLon::from_degrees(at, 0.0)).iter().map(|&(i, _)| saved[i].offset[0]).collect::<Vec<_>>();
+        assert_eq!(saved.len(), 3, "the second \"far\" took the first one's place, b's \"near\" stays");
+        assert_eq!(near(&saved, 0.0), [3.0, 4.0]);
+        assert_eq!(near(&saved, 7.0), [4.0, 3.0]);
+    }
+
+    #[test]
     fn past_the_imagery_the_last_zoom_with_some_is_stretched() {
         let ctx = egui::Context::default();
         let mut im = Imagery::new(ctx.clone());
@@ -1533,16 +1813,19 @@ mod tests {
         let c = mapache_editor::config::CustomImagery { name: "Heat".into(), url: "https://h/{z}/{x}/{y}.png".into(), wms: false, max_zoom: 16, headers: Default::default() };
         im.add_custom(c.clone());
         im.layers[0].opacity = 0.5;
+        let id = im.layers[0].source.id.clone();
+        im.saved_offsets.push(SavedOffset { imagery: id, name: "Home".into(), offset: [1.0, 2.0], lat: 0.0, lon: 0.0 });
         let form = AddressForm::editing(&im.custom[0], 0);
         assert_eq!((form.url.as_str(), form.editing), ("https://h/{z}/{x}/{y}.png", Some(0)));
-        let fixed = mapache_editor::config::CustomImagery { name: "Heatmap".into(), headers: parse_headers("referer = https://r/"), ..c };
+        let fixed = mapache_editor::config::CustomImagery { name: "Heatmap".into(), url: "https://h2/{z}/{x}/{y}.png".into(), headers: parse_headers("referer = https://r/"), ..c };
         im.replace_custom(0, fixed);
         assert_eq!(im.custom.len(), 1);
         assert_eq!(im.custom[0].name, "Heatmap");
         let l = &im.layers[0];
         assert_eq!((l.name.as_str(), l.opacity), ("Heatmap", 0.5), "the layer follows, keeping its opacity");
         assert_eq!(l.source.headers, [("referer".to_string(), "https://r/".to_string())]);
-        assert!(im.custom_changed, "saved");
+        assert_eq!(im.saved_offsets[0].imagery, l.source.id, "so do its saved offsets");
+        assert!(im.settings_changed, "saved");
         assert!(AddressForm::editing(&im.custom[0], 0).headers.contains("referer = https://r/"));
     }
 

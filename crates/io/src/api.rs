@@ -129,10 +129,10 @@ pub struct Objects {
     pub missing: Vec<mapache_core::OsmId>,
 }
 
-pub fn download_objects(server: &Server, ids: &[mapache_core::OsmId], members: bool, levels: usize, referrers: bool) -> Result<Objects, String> {
+pub fn download_objects(server: &Server, ids: &[mapache_core::OsmId], members: bool, levels: usize, referrers: bool, progress: &Arc<Progress>) -> Result<Objects, String> {
     use mapache_core::OsmType;
     let rels: Vec<mapache_core::OsmId> = if members { ids.iter().filter(|i| i.kind == OsmType::Relation).copied().collect() } else { Vec::new() };
-    let (got, gone) = if levels > 0 && !rels.is_empty() { download_down(server, ids, levels)? } else { download_missing(server, ids, &rels)? };
+    let (got, gone) = if levels > 0 && !rels.is_empty() { download_down(server, ids, levels, progress)? } else { download_missing(server, ids, &rels, &[], progress)? };
     let missing: Vec<mapache_core::OsmId> = ids.iter().copied().filter(|id| gone.contains(id)).collect();
     let deleted: Vec<(mapache_core::OsmId, u32)> = ids.iter().filter_map(|&id| got.find(id).map(|p| got.meta(p)).filter(|m| m.is_deleted()).map(|m| (id, m.version))).collect();
     let mut ds = DataSet::new();
@@ -140,31 +140,35 @@ pub fn download_objects(server: &Server, ids: &[mapache_core::OsmId], members: b
     if referrers {
         let found: Vec<mapache_core::OsmId> = ids.iter().copied().filter(|id| !missing.contains(id) && !deleted.iter().any(|(d, _)| d == id)).collect();
         if !found.is_empty() {
-            ds.merge(&download_referrers(server, &found)?);
+            ds.merge(&download_referrers(server, &found, progress)?);
         }
     }
     ds.server = Some(server.web.clone());
     Ok(Objects { ds, deleted, missing })
 }
 
-pub fn download_missing(server: &Server, ids: &[mapache_core::OsmId], then: &[mapache_core::OsmId]) -> Result<(DataSet, Vec<mapache_core::OsmId>), String> {
-    download_missing_within(server, ids, then, MAX_DOWN)?.ok_or_else(|| format!("More than {n} objects down these relations. Download their area instead", n = MAX_DOWN))
+pub fn download_missing(server: &Server, ids: &[mapache_core::OsmId], then: &[mapache_core::OsmId], whole: &[i64], progress: &Arc<Progress>) -> Result<(DataSet, Vec<mapache_core::OsmId>), String> {
+    download_missing_within(server, ids, then, whole, MAX_DOWN, progress)?.ok_or_else(|| format!("More than {n} objects down these relations. Download their area instead", n = MAX_DOWN))
 }
 
 #[allow(clippy::type_complexity)]
-fn download_missing_within(server: &Server, ids: &[mapache_core::OsmId], then: &[mapache_core::OsmId], limit: usize) -> Result<Option<(DataSet, Vec<mapache_core::OsmId>)>, String> {
+fn download_missing_within(server: &Server, ids: &[mapache_core::OsmId], then: &[mapache_core::OsmId], whole: &[i64], limit: usize, progress: &Arc<Progress>) -> Result<Option<(DataSet, Vec<mapache_core::OsmId>)>, String> {
     use mapache_core::Prim;
-    let (mut ds, mut gone) = download_latest(server, ids)?;
+    let mut ds = DataSet::new();
+    ds.server = Some(server.web.clone());
+    let mut gone = fetch_wanted(server, &mut ds, whole, ids.to_vec(), progress)?;
     let mut fetched = ids.len();
     let mut seen = std::collections::HashSet::new();
     let mut then: Vec<mapache_core::OsmId> = then.to_vec();
     while !then.is_empty() {
         let (mut more, mut next): (Vec<mapache_core::OsmId>, Vec<mapache_core::OsmId>) = (Vec::new(), Vec::new());
         let mut wanted = std::collections::HashSet::new();
+        let mut rels = Vec::new();
         for r in then.iter().filter(|id| seen.insert(**id)).filter_map(|id| ds.find_relation(id.id)) {
             if !ds.is_live(Prim::Relation(r)) {
                 continue;
             }
+            rels.push(r);
             more.extend(ds.missing_members(r).into_iter().filter(|id| !gone.contains(id) && wanted.insert(*id)));
             if ds.holds_routes(r) {
                 next.extend(ds.relation(r).members.iter().filter(|m| matches!(m.prim, Prim::Relation(_))).map(|m| ds.osm_id(m.prim)).filter(|id| id.id > 0));
@@ -178,28 +182,60 @@ fn download_missing_within(server: &Server, ids: &[mapache_core::OsmId], then: &
         if fetched > limit {
             return Ok(None);
         }
-        let (part, g) = download_latest(server, &more)?;
-        ds.merge(&part);
-        gone.extend(g);
+        let whole = worth_whole(&ds, rels);
+        gone.extend(fetch_wanted(server, &mut ds, &whole, more, progress)?);
     }
     Ok(Some((ds, gone)))
 }
 
+const WHOLE_WAYS: usize = 25;
+
+pub fn worth_whole(ds: &DataSet, rels: impl IntoIterator<Item = mapache_core::RelIdx>) -> Vec<i64> {
+    let mut brought = std::collections::HashSet::new();
+    let mut whole = Vec::new();
+    for r in rels {
+        let ways: Vec<mapache_core::OsmId> = ds.missing_members(r).into_iter().filter(|id| id.kind == mapache_core::OsmType::Way && !brought.contains(id)).collect();
+        let r = ds.relation(r);
+        if r.meta.id > 0 && ways.len() >= WHOLE_WAYS && ways.len() * 2 >= r.members.len() {
+            brought.extend(ways);
+            whole.push(r.meta.id);
+        }
+    }
+    whole
+}
+
+fn fetch_wanted(server: &Server, ds: &mut DataSet, whole: &[i64], mut wanted: Vec<mapache_core::OsmId>, progress: &Arc<Progress>) -> Result<Vec<mapache_core::OsmId>, String> {
+    for id in whole {
+        if let Some(part) = fetch(&format!("{}/relation/{id}/full", server.api()), progress)? {
+            ds.merge(&part);
+        }
+    }
+    wanted.retain(|&id| ds.find(id).is_none_or(|p| ds.is_missing(p)));
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (part, gone) = download_latest(server, &wanted, progress)?;
+    ds.merge(&part);
+    Ok(gone)
+}
+
 pub const MAX_DOWN: usize = 50_000;
 
-pub fn download_down(server: &Server, ids: &[mapache_core::OsmId], levels: usize) -> Result<(DataSet, Vec<mapache_core::OsmId>), String> {
+pub fn download_down(server: &Server, ids: &[mapache_core::OsmId], levels: usize, progress: &Arc<Progress>) -> Result<(DataSet, Vec<mapache_core::OsmId>), String> {
     use mapache_core::Prim;
-    let (mut ds, mut gone) = download_latest(server, ids)?;
+    let (mut ds, mut gone) = download_latest(server, ids, progress)?;
     let mut seen: std::collections::HashSet<i64> = std::collections::HashSet::new();
     let mut fetched = 0;
     for _ in 0..=levels {
         let mut more: Vec<mapache_core::OsmId> = Vec::new();
         let mut wanted = std::collections::HashSet::new();
+        let mut rels = Vec::new();
         for r in ds.relation_indices().collect::<Vec<_>>() {
             let p = Prim::Relation(r);
             if !ds.is_live(p) || !seen.insert(ds.osm_id(p).id) {
                 continue;
             }
+            rels.push(r);
             more.extend(ds.missing_members(r).into_iter().filter(|id| !gone.contains(id) && wanted.insert(*id)));
         }
         if more.is_empty() {
@@ -209,9 +245,8 @@ pub fn download_down(server: &Server, ids: &[mapache_core::OsmId], levels: usize
         if fetched > MAX_DOWN {
             return Err(format!("More than {n} objects down these relations. Download their area instead", n = MAX_DOWN));
         }
-        let (part, g) = download_latest(server, &more)?;
-        ds.merge(&part);
-        gone.extend(g);
+        let whole = worth_whole(&ds, rels);
+        gone.extend(fetch_wanted(server, &mut ds, &whole, more, progress)?);
     }
     Ok((ds, gone))
 }
@@ -259,7 +294,9 @@ pub fn complete_relations(server: &Server, ds: &mut DataSet, overpass: bool, pro
     }
     progress.check()?;
     if !ids.is_empty() {
-        let Some((part, _)) = download_missing_within(server, &ids, &then, MAX_DOWN)? else { return Ok((0, done + left)) };
+        let completed = rels.iter().filter_map(|&id| ds.find_relation(id)).chain(deep.iter().filter_map(|&id| ds.find_relation(id)).flat_map(|r| ds.with_routes(r)));
+        let whole = worth_whole(ds, completed);
+        let Some((part, _)) = download_missing_within(server, &ids, &then, &whole, MAX_DOWN, progress)? else { return Ok((0, done + left)) };
         ds.merge(&part);
     }
     Ok((done, left))
@@ -285,38 +322,38 @@ fn complete_ql(rels: &[i64], deep: &[i64]) -> String {
     format!("[out:xml][timeout:120];{sets}({out});out meta;")
 }
 
-pub fn download_latest(server: &Server, ids: &[mapache_core::OsmId]) -> Result<(DataSet, Vec<mapache_core::OsmId>), String> {
+pub fn download_latest(server: &Server, ids: &[mapache_core::OsmId], progress: &Arc<Progress>) -> Result<(DataSet, Vec<mapache_core::OsmId>), String> {
     use mapache_core::OsmType;
     let api = server.api();
     let mut ds = DataSet::new();
     let of = |k: OsmType| -> Vec<i64> { ids.iter().filter(|i| i.kind == k).map(|i| i.id).collect() };
-    let mut gone = fetch_many(&api, OsmType::Way, &of(OsmType::Way), &mut ds)?;
+    let mut gone = fetch_many(&api, OsmType::Way, &of(OsmType::Way), &mut ds, progress)?;
     let mut nodes = of(OsmType::Node);
     for id in placeholder_nodes(&ds) {
         if !nodes.contains(&id) {
             nodes.push(id);
         }
     }
-    gone.extend(fetch_many(&api, OsmType::Relation, &of(OsmType::Relation), &mut ds)?);
-    gone.extend(fetch_many(&api, OsmType::Node, &nodes, &mut ds)?);
+    gone.extend(fetch_many(&api, OsmType::Relation, &of(OsmType::Relation), &mut ds, progress)?);
+    gone.extend(fetch_many(&api, OsmType::Node, &nodes, &mut ds, progress)?);
     ds.server = Some(server.web.clone());
     Ok((ds, gone))
 }
 
-pub fn download_referrers(server: &Server, ids: &[mapache_core::OsmId]) -> Result<DataSet, String> {
+pub fn download_referrers(server: &Server, ids: &[mapache_core::OsmId], progress: &Arc<Progress>) -> Result<DataSet, String> {
     use mapache_core::OsmType;
     let api = server.api();
     let mut ds = DataSet::new();
     for id in ids.iter().filter(|i| i.id > 0) {
         let kinds: &[&str] = if id.kind == OsmType::Node { &["ways", "relations"] } else { &["relations"] };
         for k in kinds {
-            if let Some(part) = fetch(&format!("{api}/{}/{}/{k}", id.kind.name(), id.id))? {
+            if let Some(part) = fetch(&format!("{api}/{}/{}/{k}", id.kind.name(), id.id), progress)? {
                 ds.merge(&part);
             }
         }
     }
     let nodes = placeholder_nodes(&ds);
-    fetch_many(&api, OsmType::Node, &nodes, &mut ds)?;
+    fetch_many(&api, OsmType::Node, &nodes, &mut ds, progress)?;
     ds.server = Some(server.web.clone());
     Ok(ds)
 }
@@ -366,34 +403,40 @@ fn fetch_versions(api: &str, kind: mapache_core::OsmType, items: &[(i64, u32)], 
     fetch_versions(api, kind, b, out)
 }
 
-fn fetch_many(api: &str, kind: mapache_core::OsmType, ids: &[i64], ds: &mut DataSet) -> Result<Vec<mapache_core::OsmId>, String> {
+fn fetch_many(api: &str, kind: mapache_core::OsmType, ids: &[i64], ds: &mut DataSet, progress: &Arc<Progress>) -> Result<Vec<mapache_core::OsmId>, String> {
     let mut gone = Vec::new();
     for chunk in ids.chunks(200) {
-        fetch_list(api, kind, chunk, ds, &mut gone)?;
+        fetch_list(api, kind, chunk, ds, &mut gone, progress)?;
     }
     Ok(gone)
 }
 
-fn fetch_list(api: &str, kind: mapache_core::OsmType, ids: &[i64], ds: &mut DataSet, gone: &mut Vec<mapache_core::OsmId>) -> Result<(), String> {
+fn fetch_list(api: &str, kind: mapache_core::OsmType, ids: &[i64], ds: &mut DataSet, gone: &mut Vec<mapache_core::OsmId>, progress: &Arc<Progress>) -> Result<(), String> {
     let name = kind.name();
     let list: Vec<String> = ids.iter().map(i64::to_string).collect();
-    match fetch(&format!("{api}/{name}s?{name}s={}", list.join(",")))? {
+    match fetch(&format!("{api}/{name}s?{name}s={}", list.join(",")), progress)? {
         Some(part) => {
             ds.merge(&part);
         }
         None if ids.len() == 1 => gone.push(mapache_core::OsmId { kind, id: ids[0] }),
         None => {
             let (a, b) = ids.split_at(ids.len() / 2);
-            fetch_list(api, kind, a, ds, gone)?;
-            fetch_list(api, kind, b, ds, gone)?;
+            fetch_list(api, kind, a, ds, gone, progress)?;
+            fetch_list(api, kind, b, ds, gone, progress)?;
         }
     }
     Ok(())
 }
 
-fn fetch(url: &str) -> Result<Option<DataSet>, String> {
+fn fetch(url: &str, progress: &Arc<Progress>) -> Result<Option<DataSet>, String> {
+    progress.check()?;
     match crate::http::slow_agent().get(url).call() {
-        Ok(resp) => Ok(Some(osm_xml::read_with(BufReader::new(resp.into_body().into_reader()), None)?.0)),
+        Ok(resp) => {
+            let counted = CountingReader::new(resp.into_body().into_reader(), progress.clone());
+            let got = osm_xml::read_with(BufReader::new(counted), None);
+            progress.check()?;
+            Ok(Some(got?.0))
+        }
         Err(ureq::Error::StatusCode(404 | 410)) => Ok(None),
         Err(e) => Err(format!("download failed: {e}")),
     }
@@ -452,7 +495,7 @@ mod tests {
             (200, xml(r#"<relation id="5" version="1"><member type="way" ref="10" role=""/></relation>"#)),
             (200, xml(r#"<node id="1" version="1" lat="1" lon="1"/><node id="2" version="1" lat="2" lon="2"/>"#)),
         ]);
-        let ds = download_referrers(&server, &["n1".parse().unwrap()]).unwrap();
+        let ds = download_referrers(&server, &["n1".parse().unwrap()], &Progress::new(0)).unwrap();
         let w = ds.find_way(10).unwrap();
         assert!(ds.way(w).nodes.iter().all(|&n| !ds.node(n).meta.is_incomplete()), "the way comes whole");
         assert!(ds.find_relation(5).is_some());
@@ -549,7 +592,7 @@ mod tests {
             (200, xml(r#"<node id="3" version="1" lat="0" lon="0"/><node id="1" version="1" lat="1" lon="1"/><node id="2" version="1" lat="2" lon="2"/>"#)),
         ]);
         let r21: mapache_core::OsmId = "r21".parse().unwrap();
-        let (ds, gone) = download_missing(&server, &[r21], &[r21]).unwrap();
+        let (ds, gone) = download_missing(&server, &[r21], &[r21], &[], &Progress::new(0)).unwrap();
         assert!(gone.is_empty());
         let r = ds.find_relation(21).unwrap();
         assert!(ds.missing_members(r).is_empty(), "the route came whole");
@@ -571,7 +614,7 @@ mod tests {
             (200, xml(r#"<node id="2" version="1" lat="2" lon="2"/><node id="3" version="1" lat="3" lon="3"/>"#)),
         ]);
         let r1: mapache_core::OsmId = "r1".parse().unwrap();
-        let (ds, gone) = download_missing(&server, &[r1], &[r1]).unwrap();
+        let (ds, gone) = download_missing(&server, &[r1], &[r1], &[], &Progress::new(0)).unwrap();
         assert!(gone.is_empty());
         for id in [1, 2, 3, 4] {
             assert!(ds.missing_members(ds.find_relation(id).unwrap()).is_empty(), "r{id} came whole");
@@ -590,7 +633,7 @@ mod tests {
             (200, xml(r#"<node id="4" version="1" lat="0" lon="0"/><node id="1" version="1" lat="1" lon="1"/><node id="2" version="1" lat="2" lon="2"/>"#)),
         ]);
         let ids: Vec<mapache_core::OsmId> = vec!["r1".parse().unwrap()];
-        let got = download_objects(&server, &ids, true, 5, false).unwrap();
+        let got = download_objects(&server, &ids, true, 5, false, &Progress::new(0)).unwrap();
         let ds = &got.ds;
         for id in [1, 2, 3] {
             let r = ds.find_relation(id).unwrap();
@@ -608,7 +651,7 @@ mod tests {
             (200, xml(r#"<relation id="2" version="1"><member type="relation" ref="3" role=""/></relation>"#)),
             (200, xml(r#"<relation id="3" version="1"><member type="way" ref="10" role=""/></relation>"#)),
         ]);
-        let got = download_objects(&server, &["r1".parse().unwrap()], true, 1, false).unwrap();
+        let got = download_objects(&server, &["r1".parse().unwrap()], true, 1, false, &Progress::new(0)).unwrap();
         let ds = &got.ds;
         let r = |id| ds.find_relation(id).unwrap();
         assert!(ds.missing_members(r(1)).is_empty() && ds.missing_members(r(2)).is_empty());
@@ -631,7 +674,7 @@ mod tests {
             (200, xml("")),
         ]);
         let ids: Vec<mapache_core::OsmId> = ["w10", "w11", "r5", "n3"].iter().map(|s| s.parse().unwrap()).collect();
-        let got = download_objects(&server, &ids, true, 0, true).unwrap();
+        let got = download_objects(&server, &ids, true, 0, true, &Progress::new(0)).unwrap();
         assert_eq!(got.missing, ["w11".parse().unwrap()], "never there");
         assert_eq!(got.deleted, [("n3".parse().unwrap(), 2)], "deleted there, with its last version");
         let ds = &got.ds;
@@ -650,7 +693,7 @@ mod tests {
         let nodes = |ids: &[i64]| xml(&ids.iter().map(|i| format!(r#"<node id="{i}" version="1" lat="0" lon="0"/>"#)).collect::<String>());
         let (server, h) = crate::upload::tests::fake_api(vec![(404, String::new()), (200, nodes(&[1, 2, 3, 4])), (404, String::new()), (404, String::new()), (200, nodes(&[5])), (404, String::new()), (200, nodes(&[7, 8]))]);
         let ids: Vec<mapache_core::OsmId> = (1..=8).map(|i| mapache_core::OsmId { kind: mapache_core::OsmType::Node, id: i }).collect();
-        let (ds, gone) = download_latest(&server, &ids).unwrap();
+        let (ds, gone) = download_latest(&server, &ids, &Progress::new(0)).unwrap();
         assert_eq!(gone, ["n6".parse().unwrap()]);
         assert!([1, 2, 3, 4, 5, 7, 8].iter().all(|&i| ds.find_node(i).is_some()));
         let urls: Vec<String> = h.join().unwrap().iter().map(|r| r.lines().next().unwrap().trim_start_matches("GET /api/0.6/nodes?nodes=").trim_end_matches(" HTTP/1.1").to_string()).collect();
@@ -668,7 +711,7 @@ mod tests {
             (200, xml(r#"<node id="3" version="1" lat="0" lon="0"/><node id="1" version="1" lat="1" lon="1"/><node id="2" version="1" lat="2" lon="2"/>"#)),
         ]);
         let ids: Vec<mapache_core::OsmId> = ["w10", "w11", "r5", "n3"].iter().map(|s| s.parse().unwrap()).collect();
-        let (ds, gone) = download_missing(&server, &ids, &[]).unwrap();
+        let (ds, gone) = download_missing(&server, &ids, &[], &[], &Progress::new(0)).unwrap();
         assert_eq!(gone, ["w11".parse().unwrap()]);
         let w = ds.find_way(10).unwrap();
         assert!(ds.way(w).nodes.iter().all(|&n| ds.node(n).meta.is_live()), "way nodes downloaded");
@@ -682,5 +725,95 @@ mod tests {
             "GET /api/0.6/relations?relations=5 HTTP/1.1",
             "GET /api/0.6/nodes?nodes=3,1,2 HTTP/1.1",
         ]);
+    }
+
+    fn ways(ids: std::ops::Range<i64>) -> String {
+        ids.map(|i| format!(r#"<way id="{i}" version="1"><nd ref="{}"/></way>"#, i + 1000)).collect()
+    }
+    fn nodes_of(ids: std::ops::Range<i64>) -> String {
+        ids.map(|i| format!(r#"<node id="{}" version="1" lat="1" lon="1"/>"#, i + 1000)).collect()
+    }
+    fn relation_of(id: i64, ids: std::ops::Range<i64>) -> String {
+        format!(r#"<relation id="{id}" version="1">{}</relation>"#, ids.map(|i| format!(r#"<member type="way" ref="{i}" role=""/>"#)).collect::<String>())
+    }
+    fn asked(h: std::thread::JoinHandle<Vec<String>>) -> Vec<String> {
+        h.join().unwrap().iter().map(|r| r.split_whitespace().nth(1).unwrap().trim_start_matches("/api/0.6/").to_string()).collect()
+    }
+
+    #[test]
+    fn relations_of_many_ways_are_asked_for_whole() {
+        let xml = |body: &str| format!(r#"<osm version="0.6">{body}</osm>"#);
+        let (server, h) = crate::upload::tests::fake_api(vec![
+            (200, xml(&format!(r#"<relation id="1" version="1">{}</relation>"#, [2, 3, 4].map(|i| format!(r#"<member type="relation" ref="{i}" role=""/>"#)).concat()))),
+            (200, xml(&(relation_of(2, 100..130) + &relation_of(3, 200..230) + &relation_of(4, 300..302)))),
+            (200, xml(&(nodes_of(100..130) + &ways(100..130) + &relation_of(2, 100..130)))),
+            (410, String::new()),
+            (200, xml(&(ways(200..230) + &ways(300..302)))),
+            (200, xml(&(nodes_of(200..230) + &nodes_of(300..302)))),
+        ]);
+        let progress = Progress::new(0);
+        let got = download_objects(&server, &["r1".parse().unwrap()], true, 5, false, &progress).unwrap();
+        for id in [1, 2, 3, 4] {
+            assert!(got.ds.missing_members(got.ds.find_relation(id).unwrap()).is_empty(), "r{id} came whole");
+        }
+        assert_eq!((got.ds.way_count(), got.ds.node_count()), (62, 62));
+        let urls = asked(h);
+        assert_eq!(urls[..4], ["relations?relations=1", "relations?relations=2,3,4", "relation/2/full", "relation/3/full"]);
+        assert!(urls[4].starts_with("ways?ways=200,201,") && urls[4].ends_with(",300,301"), "{}", urls[4]);
+        assert!(progress.read.load(std::sync::atomic::Ordering::Relaxed) > 1000, "what came is counted");
+    }
+
+    #[test]
+    fn missing_members_of_many_ways_come_with_their_relation() {
+        let xml = |body: &str| format!(r#"<osm version="0.6">{body}</osm>"#);
+        let whole = |id, r: std::ops::Range<i64>| (200, xml(&(nodes_of(r.clone()) + &ways(r.clone()) + &relation_of(id, r))));
+        let (server, h) = crate::upload::tests::fake_api(vec![whole(5, 100..140), (200, xml(&relation_of(6, 200..240))), whole(6, 200..240)]);
+        let r6: mapache_core::OsmId = "r6".parse().unwrap();
+        let ids: Vec<mapache_core::OsmId> = (100..140).map(|id| mapache_core::OsmId { kind: mapache_core::OsmType::Way, id }).chain([r6]).collect();
+        let (ds, gone) = download_missing(&server, &ids, &[r6], &[5], &Progress::new(0)).unwrap();
+        assert!(gone.is_empty() && ids.iter().all(|&id| ds.find(id).is_some_and(|p| !ds.is_missing(p))));
+        assert_eq!(ds.server.as_deref(), Some(server.web.as_str()));
+        assert_eq!(asked(h), ["relation/5/full", "relations?relations=6", "relation/6/full"]);
+    }
+
+    #[test]
+    fn whole_only_when_it_saves_requests() {
+        let body = relation_of(1, 100..130) + &relation_of(2, 100..130) + &relation_of(3, 200..224) + &ways(400..440) + &nodes_of(400..440) + &relation_of(4, 400..470) + &relation_of(5, 500..525);
+        let ds = osm_xml::read(format!(r#"<osm version="0.6">{body}</osm>"#).as_bytes()).unwrap().0;
+        let of = |id| ds.find_relation(id).unwrap();
+        assert_eq!(worth_whole(&ds, [1, 2, 3, 4, 5].map(of)), [1, 5]);
+    }
+
+    #[test]
+    fn a_download_by_id_cancelled_midway_ends() {
+        use std::io::{BufRead, Write};
+        use std::sync::atomic::Ordering;
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = Server { name: "fake".into(), web: format!("http://{}", l.local_addr().unwrap()) };
+        let progress = Progress::new(0);
+        let p = progress.clone();
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            for line in BufReader::new(s.try_clone().unwrap()).lines() {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            let part = nodes_of(1..200);
+            write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n<osm>{part}", part.len() * 10).unwrap();
+            while p.read.load(Ordering::Relaxed) == 0 {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            p.cancel();
+            let _ = s.write_all(part.as_bytes());
+            l.set_nonblocking(true).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            l.accept().is_err()
+        });
+        let ids: Vec<mapache_core::OsmId> = (1..500).map(|id| mapache_core::OsmId { kind: mapache_core::OsmType::Node, id }).collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(download_latest(&server, &ids, &progress).map(|_| ())));
+        assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(10)), Ok(Err("cancelled".to_string())));
+        assert!(h.join().unwrap(), "no more requests");
     }
 }

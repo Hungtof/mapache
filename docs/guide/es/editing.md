@@ -403,7 +403,8 @@ un nombre para ver su ID y sus etiquetas.
   `trailhead`. Tampoco los puntos.
   Las vías que, seguidas en la lista, cierran juntas un anillo quedan
   unidas por un lazo a la derecha de la barra (una vía cerrada sola
-  lleva un círculo).
+  lleva un círculo). Una vía o ruta que no se une a ninguna de las de al
+  lado es una línea corta sin flecha, porque no se sabe en qué sentido va.
 - **Ordenar e invertir**: el icono **Ordenar** de la cabecera de
   Miembros ordena toda la relación, o haz clic derecho en un miembro
   para **Ordenar desde aquí** (mantiene fijos los anteriores y ordena el
@@ -414,9 +415,11 @@ un nombre para ver su ID y sus etiquetas.
   ordenan los puntos de una ruta de senderismo, un circuito deportivo o
   similar: el `start` primero, el `stop`, `end` o `finish` al final y,
   entre ellos, los de cada rol por su número (`ref`) si todos lo tienen o,
-  si no, por su distancia a lo largo de la ruta. Se quedan como están si
-  la ruta tiene huecos o si ese orden contradice los números que tienen
-  algunos. Las paradas de transporte público conservan su orden. El icono
+  si no, por su distancia a lo largo de la ruta, en el sentido en que
+  están listadas sus vías cuando ya van una tras otra (también en un
+  circuito cerrado). Se quedan como están si
+  la ruta tiene huecos o si los números que tienen algunos no la siguen
+  en ningún sentido. Las paradas de transporte público conservan su orden. El icono
   **Invertir**, a su lado, da la vuelta al
   orden manteniendo las paradas delante, cada posición de parada con su
   andén en el orden que tenían, y conservando los roles. Si

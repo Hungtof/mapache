@@ -12,6 +12,8 @@ open an issue when something goes wrong or could be better.
   (a small `.osm` file, or the area and object IDs).
 - **An idea**: what you want to map or do, and what gets in the way today.
 
+If you open and issue, please test it against the release to give feedback so we can close the issue. 
+
 ## Test on Windows or Linux
 
 Mapache is made and tried mostly on macOS, so a fix for Windows or Linux
@@ -37,8 +39,9 @@ The interface strings live in [`crates/app/locales/`](crates/app/locales/),
 one file per language: `es.po` (Spanish, complete), `pt-BR.po`
 (Brazilian Portuguese), plus `de.po` (German),
 `fr.po` (French) and `it.po` (Italian), which are partial and in
-progress, and `zh-CN.po` (Simplified Chinese), `zh-TW.po` and `zh-HK.po`
-(Traditional Chinese, Taiwan and Hong Kong), ready to translate.
+progress, and `ja.po` (Japanese), `zh-CN.po` (Simplified Chinese),
+`zh-TW.po` and `zh-HK.po` (Traditional Chinese, Taiwan and Hong Kong),
+ready to translate.
 `mapache.pot` is the template containing every English string.
 
 - Translate with [Poedit](https://poedit.net) or any text editor: each

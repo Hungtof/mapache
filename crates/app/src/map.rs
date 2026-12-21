@@ -543,6 +543,25 @@ impl MapView {
         self.drawing.is_some() || self.rect_mode.is_some() || self.placing_note || self.placing_shape
     }
 
+    fn move_imagery(&mut self, ui: &egui::Ui, response: &egui::Response, l: &mut crate::imagery::ImageryLayer) {
+        (self.hover, self.quick) = (None, None);
+        self.hover_ll = response.hover_pos().map(|p| LatLon::from_en(self.to_world(p)));
+        let dragging = response.dragged_by(egui::PointerButton::Primary);
+        if response.hovered() || dragging {
+            ui.ctx().set_cursor_icon(if dragging { CursorIcon::Grabbing } else { CursorIcon::Grab });
+        }
+        if dragging {
+            let d = match (response.drag_started(), press_pos(ui, response), response.interact_pointer_pos()) {
+                (true, Some(from), Some(to)) => to - from,
+                _ => response.drag_delta(),
+            };
+            l.shift(ground_shift(d, self.scale, LatLon::from_en(self.center).lat()));
+        }
+        if response.drag_stopped() {
+            l.settle();
+        }
+    }
+
     fn place_note(&mut self, ui: &egui::Ui, response: &egui::Response) -> bool {
         if !self.placing_note {
             return false;
@@ -931,7 +950,7 @@ impl MapView {
             Some(l) => self.sync_prefer(l.selection(), l.selection_version()),
             None => self.sync_prefer(&[], 0),
         };
-        self.handle_input(ui, &response, editor, &mut out);
+        self.handle_input(ui, &response, editor, imagery, &mut out);
         let used = response.drag_started() || response.clicked() || response.secondary_clicked() || (response.hovered() && ui.input(|i| i.smooth_scroll_delta != Vec2::ZERO || i.zoom_delta() != 1.0));
         if used && !over_corner {
             self.credits_open = false;
@@ -1071,7 +1090,7 @@ impl MapView {
         out
     }
 
-    fn handle_input(&mut self, ui: &egui::Ui, response: &egui::Response, editor: &Editor, out: &mut Vec<ActionCall>) {
+    fn handle_input(&mut self, ui: &egui::Ui, response: &egui::Response, editor: &Editor, imagery: &mut crate::imagery::Imagery, out: &mut Vec<ActionCall>) {
         let space = (response.hovered() || self.button_pan) && !ui.ctx().egui_wants_keyboard_input() && !self.keys_elsewhere && ui.input(|i| i.key_down(Key::Space));
         if response.drag_started_by(egui::PointerButton::Secondary) || response.drag_started_by(egui::PointerButton::Middle) || (space && response.drag_started_by(egui::PointerButton::Primary)) {
             self.button_pan = true;
@@ -1158,6 +1177,12 @@ impl MapView {
             return;
         }
         if self.place_note(ui, response) {
+            return;
+        }
+        if !self.is_drawing()
+            && let Some(l) = imagery.moving()
+        {
+            self.move_imagery(ui, response, l);
             return;
         }
         let Some(l) = editor.layer().filter(|l| l.visible) else {
@@ -2667,7 +2692,7 @@ impl MapView {
         let bbox_of = |r: [f64; 4]| BBox::around([LatLon::from_en(EastNorth::new(r[0], r[1])), LatLon::from_en(EastNorth::new(r[2], r[3]))]);
         let mut needed: Vec<(i64, i64)> = in_view.clone();
         for w in ds.ways_in(&bbox_of(view)) {
-            if !mapache_mod_lanes::is_road(ds, w) {
+            if !mapache_mod_lanes::is_drawn(ds, w) {
                 continue;
             }
             let t = *cache.owners.entry(w).or_insert_with(|| owner_tile(way_box(ds, w)));
@@ -2689,7 +2714,7 @@ impl MapView {
             let mut reach = area;
             let mut own = rustc_hash::FxHashSet::default();
             for w in ds.ways_in(&bbox_of(area)) {
-                if !mapache_mod_lanes::is_road(ds, w) {
+                if !mapache_mod_lanes::is_drawn(ds, w) {
                     continue;
                 }
                 let r = way_box(ds, w);
@@ -2700,7 +2725,7 @@ impl MapView {
             }
             let m = 150.0;
             let mut ways = ds.ways_in(&bbox_of([reach[0] - m, reach[1] - m, reach[2] + m, reach[3] + m]));
-            ways.retain(|&w| mapache_mod_lanes::is_road(ds, w));
+            ways.retain(|&w| mapache_mod_lanes::is_drawn(ds, w));
             ways.truncate(8000);
             let roads = ways.into_iter().map(|w| crate::lanes_mesh::RoadIn { way: w, lanes: cache.lanes.entry(w).or_insert_with(|| self.lanes_of(ds, w).map(|(l, dm, _, fade)| (l, dm, fade))).clone() }).collect();
             let built = crate::lanes_mesh::build(&crate::lanes_mesh::Input { ds, origin: cache.origin, roads, picked: picked.clone(), zebras: self.show_zebras, look: self.lanes_look, own: Some((own, area)), memo: &cache.memo });
@@ -2756,7 +2781,7 @@ impl MapView {
 
     fn lanes_of(&self, ds: &DataSet, w: WayIdx) -> Option<(mapache_mod_lanes::tags::Lanes, f32, f32, f32)> {
         let p = Prim::Way(w);
-        if !mapache_mod_lanes::is_road(ds, w)
+        if !mapache_mod_lanes::is_drawn(ds, w)
             || !ds.tag_pairs(p).any(|(k, _)| k.contains("lanes") || k.starts_with("cycleway") || k.starts_with("parking:") || k.starts_with("shoulder"))
         {
             return None;
@@ -2766,7 +2791,7 @@ impl MapView {
         let has_side_feat = l.cycle.iter().any(|c| matches!(c.as_deref(), Some("lane" | "track" | "shared_lane" | "share_busway")))
             || l.parking.iter().any(|p| p.parks() || p.restriction.is_some())
             || l.shoulder.iter().any(|&s| s);
-        if !l.tagged && !has_side_feat {
+        if !l.tagged && (l.cycle_path || !has_side_feat) {
             return None;
         }
         let default_m = mapache_mod_lanes::lane_width_for(ds, w, &l);
@@ -3969,6 +3994,11 @@ fn slide_line(ds: &DataSet, n: NodeIdx, toward: EastNorth) -> Option<(EastNorth,
     Some((ds.coord(p).project(), ds.coord(q).project()))
 }
 
+fn ground_shift(d: Vec2, scale: f64, lat: f64) -> [f64; 2] {
+    let (east, north) = mapache_core::geodesy::mercator_scales(lat);
+    [f64::from(d.x) * scale * east, -f64::from(d.y) * scale * north]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DragStart {
     Handle,
@@ -4460,6 +4490,16 @@ mod slide_tests {
         assert_eq!((swne[1], swne[3]), (-180.0, 180.0));
         assert!(swne[0] >= -90.0 && swne[2] <= 90.0, "{swne:?}");
         assert!(mapache_tools::bbox(&json!(swne)).is_ok());
+    }
+
+    #[test]
+    fn imagery_dragged_goes_with_the_pointer() {
+        for lat in [0.0, 40.0, -65.0] {
+            let [east, north] = ground_shift(Vec2::new(100.0, 50.0), 2.0, lat);
+            let (e, n) = mapache_core::geodesy::mercator_scales(lat);
+            assert!((east / e - 200.0).abs() < 1e-9 && (north / n + 100.0).abs() < 1e-9, "{lat}: {east} {north}");
+        }
+        assert!((ground_shift(Vec2::new(100.0, 0.0), 1.0, 60.0)[0] - 50.0).abs() < 0.5);
     }
 
     #[test]

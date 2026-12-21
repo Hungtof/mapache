@@ -6,6 +6,8 @@ use crate::tags::{self, ACCESS_VALUES, CHANGES, CYCLEWAYS, MODES, ORIENTATIONS, 
 
 pub struct SetLanes;
 
+const ROAD_KEYS: [&str; 5] = ["bus", "access", "placement", "cycle", "cycle_oneway"];
+
 pub const MAX: usize = 8;
 
 impl Tool for SetLanes {
@@ -27,11 +29,15 @@ impl Tool for SetLanes {
 
     fn run(&self, ds: &mut DataSet, sel: &[Prim], params: &Value) -> Result<Output, String> {
         let w = mapache_tools::way_param(ds, sel, params, "way", "Select a road")?;
-        if !crate::is_road(ds, w) {
+        if !crate::has_lanes(ds, w) {
             return Err("Not a road with lanes".into());
         }
         let mut l = tags::read(ds, w);
         let key = mapache_tools::str_param(params, "key")?;
+        let centre = params.get("direction").and_then(Value::as_str) == Some("both_ways");
+        if l.cycle_path && (ROAD_KEYS.contains(&key) || key.starts_with("parking") || (key == "count" && centre)) {
+            return Err("Only roads have this, not cycle paths".into());
+        }
         let value = params.get("value").and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
         let dir = match (l.oneway, params.get("direction").and_then(Value::as_str).unwrap_or("forward")) {
             (1, "forward" | "backward") => "forward",
@@ -317,14 +323,14 @@ impl Tool for SplitLanes {
     fn run(&self, ds: &mut DataSet, sel: &[Prim], params: &Value) -> Result<Output, String> {
         use mapache_core::{EastNorth, LatLon};
         let clicked = match mapache_tools::prim_param(ds, params, "target")? {
-            Some(Prim::Way(w)) if crate::is_road(ds, w) => Some(w),
+            Some(Prim::Way(w)) if crate::is_drawn(ds, w) => Some(w),
             _ => None,
         };
         let w = match clicked.filter(|_| params.get("way").is_none()) {
             Some(w) => w,
             None => mapache_tools::way_param(ds, sel, params, "way", "Select a road")?,
         };
-        if !crate::is_road(ds, w) || ds.way(w).is_closed() {
+        if !crate::has_lanes(ds, w) || ds.way(w).is_closed() {
             return Err("Not a road with lanes".into());
         }
         let at = mapache_tools::latlon_param(params, "at")?.ok_or("missing \"at\": [lat, lon]")?.project();
@@ -691,6 +697,51 @@ mod tests {
     use serde_json::json;
 
     use crate::test_road as road;
+
+    #[test]
+    fn a_cycle_paths_lanes_are_set() {
+        let set = |tags: &[(&str, &str)], params: Value| {
+            let (mut ds, w) = road(tags);
+            let out = SetLanes.run(&mut ds, &[Prim::Way(w)], &params)?;
+            ds.apply_all(out.command.edits);
+            let mut t: Vec<String> = ds.tag_pairs(Prim::Way(w)).filter(|(k, _)| *k != "highway").map(|(k, v)| format!("{k}={v}")).collect();
+            t.sort();
+            Ok::<_, String>(t.join(" "))
+        };
+        let path = ("highway", "cycleway");
+        assert_eq!(set(&[path], json!({ "key": "total", "value": "2" })).unwrap(), "lanes=2");
+        assert_eq!(set(&[path, ("lanes", "2")], json!({ "key": "count", "direction": "forward", "value": "2" })).unwrap(), "lanes:backward=1 lanes:forward=2 lanes=3");
+        assert_eq!(set(&[path, ("lanes", "2")], json!({ "key": "oneway", "value": "yes" })).unwrap(), "lanes=2 oneway=yes");
+        let one_way = [path, ("lanes", "2"), ("oneway", "yes")];
+        assert_eq!(set(&one_way, json!({ "key": "turns", "direction": "forward", "lane": 0, "value": "left" })).unwrap(), "lanes=2 oneway=yes turn:lanes=left|none");
+        assert_eq!(set(&[path, ("lanes", "2"), ("oneway", "yes"), ("turn:lanes", "left|through|right")], json!({ "key": "turns", "direction": "forward", "lane": 0, "value": "through" })).unwrap(), "lanes=2 oneway=yes turn:lanes=through|through|right");
+        for only_roads in [
+            json!({ "key": "bus", "direction": "forward", "lane": 0, "value": "yes" }),
+            json!({ "key": "access", "direction": "forward", "lane": 0, "mode": "hgv", "value": "no" }),
+            json!({ "key": "parking", "side": "left", "value": "lane" }),
+            json!({ "key": "cycle", "side": "left", "value": "lane" }),
+            json!({ "key": "placement", "direction": "forward", "lane": 0, "value": "left_of" }),
+            json!({ "key": "count", "direction": "both_ways", "value": "1" }),
+        ] {
+            assert_eq!(set(&one_way, only_roads).unwrap_err(), "Only roads have this, not cycle paths");
+        }
+        assert!(set(&[("highway", "footway")], json!({ "key": "total", "value": "2" })).is_err());
+    }
+
+    #[test]
+    fn a_cycle_path_has_the_panel() {
+        use mapache_editor::module::Module;
+        for tags in [&[("highway", "cycleway")][..], &[("highway", "cycleway"), ("lanes", "2")]] {
+            let (mut ds, w) = road(tags);
+            let ins = crate::Lanes.inspect(&ds, &[Prim::Way(w)]).unwrap();
+            let panel = ins.lanes.unwrap();
+            assert!(panel.cycle_path && panel.tagged == (tags.len() > 1));
+            let out = SplitLanes.run(&mut ds, &[Prim::Way(w)], &json!({ "at": [0.0, 0.0005] })).unwrap();
+            assert!(out.select.is_some());
+        }
+        let (ds, w) = road(&[("highway", "footway")]);
+        assert!(crate::Lanes.inspect(&ds, &[Prim::Way(w)]).is_none());
+    }
 
     fn crossing(out: f64, skew: f64) -> (DataSet, mapache_core::WayIdx) {
         use mapache_core::{LatLon, Meta};

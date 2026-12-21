@@ -300,12 +300,12 @@ impl Editor {
                 let ids = self.server_objects(p)?;
                 let server = self.data_server();
                 let (s, list, update) = (server.clone(), ids.clone(), id == "osm.update");
-                plan(json!({ "ids": ids_json(&ids) }), String::new(), ids.len(), server, Box::new(move |_| {
+                plan(json!({ "ids": ids_json(&ids) }), String::new(), ids.len(), server, Box::new(move |progress| {
                     if update {
-                        let (ds, gone) = mapache_io::api::download_latest(&s, &list)?;
+                        let (ds, gone) = mapache_io::api::download_latest(&s, &list, progress)?;
                         Ok(Fetched::Update { ds, gone })
                     } else {
-                        Ok(Fetched::Referrers(mapache_io::api::download_referrers(&s, &list)?))
+                        Ok(Fetched::Referrers(mapache_io::api::download_referrers(&s, &list, progress)?))
                     }
                 }))
             }
@@ -324,10 +324,10 @@ impl Editor {
                 }
                 let server = self.server_param(p)?;
                 let (s, list) = (server.clone(), ids.clone());
-                plan(json!({ "server": server.key() }), String::new(), ids.len() + sample.len(), server, Box::new(move |_| {
+                plan(json!({ "server": server.key() }), String::new(), ids.len() + sample.len(), server, Box::new(move |progress| {
                     let then = Box::new(if sample.is_empty() { Default::default() } else { mapache_io::api::download_versions(&s, &sample)? });
                     let list = if then.absent.is_empty() { list } else { Vec::new() };
-                    let (ds, gone) = if list.is_empty() { (DataSet::new(), Vec::new()) } else { mapache_io::api::download_latest(&s, &list)? };
+                    let (ds, gone) = if list.is_empty() { (DataSet::new(), Vec::new()) } else { mapache_io::api::download_latest(&s, &list, progress)? };
                     Ok(Fetched::ServerMatch { ds, gone, ids: list, then, sample, server: s })
                 }))
             }
@@ -364,19 +364,23 @@ impl Editor {
                 let levels = if members { p.get("levels").and_then(Value::as_i64).map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX)) } else { 0 };
                 let label = ids.iter().take(3).map(ToString::to_string).collect::<Vec<_>>().join(", ");
                 let (s, list, name) = (server.clone(), ids.clone(), label.clone());
-                plan(with(p, "server", json!(server.key())), label, ids.len(), server, Box::new(move |_| {
+                plan(with(p, "server", json!(server.key())), label, ids.len(), server, Box::new(move |progress| {
                     let t = Instant::now();
-                    let got = mapache_io::api::download_objects(&s, &list, members, levels, referrers)?;
+                    let got = mapache_io::api::download_objects(&s, &list, members, levels, referrers, progress)?;
                     let by_id = NotThere { deleted: got.deleted, missing: got.missing };
                     Ok(Fetched::Data { ds: got.ds, name, new_layer, server: s, source: "OSM API".into(), millis: millis(t), select: Some(list), query: None, by_id: Some(by_id) })
                 }))
             }
             "relation.download_members" => {
                 let (rels, missing, then) = self.missing_members(p)?;
+                let whole = self.layer().map_or_else(Vec::new, |l| {
+                    let lacking = rels.iter().filter_map(|id| l.ds.find_relation(id.id)).flat_map(|r| l.ds.with_routes(r));
+                    mapache_io::api::worth_whole(&l.ds, lacking)
+                });
                 let server = self.data_server();
                 let s = server.clone();
-                plan(json!({ "ids": ids_json(&rels) }), String::new(), missing.len(), server, Box::new(move |_| {
-                    let (ds, gone) = mapache_io::api::download_missing(&s, &missing, &then)?;
+                plan(json!({ "ids": ids_json(&rels) }), String::new(), missing.len(), server, Box::new(move |progress| {
+                    let (ds, gone) = mapache_io::api::download_missing(&s, &missing, &then, &whole, progress)?;
                     Ok(Fetched::Members { rels, ds, gone: gone.len() })
                 }))
             }
@@ -440,8 +444,8 @@ impl Editor {
                         count: absent.len(),
                         server,
                         journal: false,
-                        work: Box::new(move |_| {
-                            let (ds, gone) = mapache_io::api::download_latest(&s, &list)?;
+                        work: Box::new(move |progress| {
+                            let (ds, gone) = mapache_io::api::download_latest(&s, &list, progress)?;
                             Ok(Fetched::Update { ds, gone })
                         }),
                     }

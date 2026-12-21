@@ -4,7 +4,7 @@ English · [Español](../es/modules/lanes.md)
 
 Draw and tag a road's lanes from a top-down diagram: lane counts in each
 direction, turn arrows, bus and bike lanes, and curbside parking. Enable
-the module in **Settings → Modules**; selecting a road adds the
+the module in **Settings → Modules**; selecting a road or a cycle path adds the
 **Lanes** panel in the right sidebar.
 
 ![A road selected: its lanes each way in the Lanes panel, drawn lane by lane on the map with bus lanes and turn arrows](../images/lanes.jpg)
@@ -82,6 +82,12 @@ its direction arrows on the map):
   the fee, the maximum stay, and who may park.
 - **Change lanes from here**: splits the road where you click so the
   next section can carry different lane tags.
+- **Cycle paths** of their own (`highway=cycleway`) have the panel too,
+  with their lanes in green: one-way or not, the lane counts, each lane's
+  arrows, width and lane changes, the markings, the center line and
+  **Change lanes from here**. What only roads have (bus lanes, vehicle
+  access, a center turn lane, placement, side bike lanes and parking)
+  isn't there.
 - **Snap curbs to the road's edges**: aligns `barrier=kerb` nodes on
   the road's crossings to the outer edges of its drawn lanes.
 
@@ -105,7 +111,9 @@ through.
 - **Lane rendering (`V`)**: **View → Roads with their lanes** (on by
   default) draws lane-tagged roads at their lane width when zoomed in,
   complete with lane markings, turn arrows, red bus lanes, green bike
-  lanes, and smooth junction geometry. Straight lanes show their arrow
+  lanes, and smooth junction geometry. Cycle paths of their own
+  (`highway=cycleway`) whose lanes are tagged are drawn too, as bike
+  lanes, their `width` shared among them. Straight lanes show their arrow
   before the end of the road; turning lanes repeat their arrow roughly
   every 50 m (configurable) so you can see where the turn lane begins.
   **View → Zebra crossings** draws marked crossings on top.

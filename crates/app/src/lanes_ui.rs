@@ -237,7 +237,7 @@ pub fn set_picked(ctx: &egui::Context, way: &str, lane: Option<(String, usize)>)
 }
 
 pub(crate) fn metres_in(l: &mapache_mod_lanes::tags::Lanes) -> impl Fn(&str, usize) -> Option<f32> + '_ {
-    move |d, i| if d == "both_ways" { None } else { l.dir(d).get(i).and_then(|x| x.metres()) }
+    move |d, i| if d == "both_ways" { None } else { l.dir(d).get(i).and_then(|x| if l.cycle_path { x.said_metres() } else { x.metres() }) }
 }
 
 pub fn centre_shift(l: &mapache_mod_lanes::tags::Lanes, default_m: f32) -> f32 {
@@ -428,7 +428,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         let (d, i) = v.as_ref().map_or(("forward".to_string(), None), |(d, i, _)| (d.clone(), Some(*i)));
         call(&d, "placement", i, value)
     };
-    let any_lane = p.tagged && nf + nb + nc as usize > 0;
+    let any_lane = p.tagged && !p.cycle_path && nf + nb + nc as usize > 0;
     if any_lane {
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::ui::field_label(tr("The way runs along"))).on_hover_text("placement");
@@ -480,7 +480,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         }
     }
     let w = ui.available_width();
-    let metres_of = |d: &str, i: usize| lane_of(p, d, i).and_then(|l| l.width.or(l.cycle.then_some(BIKE_M)));
+    let metres_of = |d: &str, i: usize| lane_of(p, d, i).and_then(|l| l.width.or((l.cycle && !p.cycle_path).then_some(BIKE_M)));
     if any_lane {
         ui.add_space(crate::theme::space::S);
         let total_w: f32 = strips.iter().map(|s| s.width_m(&metres_of, p.cycle_width, park_w, p.shoulder_width, p.lane_width)).sum::<f32>().max(1.0);
@@ -575,7 +575,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
             _ if k == 0 => {}
             Mark::Dashed | Mark::Yellow if p.markings == Some(false) => {}
             Mark::Dashed => {
-                for (dx, dashed) in change_lines(k.checked_sub(1).map(|j| strips[j]), Some(*strip), |d, i| lane_of(p, d, i).map(|l| l.change.as_str()), |d, i| lane_of(p, d, i).is_some_and(|l| l.cycle)) {
+                for (dx, dashed) in change_lines(k.checked_sub(1).map(|j| strips[j]), Some(*strip), |d, i| lane_of(p, d, i).map(|l| l.change.as_str()), |d, i| !p.cycle_path && lane_of(p, d, i).is_some_and(|l| l.cycle)) {
                     let line = line.map(|q| q + Vec2::new(dx * 2.0, 0.0));
                     if dashed {
                         painter.extend(Shape::dashed_line(&line, Stroke::new(1.5, white), 8.0, 6.0));
@@ -600,7 +600,8 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                     painter.extend(Shape::dashed_line(&line, Stroke::new(1.5, centre_ink.gamma_multiply(0.55)), 4.0, 4.0));
                 } else {
                     let left_of_centre = matches!(*strip, Strip::Lane("both_ways", _));
-                    for (dx, dashed) in divider_lines(p.divider.as_deref(), p.both_ways > 0, left_of_centre) {
+                    let divider = p.divider.as_deref().or(p.cycle_path.then_some("dashed_line"));
+                    for (dx, dashed) in divider_lines(divider, p.both_ways > 0, left_of_centre) {
                         let line = line.map(|q| q + Vec2::new(dx * 2.0, 0.0));
                         if dashed {
                             painter.extend(Shape::dashed_line(&line, Stroke::new(2.0, centre_ink), 8.0, 6.0));
@@ -814,7 +815,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                 if ui.button(format!("{cb} + {cf}")).clicked() {
                     out.push(call("forward", "count", None, Some(cb.to_string())));
                 }
-                if p.both_ways == 0 && cf + cb >= 3 && ui.button(tr("Center turn lane")).clicked() {
+                if !p.cycle_path && p.both_ways == 0 && cf + cb >= 3 && ui.button(tr("Center turn lane")).clicked() {
                     out.push(call("both_ways", "count", None, Some("1".into())));
                 }
             });
@@ -831,10 +832,10 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                 });
             }
         }
-        ui.separator();
-        bikes(ui, m, out);
-        ui.separator();
-        {
+        if !p.cycle_path {
+            ui.separator();
+            bikes(ui, m, out);
+            ui.separator();
             let pk = &p.parking;
             let set = |side: usize, key: &str, value: Option<&str>| ActionCall::new(&p.action, json!({ "way": p.way, "key": key, "side": if side == 0 { "left" } else { "right" }, "value": value }));
             let parked = |side: usize| park_code(pk[side].kind.as_deref(), pk[side].orientation.as_deref()).is_some();
@@ -881,7 +882,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
         }
         ui.separator();
         let mut centre = p.both_ways > 0;
-        if p.oneway == 0 && p.tagged && !shared && ui.checkbox(&mut centre, tr("Center turn lane")).changed() {
+        if !p.cycle_path && p.oneway == 0 && p.tagged && !shared && ui.checkbox(&mut centre, tr("Center turn lane")).changed() {
             out.push(call("both_ways", "count", None, Some(if centre { "1" } else { "0" }.into())));
         }
         let unpainted = p.markings == Some(false) || p.lanes_zero;
@@ -946,18 +947,19 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
             ui.add_space(crate::theme::space::S);
             let mut back = false;
             crate::theme::block(ui, |ui| {
-                if ui.button(icons::with("arrow-left", tr("Whole road"))).on_hover_text(tr("Back to what belongs to the whole road")).clicked() {
+                let (whole, tip) = if p.cycle_path { (tr("Whole path"), tr("Back to what belongs to the whole path")) } else { (tr("Whole road"), tr("Back to what belongs to the whole road")) };
+                if ui.button(icons::with("arrow-left", whole)).on_hover_text(tip).clicked() {
                     back = true;
                 }
                 let which = if dir == "backward" { trf("Lane {n} against the way (from the left as driven)", &[("n", &(i + 1))]) } else { trf("Lane {n} along the way (from the left as driven)", &[("n", &(i + 1))]) };
                 ui.label(RichText::new(which).strong());
                 let mut bus = lane.bus;
-                if ui.checkbox(&mut bus, tr("Bus lane")).changed() {
+                if !p.cycle_path && ui.checkbox(&mut bus, tr("Bus lane")).changed() {
                     out.push(call(&dir, "bus", Some(i), Some(if bus { "yes" } else { "no" }.into())));
                 }
                 ui.horizontal(|ui| {
                     ui.label(crate::ui::field_label(tr("Width")));
-                    let now = lane.width.unwrap_or(if lane.cycle { BIKE_M } else { p.lane_width });
+                    let now = lane.width.unwrap_or(if lane.cycle && !p.cycle_path { BIKE_M } else { p.lane_width });
                     let step = |m: f32| Some(format!("{}", ((m * 4.0).round() / 4.0).clamp(1.0, 8.0)));
                     let text = trf("{m} m", &[("m", &format!("{:.2}", now))]);
                     let by = crate::ui::stepper(ui, now > 1.0, now < 8.0, |ui| {
@@ -1010,7 +1012,7 @@ pub fn show(ui: &mut egui::Ui, p: &LanesPanel, ds: &mapache_core::DataSet, summa
                     out.push(call(&dir, "turns", Some(i), None));
                 }
                 let said = lane.access.iter().filter(|v| !v.is_empty()).count();
-                if crate::theme::collapsible_with(ui, "lanes.access", tr("Who can use it"), (said > 0).then_some(said), said > 0, |_| {}) {
+                if !p.cycle_path && crate::theme::collapsible_with(ui, "lanes.access", tr("Who can use it"), (said > 0).then_some(said), said > 0, |_| {}) {
                     crate::ui::FormGrid::new(("lanes_access", p.way.as_str(), dir.as_str(), i)).tight().show(ui, |ui| {
                         for (m, mode) in mapache_mod_lanes::tags::MODES.iter().enumerate() {
                             ui.label(tr(MODE_NAMES[m])).on_hover_text(format!("{mode}:lanes"));

@@ -5,7 +5,7 @@
 Dibuja y etiqueta los carriles de una calle desde un esquema cenital:
 número de carriles por sentido, flechas de giro, carriles bus y bici, y
 estacionamiento. Actívalo en **Ajustes → Módulos**; al seleccionar una
-calle aparecerá el panel **Carriles** en la barra lateral derecha.
+calle o una vía ciclista aparecerá el panel **Carriles** en la barra lateral derecha.
 
 ![Una calle seleccionada: el panel Carriles con sus carriles por sentido y el mapa dibujándolos uno a uno, con carriles bus y flechas de giro](../images/lanes.jpg)
 
@@ -90,6 +90,13 @@ El esquema muestra la calle mirando en el sentido en que está dibujada
   restricción, la tarifa, el tiempo máximo y quién puede estacionar.
 - **Cambiar carriles desde aquí**: divide la calle donde haces clic para
   que el tramo siguiente tenga sus propios carriles.
+- **Vías ciclistas** independientes (`highway=cycleway`): también tienen
+  el panel, con sus carriles en verde: sentido único o no, el número de
+  carriles, las flechas, la anchura y los cambios de carril de cada uno,
+  las marcas, la línea central y **Cambiar carriles desde aquí**. No
+  aparece lo que solo tienen las calles (carriles bus, acceso de
+  vehículos, carril central de giro, ubicación, carriles bici laterales
+  y estacionamiento).
 - **Ajustar bordillos a los bordes de la calle**: alinea los nodos
   `barrier=kerb` de los pasos peatonales de la calle con los bordes
   exteriores de los carriles dibujados.
@@ -115,7 +122,9 @@ con cambio de carril y sin conexión. Esto escribe una relación
 - **Dibujo de carriles (`V`)**: **Vista → Calles con sus carriles**
   (activado por defecto) dibuja las calles etiquetadas con su anchura
   real al acercarte, con marcas viales, flechas de giro, carriles bus en
-  rojo, carriles bici en verde y geometría de intersecciones. Los
+  rojo, carriles bici en verde y geometría de intersecciones. También
+  las vías ciclistas independientes (`highway=cycleway`) con los
+  carriles etiquetados, como carriles bici que se reparten su `width`. Los
   carriles rectos muestran su flecha antes del final; los de giro la
   repiten aproximadamente cada 50 m (configurable) para ver dónde
   empieza el carril de giro. **Vista → Pasos de cebra** pinta encima los

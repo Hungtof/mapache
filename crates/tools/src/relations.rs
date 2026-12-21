@@ -221,13 +221,31 @@ impl SortMembers {
         } else {
             vec![ways]
         };
+        let chain_at = out.len();
+        let mut as_listed = true;
         for g in groups {
-            out.extend(chain_members(ds, g, &up, area));
+            let chain = chain_members(ds, g.clone(), &up, area);
+            as_listed &= chain == g;
+            out.extend(chain);
         }
+        let chain_at = chain_at..out.len();
         out.extend(beside);
         out.extend(members.iter().filter(|m| !chained(m) && matches!(m.prim, Prim::Relation(_))).copied());
         if points {
-            crate::route_points::sort(ds, &mut out, from);
+            let above: Vec<Member> = above.iter().filter(|m| chained(m)).copied().collect();
+            let along_ways = says_which_way(ds, &[&above, &out[chain_at.clone()]].concat());
+            let turned = if along_ways && !as_listed && above.is_empty() { turned_round(ds, &out[chain_at.clone()]) } else { None };
+            let turned = turned.map(|chain| {
+                let mut out = out.clone();
+                out[chain_at].copy_from_slice(&chain);
+                out
+            });
+            let moved = crate::route_points::sort(ds, &mut out, from, along_ways);
+            if let Some(mut turned) = turned
+                && crate::route_points::sort(ds, &mut turned, from, along_ways) < moved
+            {
+                return turned;
+            }
         }
         out
     }
@@ -297,6 +315,20 @@ fn exit(rest: &[Piece], p: &Piece, at: NodeIdx) -> NodeIdx {
         None if p.a == at => p.b,
         None => p.a,
     }
+}
+
+fn says_which_way(ds: &DataSet, chain: &[Member]) -> bool {
+    let pieces: Vec<Piece> = chain.iter().filter_map(|m| piece(ds, m, false)).collect();
+    let ends_in_ring = [pieces.first(), pieces.last()].into_iter().flatten().any(|p| p.ring.is_some());
+    !ends_in_ring && (pieces.iter().any(|p| p.dir.is_some()) || pieces.windows(2).any(|w| w[1].touches(w[0].a) != w[1].touches(w[0].b)))
+}
+
+fn turned_round(ds: &DataSet, chain: &[Member]) -> Option<Vec<Member>> {
+    if !chain.iter().all(|m| piece(ds, m, false).is_some_and(|p| p.dir.is_none())) {
+        return None;
+    }
+    let turned: Vec<Member> = chain.iter().rev().copied().collect();
+    (chain_members(ds, turned.clone(), &Above::default(), false) == turned).then_some(turned)
 }
 
 enum RoleEnd {
@@ -456,10 +488,12 @@ fn chain_members<'a>(ds: &'a DataSet, ways: Vec<Member>, above: &Above<'a>, area
                 let start = rest.iter().position(free_end).unwrap_or(0);
                 let first = rest.remove(start);
                 let touched = |n| rest.iter().any(|o| o.touches(n));
+                let next_listed = || rest[start..].iter().chain(&rest[..start]).find(|o| o.enters(first.a) || o.enters(first.b));
                 let tip = match first.ring {
                     Some(_) => exit(&rest, &first, first.a),
                     _ if first.dir.is_some() => first.end(),
                     None if touched(first.a) && !touched(first.b) => first.a,
+                    None if touched(first.a) && next_listed().is_some_and(|o| !o.enters(first.b)) => first.a,
                     None => first.b,
                 };
                 if first.dir.is_some() {
@@ -985,6 +1019,36 @@ mod tests {
         }
         let order: Vec<Prim> = SortMembers::sorted(&ds, late, 3).iter().map(|m| m.prim).collect();
         assert_eq!(order, [a, o1, b1, on2, c]);
+    }
+
+    #[test]
+    fn a_loop_keeps_the_way_round_it_is_listed() {
+        let mut b = B::new();
+        let [p, q, s, t] = [(0.0, 0.0), (0.0, 0.002), (0.002, 0.002), (0.002, 0.0)].map(|(lat, lon)| b.point(lat, lon));
+        let e = [b.way(&[p, q], &[]), b.way(&[q, s], &[]), b.way(&[s, t], &[]), b.way(&[t, p], &[])].map(w);
+        let route = |list: &[Prim]| list.iter().map(|&x| (x, "")).collect::<Vec<_>>();
+        let tags = [("type", "route"), ("route", "fitness_trail")];
+        let clockwise = b.rel(&route(&[e[0], e[3], e[2], e[1]]), &tags);
+        let anticlockwise = b.rel(&route(&[e[0], e[1], e[2], e[3]]), &tags);
+        let st: Vec<Prim> = [(0.001, 0.002), (0.002, 0.001), (0.001, 0.0)].iter().map(|&(lat, lon)| Prim::Node(b.point(lat, lon))).collect();
+        let mut m: Vec<(Prim, &str)> = st.iter().map(|&x| (x, "station")).collect();
+        m.extend(route(&[e[0], e[3], e[2], e[1]]));
+        let stations = b.rel(&m, &tags);
+        let ds = b.done();
+        let order = |r| SortMembers::sorted(&ds, r, 0).iter().map(|m| m.prim).collect::<Vec<Prim>>();
+        assert_eq!(order(clockwise), [e[0], e[3], e[2], e[1]]);
+        assert_eq!(order(anticlockwise), [e[0], e[1], e[2], e[3]]);
+        assert_eq!(order(stations)[..3], [st[2], st[1], st[0]]);
+    }
+
+    #[test]
+    fn a_loop_with_roles_goes_the_way_they_say() {
+        let mut b = B::new();
+        let [p, q, s, t] = [(0.0, 0.0), (0.0, 0.002), (0.002, 0.002), (0.002, 0.0)].map(|(lat, lon)| b.point(lat, lon));
+        let e = [b.way(&[p, q], &[]), b.way(&[q, s], &[]), b.way(&[s, t], &[]), b.way(&[t, p], &[])].map(w);
+        let r = b.rel(&[(e[0], ""), (e[3], "forward"), (e[2], "forward"), (e[1], "forward")], &[("type", "route"), ("route", "bicycle")]);
+        let ds = b.done();
+        assert_eq!(SortMembers::sorted(&ds, r, 0).iter().map(|m| m.prim).collect::<Vec<_>>(), e);
     }
 
     #[test]
