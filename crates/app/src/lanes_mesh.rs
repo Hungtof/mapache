@@ -133,6 +133,21 @@ impl Meshes {
     }
 }
 
+/// How a road's cross-section changes along it: each strip edge goes from
+/// where `start` has it at the way's first node to where `end` has it at
+/// its last; `orig` is where the layout puts it.
+struct Trans {
+    orig: Vec<f64>,
+    start: Vec<f64>,
+    end: Vec<f64>,
+}
+
+impl Trans {
+    fn edge(&self, i: usize, t: f64) -> f64 {
+        self.start[i] + (self.end[i] - self.start[i]) * t
+    }
+}
+
 struct Piece {
     pts: Vec<P>,
     s: Vec<f64>,
@@ -141,7 +156,7 @@ struct Piece {
     start_dir: Option<P>,
     end_dir: Option<P>,
     total: f64,
-    trans: Option<([f64; 2], [f64; 2], [f64; 2])>,
+    trans: Option<std::rc::Rc<Trans>>,
 }
 
 impl Piece {
@@ -155,15 +170,16 @@ impl Piece {
     }
 
     fn warp(&self, s: f64, x: f64) -> f64 {
-        let Some((orig, start_lr, end_lr)) = self.trans else {
+        let Some(tr) = &self.trans else {
             return x;
         };
-        let span = (orig[1] - orig[0]).max(1e-6);
-        let frac = (x - orig[0]) / span;
         let t = if self.total > 1e-6 { (s / self.total).clamp(0.0, 1.0) } else { 0.5 };
-        let cur_l = start_lr[0] + (end_lr[0] - start_lr[0]) * t;
-        let cur_r = start_lr[1] + (end_lr[1] - start_lr[1]) * t;
-        cur_l + (cur_r - cur_l) * frac
+        let o = &tr.orig;
+        let i = o.windows(2).position(|w| x <= w[1]).unwrap_or(o.len().saturating_sub(2)).min(o.len().saturating_sub(2));
+        let span = (o[i + 1] - o[i]).max(1e-6);
+        let frac = (x - o[i]) / span;
+        let (a, b) = (tr.edge(i, t), tr.edge(i + 1, t));
+        a + (b - a) * frac
     }
 
     fn line(&self, x: f64, shift: f64) -> Vec<P> {
@@ -270,7 +286,7 @@ impl Piece {
                     start_dir: if a > a0 + 1e-6 { None } else { self.start_dir },
                     end_dir: if b < b0 - 1e-6 { None } else { self.end_dir },
                     total: self.total,
-                    trans: self.trans,
+                    trans: self.trans.clone(),
                 })
             })
             .collect()
@@ -480,6 +496,10 @@ fn movements(ds: &DataSet, roads: &[Road], layouts: &[Option<(Vec<Strip>, Vec<f6
         strips.iter().enumerate().find_map(|(k, s)| matches!(*s, Strip::Lane("both_ways", _)).then(|| (edges[k] + edges[k + 1]) / 2.0))
     };
     let mid = |x: &LaneAt| (x.2 + x.3) / 2.0;
+    let at_arm = |a: ArmRef| -> Option<(Vec<Strip>, Vec<f64>)> {
+        let (strips, edges) = layouts[a.r].as_ref()?;
+        Some((strips.clone(), roads[a.r].edges_at(edges, roads[a.r].s[a.k])))
+    };
     let explicit = connectivity::at_cluster(ds, nodes);
     if explicit.is_empty() {
         return out;
@@ -488,17 +508,18 @@ fn movements(ds: &DataSet, roads: &[Road], layouts: &[Option<(Vec<Strip>, Vec<f6
         let Ok(links) = connectivity::parse(&value) else { continue };
         let Some(&a) = arms.iter().find(|a| {
             roads[a.r].way == from_way
-                && layouts[a.r].as_ref().is_some_and(|la| !lanes_at(la, **a, true).is_empty() || bw_mid(la).is_some())
+                && at_arm(**a).is_some_and(|la| !lanes_at(&la, **a, true).is_empty() || bw_mid(&la).is_some())
         }) else {
             continue;
         };
         let Some(&b) = arms.iter().find(|b| {
             roads[b.r].way == to_way
-                && layouts[b.r].as_ref().is_some_and(|lb| !lanes_at(lb, **b, false).is_empty() || bw_mid(lb).is_some())
+                && at_arm(**b).is_some_and(|lb| !lanes_at(&lb, **b, false).is_empty() || bw_mid(&lb).is_some())
         }) else {
             continue;
         };
-        let (Some(la), Some(lb), Some(ca), Some(cb)) = (&layouts[a.r], &layouts[b.r], cut(&a), cut(&b)) else { continue };
+        let (Some(la), Some(lb), Some(ca), Some(cb)) = (at_arm(a), at_arm(b), cut(&a), cut(&b)) else { continue };
+        let (la, lb) = (&la, &lb);
         let ins = lanes_at(la, a, true);
         let outs = lanes_at(lb, b, false);
         let mut lines = Vec::new();
@@ -549,6 +570,43 @@ struct Road<'a> {
     cw_right: f64,
     shift: f64,
     level: i32,
+    ends: Option<std::rc::Rc<Trans>>,
+}
+
+impl Road<'_> {
+    fn t_at(&self, s: f64) -> f64 {
+        let total = self.s.last().copied().unwrap_or(0.0);
+        if total > 1e-6 { (s / total).clamp(0.0, 1.0) } else { 0.5 }
+    }
+
+    /// Its outer edges at `s` along it: `width:start` and `width:end` make them move.
+    fn lr_at(&self, s: f64) -> (f64, f64) {
+        match &self.ends {
+            Some(tr) => {
+                let t = self.t_at(s);
+                (tr.edge(0, t), tr.edge(tr.orig.len() - 1, t))
+            }
+            None => (self.x_left, self.x_right),
+        }
+    }
+
+    /// Its strip edges at `s` along it, from the layout's `edges`.
+    fn edges_at(&self, edges: &[f64], s: f64) -> Vec<f64> {
+        match &self.ends {
+            Some(tr) if tr.orig.len() == edges.len() => {
+                let t = self.t_at(s);
+                (0..edges.len()).map(|i| tr.edge(i, t)).collect()
+            }
+            _ => edges.to_vec(),
+        }
+    }
+
+    /// How far it reaches from its line, at its widest.
+    fn reach(&self) -> f64 {
+        let (l0, r0) = self.lr_at(0.0);
+        let (l1, r1) = self.lr_at(f64::MAX);
+        (-l0).max(r0).max(-l1).max(r1).max(-self.x_left).max(self.x_right) + self.shift.abs()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -594,6 +652,28 @@ pub fn build(input: &Input) -> Built {
     meshes.paths = false;
     build_ways(input, &roads, &mut meshes, &mut icons);
     Built { mesh: meshes.join(), icons }
+}
+
+/// The strip edges at a way's two ends when `width:start` or `width:end`
+/// gives one of them a width of its own, in the frame of the layout at the
+/// way's usual width (`default_m`) and its centre shift.
+fn width_ends(ds: &DataSet, w: WayIdx, l: &Lanes, default_m: f32, k: f64) -> Option<std::rc::Rc<Trans>> {
+    let at = [0, 1].map(|end| mapache_mod_lanes::lane_width_at_end(ds, w, l, end));
+    if at.iter().all(Option::is_none) {
+        return None;
+    }
+    let shift0 = lanes_ui::centre_shift(l, default_m);
+    let edges_with = |m: f32| -> Vec<f64> {
+        let moved = lanes_ui::centre_shift(l, m) - shift0;
+        lanes_ui::laid(l, m).1.iter().map(|&x| (x + moved) as f64 * k).collect()
+    };
+    let orig = edges_with(default_m);
+    if orig.len() < 2 {
+        return None;
+    }
+    let [start, end] = at.map(|m| m.map_or_else(|| orig.clone(), &edges_with));
+    let differs = |e: &[f64]| e.iter().zip(&orig).any(|(a, b)| (a - b).abs() > 1e-3 * k);
+    (differs(&start) || differs(&end)).then(|| std::rc::Rc::new(Trans { orig, start, end }))
 }
 
 fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut Vec<Icon>) {
@@ -651,7 +731,8 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
                 }
             };
             let shift = ri.lanes.as_ref().map_or(0.0, |(l, dm, _)| lanes_ui::centre_shift(l, *dm) as f64 * k);
-            Road { way: w, nodes, pts, s, lanes: ri.lanes.as_ref(), x_left, x_right, cw_left, cw_right, shift, level: crate::map::level(ds, w) }
+            let ends = ri.lanes.as_ref().and_then(|(l, dm, _)| width_ends(ds, w, l, *dm, k));
+            Road { way: w, nodes, pts, s, lanes: ri.lanes.as_ref(), x_left, x_right, cw_left, cw_right, shift, level: crate::map::level(ds, w), ends }
         })
         .collect();
 
@@ -665,12 +746,14 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
         .collect();
     let edges_at_join = |mine: ArmRef, other: ArmRef| -> (f64, f64) {
         let (road, o) = (&roads[mine.r], &roads[other.r]);
+        let (rl, rr) = road.lr_at(road.s[mine.k]);
+        let (oxl, oxr) = o.lr_at(o.s[other.k]);
         let (ol, or) = if other.dir == -mine.dir {
-            (o.x_left + o.shift, o.x_right + o.shift)
+            (oxl + o.shift, oxr + o.shift)
         } else {
-            (-(o.x_right + o.shift), -(o.x_left + o.shift))
+            (-(oxr + o.shift), -(oxl + o.shift))
         };
-        (road.x_left + road.shift - ol, or - (road.x_right + road.shift))
+        (rl + road.shift - ol, or - (rr + road.shift))
     };
     let lane_slack = 0.35 * k;
     let lanes_line_up = |mine: ArmRef, other: ArmRef| -> bool {
@@ -678,8 +761,10 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
         if transition(mine.r) || transition(other.r) {
             return false;
         }
-        let bounds = |r: usize, sign: f64| -> Vec<f64> {
+        let bounds = |a: ArmRef, sign: f64| -> Vec<f64> {
+            let r = a.r;
             let Some((strips, edges)) = &layouts[r] else { return Vec::new() };
+            let edges = roads[r].edges_at(edges, roads[r].s[a.k]);
             let mut out: Vec<f64> = Vec::new();
             for (j, st) in strips.iter().enumerate() {
                 if matches!(st, Strip::Lane(..)) {
@@ -689,12 +774,14 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
             }
             out
         };
-        let mine_b = bounds(mine.r, 1.0);
-        let other_b = bounds(other.r, if other.dir == -mine.dir { 1.0 } else { -1.0 });
+        let mine_b = bounds(mine, 1.0);
+        let other_b = bounds(other, if other.dir == -mine.dir { 1.0 } else { -1.0 });
         !mine_b.is_empty() && mine_b.iter().all(|&x| other_b.iter().any(|&y| (x - y).abs() <= lane_slack))
     };
-    let kinds = |r: usize| -> Vec<(f64, f64, u8, i8)> {
+    let kinds = |a: ArmRef| -> Vec<(f64, f64, u8, i8)> {
+        let r = a.r;
         let (Some((strips, edges)), Some((l, ..))) = (&layouts[r], roads[r].lanes) else { return Vec::new() };
+        let edges = roads[r].edges_at(edges, roads[r].s[a.k]);
         let x_left = edges[0];
         let x_right = *edges.last().unwrap();
         let mut v: Vec<(f64, f64, u8, i8)> = Vec::new();
@@ -727,9 +814,10 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
             }
         }
     }
-    let halves = |a: ArmRef| -> (f64, f64) {
+    let halves = |a: ArmRef, from_node: f64| -> (f64, f64) {
         let road = &roads[a.r];
-        let (l, r) = (-road.x_left - road.shift, road.x_right + road.shift);
+        let (xl, xr) = road.lr_at(road.s[a.k] + a.dir as f64 * from_node);
+        let (l, r) = (-xl - road.shift, xr + road.shift);
         let (left, right) = if a.dir > 0 { (l, r) } else { (r, l) };
         (left.max(0.1), right.max(0.1))
     };
@@ -761,7 +849,7 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
                     }
                     j += a.dir as isize;
                 }
-                let (left, right) = halves(a);
+                let (left, right) = halves(a, 0.0);
                 Arm { line, left, right }
             })
             .collect();
@@ -904,8 +992,8 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
         let p = &paths[&a];
         (&p.0, p.1)
     };
-    let arm = |a: ArmRef| -> Arm {
-        let (left, right) = halves(a);
+    let arm = |a: ArmRef, from_node: f64| -> Arm {
+        let (left, right) = halves(a, from_node);
         Arm { line: arm_line(a).0.to_vec(), left, right }
     };
 
@@ -916,12 +1004,16 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
     for nodes in &groups {
         let arms: Vec<ArmRef> = nodes.iter().flat_map(|n| at[n].iter().copied().filter(|a| in_junction(a))).collect();
         let radius = arms.iter().map(|a| class_radius(roads[a.r].way)).fold(1.0f64, f64::max) * k;
-        let shape = junction::shape_with_radius(&arms.iter().map(|&a| arm(a)).collect::<Vec<_>>(), radius);
+        let mut shape = junction::shape_with_radius(&arms.iter().map(|&a| arm(a, 0.0)).collect::<Vec<_>>(), radius);
+        if arms.iter().any(|a| roads[a.r].ends.is_some()) && shape.cuts.len() == arms.len() {
+            let at_cuts: Vec<Arm> = arms.iter().zip(&shape.cuts).map(|(&a, &c)| arm(a, if c.is_finite() { c.max(0.0) } else { 0.0 })).collect();
+            shape = junction::shape_with_radius(&at_cuts, radius);
+        }
         if std::env::var_os("MAPACHE_JUNCTION_DUMP").is_some_and(|v| !v.is_empty()) {
             let ids: Vec<String> = nodes.iter().map(|&n| format!("{:?}", ds.osm_id(mapache_core::Prim::Node(n)))).collect();
             eprintln!("junction {ids:?}");
             for &a in &arms {
-                eprintln!("  arm {:?} dir {} {:?}", ds.osm_id(mapache_core::Prim::Way(roads[a.r].way)), a.dir, arm(a));
+                eprintln!("  arm {:?} dir {} {:?}", ds.osm_id(mapache_core::Prim::Way(roads[a.r].way)), a.dir, arm(a, 0.0));
             }
             eprintln!("  shape {shape:?}");
         }
@@ -963,7 +1055,7 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
         .iter()
         .map(|r| {
             let b = bbox(&r.pts);
-            let m = (-r.x_left).max(r.x_right) + r.shift.abs();
+            let m = r.reach();
             [b[0] - m, b[1] - m, b[2] + m, b[3] + m]
         })
         .collect();
@@ -973,7 +1065,7 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
             if road.lanes.is_none() || !overlaps(road_boxes[r], b) {
                 continue;
             }
-            let m = (-road.x_left).max(road.x_right) + road.shift.abs();
+            let m = road.reach();
             let mut run: Option<(Vec<P>, f64)> = None;
             for kk in 0..road.pts.len().saturating_sub(1) {
                 let sb = bbox(&road.pts[kk..kk + 2]);
@@ -999,7 +1091,8 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
             let (q, d) = junction::along(pts, sl);
             let s = s0 + sl;
             let x = right_of(d)[0] * (p[0] - q[0]) + right_of(d)[1] * (p[1] - q[1]) - road.shift;
-            x > road.x_left + 0.3 && x < road.x_right - 0.3 && s > 0.0 && s < *road.s.last().unwrap() && !gaps_of[*r].iter().any(|g| s > g.0 - 0.05 && s < g.1 + 0.05)
+            let (xl, xr) = road.lr_at(s);
+            x > xl + 0.3 && x < xr - 0.3 && s > 0.0 && s < *road.s.last().unwrap() && !gaps_of[*r].iter().any(|g| s > g.0 - 0.05 && s < g.1 + 0.05)
         })
     };
     let through_of = |n: NodeIdx| input.memo.borrow_mut().through.entry(n).or_insert_with(|| mapache_mod_lanes::connectivity::through(ds, n)).clone();
@@ -1044,7 +1137,7 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
                 continue;
             }
             let (line, _) = arm_line(a);
-            let am = arm(a);
+            let am = arm(a, c);
             let end = |s: f64| {
                 let (p, d) = junction::along(line, s);
                 [f32p(add(p, mul(right_of(d), -am.left))), f32p(add(p, mul(right_of(d), am.right)))]
@@ -1116,8 +1209,8 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
             let same = a.dir == -b.dir;
             let (sa, sb) = (roads[a.r].shift, roads[b.r].shift);
             for kind in [0u8, 1] {
-                let xa: Vec<(f64, f64, i8)> = kinds(a.r).into_iter().filter(|x| x.2 == kind).map(|x| (x.0, x.1, x.3)).collect();
-                let xb: Vec<((f64, f64), i8, (f64, f64))> = kinds(b.r)
+                let xa: Vec<(f64, f64, i8)> = kinds(a).into_iter().filter(|x| x.2 == kind).map(|x| (x.0, x.1, x.3)).collect();
+                let xb: Vec<((f64, f64), i8, (f64, f64))> = kinds(b)
                     .into_iter()
                     .filter(|x| x.2 == kind)
                     .map(|x| if same { ((x.0 + sb, x.1 + sb), x.3, (x.0, x.1)) } else { ((-x.1 - sb, -x.0 - sb), -x.3, (x.0, x.1)) })
@@ -1182,8 +1275,10 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
                             .map(|i| edges[i])
                             .collect()
                     };
-                    let da = divs(sa, ea);
-                    let db_raw = divs(sb, eb);
+                    let ea = roads[a.r].edges_at(ea, roads[a.r].s[a.k]);
+                    let eb = roads[b.r].edges_at(eb, roads[b.r].s[b.k]);
+                    let da = divs(sa, &ea);
+                    let db_raw = divs(sb, &eb);
                     let db: Vec<f64> = if same { db_raw } else { db_raw.into_iter().rev().collect() };
                     if da.len() == db.len() {
                         for (&xa, &xb) in da.iter().zip(&db) {
@@ -1226,7 +1321,7 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
                 let (l, _) = arm_line(a);
                 junction::along(l, junction::length(l).min(5.0)).1
             };
-            let side: Vec<ArmRef> = arms.iter().copied().filter(|a| roads[a.r].nodes[a.k] == n && !pair.contains(a) && !kinds(a.r).is_empty()).collect();
+            let side: Vec<ArmRef> = arms.iter().copied().filter(|a| roads[a.r].nodes[a.k] == n && !pair.contains(a) && !kinds(*a).is_empty()).collect();
             for &a in &side {
                 if paired.contains(&a) {
                     continue;
@@ -1349,23 +1444,25 @@ fn build_ways(input: &Input, ways: &[&RoadIn], meshes: &mut Meshes, icons: &mut 
                     return orig;
                 }
                 let same = other.dir == -mine.dir;
+                let (oxl, oxr) = o.lr_at(o.s[other.k]);
                 let (ol, or) = if same {
-                    (o.x_left + o.shift, o.x_right + o.shift)
+                    (oxl + o.shift, oxr + o.shift)
                 } else {
-                    (-(o.x_right + o.shift), -(o.x_left + o.shift))
+                    (-(oxr + o.shift), -(oxl + o.shift))
                 };
                 [ol - road.shift, or - road.shift]
             };
             let start_lr = neighbor_lr(0);
             let end_lr = neighbor_lr(1);
             if (start_lr[0] - orig[0]).abs() > 1e-3 || (start_lr[1] - orig[1]).abs() > 1e-3 || (end_lr[0] - orig[0]).abs() > 1e-3 || (end_lr[1] - orig[1]).abs() > 1e-3 {
-                Some((orig, start_lr, end_lr))
+                Some(std::rc::Rc::new(Trans { orig: orig.to_vec(), start: start_lr.to_vec(), end: end_lr.to_vec() }))
             } else {
                 None
             }
         } else {
             None
         };
+        let trans = trans.or_else(|| road.ends.clone());
         let mut end_flares: Vec<EndFlare> = Vec::new();
         for i in [0usize, 1] {
             let Some((mine, other)) = joint(i) else { continue };
@@ -1641,7 +1738,7 @@ fn draw_road(
                         start_dir: q.start_dir,
                         end_dir: q.end_dir,
                         total: q.total,
-                        trans: q.trans,
+                        trans: q.trans.clone(),
                     };
                     strip(meshes.at(level, SHADOW), &moved, x_left, x_right, sh, rgba(Color32::from_black_alpha(alpha), fade), [0.0; 2], false);
                 }
@@ -2949,5 +3046,16 @@ mod tests {
     fn a_ramp_from_inside_the_wide_way_leaves_the_widening_as_it_was() {
         let (min_x, max_x) = asphalt_before_widening(true);
         assert!(min_x < -7.5 && max_x > 7.5, "3->5 opens in an S with the ramp too: [{min_x}, {max_x}]");
+    }
+
+    #[test]
+    fn each_lane_widens_from_its_start_width_to_its_end_width() {
+        let trans = std::rc::Rc::new(Trans { orig: vec![-3.0, 0.0, 3.0], start: vec![-2.5, 0.0, 2.5], end: vec![-4.0, 0.0, 4.0] });
+        let p = Piece { trans: Some(trans), ..Piece::plain(vec![[0.0, 0.0], [100.0, 0.0]], vec![0.0, 100.0]) };
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(near(p.warp(0.0, 3.0), 2.5) && near(p.warp(100.0, 3.0), 4.0) && near(p.warp(50.0, 3.0), 3.25));
+        assert!(near(p.warp(50.0, 0.0), 0.0), "the centre line stays");
+        assert!(near(p.warp(100.0, -1.5), -2.0), "inside a lane, its share of it");
+        assert!(near(p.warp(100.0, 3.5), 14.0 / 3.0), "past the edge, stretched as the last lane");
     }
 }
