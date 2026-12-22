@@ -1,4 +1,5 @@
 use eframe::egui::{self, Color32, CursorIcon, Key, Pos2, Rect, Sense, Shape, Stroke, Vec2};
+use crate::lanes_mesh::{owner_tile, tile_area, tile_content, tile_roads, way_box, LANE_TILE_M};
 use mapache_core::geo::ring_contains;
 use mapache_core::{flags, BBox, Command, DataSet, EastNorth, Edit, LatLon, NodeIdx, Prim, WayIdx};
 use mapache_io::vector::Geometry;
@@ -28,7 +29,6 @@ pub fn lanes_scale(zoom: &str) -> f64 {
 const MAX_OUTLINED: usize = 4000;
 
 struct LanesCache {
-    key: u64,
     origin: EastNorth,
     tiles: rustc_hash::FxHashMap<(i64, i64), LaneTile>,
     owners: rustc_hash::FxHashMap<WayIdx, (i64, i64)>,
@@ -38,25 +38,13 @@ struct LanesCache {
     memo: std::cell::RefCell<crate::lanes_mesh::Memo>,
 }
 
-fn way_box(ds: &DataSet, w: WayIdx) -> [f64; 4] {
-    let mut r = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-    for &n in &ds.way(w).nodes {
-        let e = ds.coord(n).project();
-        r = [r[0].min(e.x), r[1].min(e.y), r[2].max(e.x), r[3].max(e.y)];
-    }
-    r
-}
-
-fn owner_tile(r: [f64; 4]) -> (i64, i64) {
-    ((((r[0] + r[2]) / 2.0) / LANE_TILE_M).floor() as i64, (((r[1] + r[3]) / 2.0) / LANE_TILE_M).floor() as i64)
-}
-
 struct LaneTile {
-    key: u64,
+    shown: u64,
+    content: u64,
+    generation: u64,
     icons: Vec<crate::lanes_mesh::Icon>,
 }
 
-const LANE_TILE_M: f64 = 200.0;
 const LANE_BUDGET_MS: f64 = 6.0;
 const LANE_TILES_KEPT: usize = 300;
 
@@ -555,7 +543,8 @@ impl MapView {
                 (true, Some(from), Some(to)) => to - from,
                 _ => response.drag_delta(),
             };
-            l.shift(ground_shift(d, self.scale, LatLon::from_en(self.center).lat()));
+            let lat = LatLon::from_en(self.center).lat();
+            l.shift(ground_shift(d, self.scale, lat), lat);
         }
         if response.drag_stopped() {
             l.settle();
@@ -2659,13 +2648,12 @@ impl MapView {
                 n
             }
         };
-        let key = crate::cache::hash_of(&(ds.generation(), uid, &picked, self.show_zebras, self.lanes_look, filters));
         let (a, b) = (self.to_world(self.rect.left_top()), self.to_world(self.rect.right_bottom()));
         let view = [a.x.min(b.x), a.y.min(b.y), a.x.max(b.x), a.y.max(b.y)];
         let far = self.lanes_cache.as_ref().is_none_or(|c| (c.origin.x - self.center.x).abs().max((c.origin.y - self.center.y).abs()) > 50_000.0);
         if far {
             self.lanes_queue.lock().unwrap().push(mapache_render::LanesChange::Clear);
-            self.lanes_cache = Some(LanesCache { key, origin: EastNorth::new(self.center.x.round(), self.center.y.round()), tiles: Default::default(), owners: Default::default(), generation: ds.generation(), memo_key: 0, lanes: Default::default(), memo: Default::default() });
+            self.lanes_cache = Some(LanesCache { origin: EastNorth::new(self.center.x.round(), self.center.y.round()), tiles: Default::default(), owners: Default::default(), generation: ds.generation(), memo_key: 0, lanes: Default::default(), memo: Default::default() });
         }
         let cell = |x: f64| (x / LANE_TILE_M).floor() as i64;
         let (tx0, ty0, tx1, ty1) = (cell(view[0]), cell(view[1]), cell(view[2]), cell(view[3]));
@@ -2678,7 +2666,6 @@ impl MapView {
         };
         let in_view = ring(0);
         let mut cache = self.lanes_cache.take().unwrap();
-        cache.key = key;
         if cache.generation != ds.generation() {
             cache.owners.clear();
             cache.generation = ds.generation();
@@ -2700,37 +2687,29 @@ impl MapView {
                 needed.push(t);
             }
         }
-        let stale = |c: &LanesCache, t: &(i64, i64)| c.tiles.get(t).is_none_or(|x| x.key != key);
+        let picked_in = picked.as_ref().map(|(w, ..)| *cache.owners.entry(*w).or_insert_with(|| owner_tile(way_box(ds, *w))));
+        let shown = |t: &(i64, i64)| crate::cache::hash_of(&(uid, picked.as_ref().filter(|_| picked_in == Some(*t)), self.show_zebras, self.lanes_look, filters));
+        let stale = |c: &LanesCache, t: &(i64, i64)| c.tiles.get(t).is_none_or(|x| x.generation != ds.generation() || x.shown != shown(t));
         let todo: Vec<(i64, i64)> = needed.iter().chain(ring(1).iter().filter(|t| !needed.contains(t))).filter(|t| stale(&cache, t)).copied().collect();
         let t0 = std::time::Instant::now();
-        let mut built_n = 0;
+        let (mut built_n, mut kept_n) = (0, 0);
         let mut left = 0;
         for t in &todo {
-            if built_n > 0 && t0.elapsed().as_secs_f64() * 1000.0 > LANE_BUDGET_MS {
+            if built_n + kept_n > 0 && t0.elapsed().as_secs_f64() * 1000.0 > LANE_BUDGET_MS {
                 left += usize::from(needed.contains(t));
                 continue;
             }
-            let area = [t.0 as f64 * LANE_TILE_M, t.1 as f64 * LANE_TILE_M, (t.0 + 1) as f64 * LANE_TILE_M, (t.1 + 1) as f64 * LANE_TILE_M];
-            let mut reach = area;
-            let mut own = rustc_hash::FxHashSet::default();
-            for w in ds.ways_in(&bbox_of(area)) {
-                if !mapache_mod_lanes::is_drawn(ds, w) {
-                    continue;
-                }
-                let r = way_box(ds, w);
-                if owner_tile(r) == *t {
-                    own.insert(w);
-                    reach = [reach[0].min(r[0]), reach[1].min(r[1]), reach[2].max(r[2]), reach[3].max(r[3])];
-                }
+            let (own, ways) = tile_roads(ds, *t, |w| cache.lanes.entry(w).or_insert_with(|| self.lanes_of(ds, w).map(|(l, dm, _, fade)| (l, dm, fade))).is_some());
+            let (content, shown) = (tile_content(ds, &ways, |w| self.filter_fade(ds, Prim::Way(w))), shown(t));
+            if let Some(x) = cache.tiles.get_mut(t).filter(|x| x.content == content && x.shown == shown) {
+                x.generation = ds.generation();
+                kept_n += 1;
+                continue;
             }
-            let m = 150.0;
-            let mut ways = ds.ways_in(&bbox_of([reach[0] - m, reach[1] - m, reach[2] + m, reach[3] + m]));
-            ways.retain(|&w| mapache_mod_lanes::is_drawn(ds, w));
-            ways.truncate(8000);
             let roads = ways.into_iter().map(|w| crate::lanes_mesh::RoadIn { way: w, lanes: cache.lanes.entry(w).or_insert_with(|| self.lanes_of(ds, w).map(|(l, dm, _, fade)| (l, dm, fade))).clone() }).collect();
-            let built = crate::lanes_mesh::build(&crate::lanes_mesh::Input { ds, origin: cache.origin, roads, picked: picked.clone(), zebras: self.show_zebras, look: self.lanes_look, own: Some((own, area)), memo: &cache.memo });
+            let built = crate::lanes_mesh::build(&crate::lanes_mesh::Input { ds, origin: cache.origin, roads, picked: picked.clone(), zebras: self.show_zebras, look: self.lanes_look, own: Some((own, tile_area(*t))), memo: &cache.memo });
             self.lanes_queue.lock().unwrap().push(mapache_render::LanesChange::Put(tile_id(*t), std::sync::Arc::new(built.mesh)));
-            cache.tiles.insert(*t, LaneTile { key, icons: built.icons });
+            cache.tiles.insert(*t, LaneTile { shown, content, generation: ds.generation(), icons: built.icons });
             built_n += 1;
         }
         if left > 0 {
@@ -2746,8 +2725,8 @@ impl MapView {
                 self.lanes_queue.lock().unwrap().push(mapache_render::LanesChange::Drop(tile_id(t)));
             }
         }
-        if built_n > 0 && std::env::var_os("MAPACHE_TIMING").is_some() {
-            eprintln!("  lanes tiles {built_n} in {:?} ({left} in view left)", t0.elapsed());
+        if built_n + kept_n > 0 && std::env::var_os("MAPACHE_TIMING").is_some() {
+            eprintln!("  lanes tiles {built_n} built, {kept_n} as they were, in {:?} ({left} in view left)", t0.elapsed());
         }
         self.lanes_cache = Some(cache);
         let Some(cache) = &self.lanes_cache else { return };

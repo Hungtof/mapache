@@ -129,13 +129,6 @@ con cambio de carril y sin conexión. Esto escribe una relación
   repiten aproximadamente cada 50 m (configurable) para ver dónde
   empieza el carril de giro. **Vista → Pasos de cebra** pinta encima los
   pasos peatonales marcados.
-- **Calles que se ensanchan o se estrechan**: `width:start` y `width:end`
-  dan la anchura de la calle en su primer y su último nodo (en el sentido
-  de la vía), en lugar de `width` (y `width:carriageway`) en ese extremo.
-  Entre ambos, la calle y cada carril se ensanchan o se estrechan
-  poco a poco, y una intersección en cada extremo toma la anchura de ese
-  extremo. Un extremo sin la suya mantiene `width`; `width:effective`, si
-  está, vale para toda la vía.
 - **Líneas de detención**: se dibujan donde los carriles entran en una
   intersección, y en semáforos, señales de stop o ceda el paso mapeados
   antes de ella (discontinua para ceda el paso). Mapache deduce a qué

@@ -107,30 +107,8 @@ pub fn carriageway_parking_width(p: &tags::Parking) -> f32 {
 }
 
 pub fn lane_width_for(ds: &DataSet, w: WayIdx, l: &tags::Lanes) -> f32 {
-    lane_width_said(ds, w, l, None)
-}
-
-/// The keys of a way's width at its first node and at its last.
-pub const END_WIDTH_KEYS: [&str; 2] = ["width:start", "width:end"];
-
-/// The usual lane width at one end of a way (0: its first node, 1: its
-/// last) when `width:start` or `width:end` gives that end a width of its
-/// own, read in place of `width` (and `width:carriageway`). None when the
-/// end has none, or when `width:effective` says the width for the whole way.
-pub fn lane_width_at_end(ds: &DataSet, w: WayIdx, l: &tags::Lanes, end: usize) -> Option<f32> {
-    let key = END_WIDTH_KEYS[end.min(1)];
     if l.cycle_path {
-        return cycle_path_width_m(ds, w, &[key]).map(|_| cycle_path_lane_width(ds, w, l, Some(key)));
-    }
-    if parse_road_width(ds, w, key).is_none() || parse_road_width(ds, w, "width:effective").is_some() {
-        return None;
-    }
-    Some(lane_width_said(ds, w, l, Some(key)))
-}
-
-fn lane_width_said(ds: &DataSet, w: WayIdx, l: &tags::Lanes, end_key: Option<&str>) -> f32 {
-    if l.cycle_path {
-        return cycle_path_lane_width(ds, w, l, end_key);
+        return cycle_path_lane_width(ds, w, l);
     }
     let default_w = mapache_core::highway::LANE_WIDTH as f32;
     let all_dir = l.forward.iter().chain(&l.backward);
@@ -142,7 +120,7 @@ fn lane_width_said(ds: &DataSet, w: WayIdx, l: &tags::Lanes, end_key: Option<&st
         }
         return (eff / l.total().max(1) as f32).clamp(2.2, 5.0);
     }
-    let cw = end_key.and_then(|k| parse_road_width(ds, w, k)).or_else(|| parse_road_width(ds, w, "width:carriageway")).or_else(|| parse_road_width(ds, w, "width"));
+    let cw = parse_road_width(ds, w, "width:carriageway").or_else(|| parse_road_width(ds, w, "width"));
     let Some(cw) = cw else {
         return default_w;
     };
@@ -155,15 +133,13 @@ fn lane_width_said(ds: &DataSet, w: WayIdx, l: &tags::Lanes, end_key: Option<&st
     }
 }
 
-fn cycle_path_width_m(ds: &DataSet, w: WayIdx, keys: &[&str]) -> Option<f64> {
-    keys.iter().find_map(|k| ds.tag(Prim::Way(w), k).and_then(|v| mapache_core::measure::metres(&v.replace(',', "."))).filter(|m| (0.5..20.0).contains(m)))
-}
-
-fn cycle_path_lane_width(ds: &DataSet, w: WayIdx, l: &tags::Lanes, end_key: Option<&str>) -> f32 {
+fn cycle_path_lane_width(ds: &DataSet, w: WayIdx, l: &tags::Lanes) -> f32 {
     let said: Vec<f32> = l.forward.iter().chain(&l.backward).filter_map(tags::Lane::said_metres).collect();
     let unsaid = l.total().saturating_sub(said.len()).max(1);
-    let keys: Vec<&str> = end_key.into_iter().chain(["cycleway:width", "width"]).collect();
-    cycle_path_width_m(ds, w, &keys).map_or(tags::BIKE_M, |m| ((m as f32 - said.iter().sum::<f32>()) / unsaid as f32).clamp(0.6, 3.0))
+    ["cycleway:width", "width"]
+        .iter()
+        .find_map(|k| ds.tag(Prim::Way(w), k).and_then(|v| mapache_core::measure::metres(&v.replace(',', "."))).filter(|m| (0.5..20.0).contains(m)))
+        .map_or(tags::BIKE_M, |m| ((m as f32 - said.iter().sum::<f32>()) / unsaid as f32).clamp(0.6, 3.0))
 }
 
 pub fn lane_width(ds: &DataSet, w: WayIdx, lanes: usize) -> f32 {

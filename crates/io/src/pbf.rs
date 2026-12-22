@@ -1,12 +1,12 @@
 use std::path::Path;
 
-use mapache_core::{flags, BBox, DataSet, LatLon, Member, Meta, Prim, Sym, Tags};
+use mapache_core::{flags, BBox, DataSet, LatLon, Member, Meta, OsmType, Prim, Sym, Tags};
 use osmpbf::{BlobDecode, BlobReader, Element, RelMemberType};
 use rayon::prelude::*;
 
 use std::sync::Arc;
 
-use crate::osm_xml::{check_id, check_version, ReadStats};
+use crate::osm_xml::{check_version, Ids, ReadStats};
 use crate::progress::{CountingReader, Phase, Progress};
 
 const BATCH: usize = 16;
@@ -43,6 +43,7 @@ fn read_from<R: std::io::Read + Send>(input: R, progress: &Arc<Progress>) -> Res
         nodes /= 2;
     }
     let mut stats = ReadStats::default();
+    let mut ids = Ids::default();
     let mut batch = Vec::with_capacity(BATCH);
     let mut blobs = reader.into_iter();
     loop {
@@ -86,9 +87,9 @@ fn read_from<R: std::io::Read + Send>(input: R, progress: &Arc<Progress>) -> Res
                         match el {
                             Element::Way(w) => {
                                 let refs = resolved.next().unwrap_or_default();
-                                insert_way(&mut ds, &mut stats, &w, refs)?;
+                                insert_way(&mut ds, &mut stats, &mut ids, &w, refs)?;
                             }
-                            other => insert(&mut ds, &mut stats, other)?,
+                            other => insert(&mut ds, &mut stats, &mut ids, other)?,
                         }
                     }
                 }
@@ -100,6 +101,7 @@ fn read_from<R: std::io::Read + Send>(input: R, progress: &Arc<Progress>) -> Res
         eprintln!("  read {:?}", t0.elapsed());
     }
     progress.set_phase(Phase::Indexing);
+    stats.renumbered = ids.renumbered();
     stats.incomplete = ds.node_indices().filter(|&n| ds.node(n).meta.is_incomplete()).count()
         + ds.way_indices().filter(|&w| ds.way(w).meta.is_incomplete()).count()
         + ds.relation_indices().filter(|&r| ds.relation(r).meta.is_incomplete()).count();
@@ -112,7 +114,7 @@ fn tags<'a>(ds: &mut DataSet, it: impl Iterator<Item = (&'a str, &'a str)>) -> T
 }
 
 fn meta(ds: &mut DataSet, id: i64, info: Option<osmpbf::Info<'_>>) -> Result<Meta, String> {
-    let mut m = Meta { id: check_id(id)?, ..Default::default() };
+    let mut m = Meta { id, ..Default::default() };
     if let Some(i) = info {
         m.version = check_version(id, i.version().unwrap_or(0).max(0) as u64)?;
         m.changeset = i.changeset().unwrap_or(0).max(0) as u32;
@@ -131,12 +133,12 @@ fn meta(ds: &mut DataSet, id: i64, info: Option<osmpbf::Info<'_>>) -> Result<Met
     Ok(m)
 }
 
-fn insert(ds: &mut DataSet, stats: &mut ReadStats, el: Element<'_>) -> Result<(), String> {
+fn insert(ds: &mut DataSet, stats: &mut ReadStats, ids: &mut Ids, el: Element<'_>) -> Result<(), String> {
     match el {
         Element::DenseNode(n) => {
-            let mut m = Meta { id: check_id(n.id())?, ..Default::default() };
+            let mut m = Meta { id: ids.read(OsmType::Node, n.id())?, ..Default::default() };
             if let Some(i) = n.info() {
-                m.version = check_version(m.id, i.version().max(0) as u64)?;
+                m.version = check_version(n.id(), i.version().max(0) as u64)?;
                 m.changeset = i.changeset().max(0) as u32;
                 m.timestamp = i.milli_timestamp() / 1000;
                 m.user = match i.user() {
@@ -155,26 +157,25 @@ fn insert(ds: &mut DataSet, stats: &mut ReadStats, el: Element<'_>) -> Result<()
             stats.nodes += 1;
         }
         Element::Node(n) => {
-            let m = meta(ds, n.id(), Some(n.info()))?;
+            let m = meta(ds, ids.read(OsmType::Node, n.id())?, Some(n.info()))?;
             let t = tags(ds, n.tags());
             ds.load_node(m, t, LatLon { lat: n.decimicro_lat(), lon: n.decimicro_lon() });
             stats.nodes += 1;
         }
         Element::Way(w) => {
             let refs = w.refs().map(|r| ds.find_node(r)).collect();
-            insert_way(ds, stats, &w, refs)?;
+            insert_way(ds, stats, ids, &w, refs)?;
         }
         Element::Relation(r) => {
-            let m = meta(ds, r.id(), Some(r.info()))?;
+            let m = meta(ds, ids.read(OsmType::Relation, r.id())?, Some(r.info()))?;
             let t = tags(ds, r.tags());
             let members = r
                 .members()
                 .map(|mm| {
-                    let id = check_id(mm.member_id)?;
                     let prim = match mm.member_type {
-                        RelMemberType::Node => Prim::Node(ds.load_node_ref(id)),
-                        RelMemberType::Way => Prim::Way(ds.load_way_ref(id)),
-                        RelMemberType::Relation => Prim::Relation(ds.load_relation_ref(id)),
+                        RelMemberType::Node => Prim::Node(ds.load_node_ref(ids.read(OsmType::Node, mm.member_id)?)),
+                        RelMemberType::Way => Prim::Way(ds.load_way_ref(ids.read(OsmType::Way, mm.member_id)?)),
+                        RelMemberType::Relation => Prim::Relation(ds.load_relation_ref(ids.read(OsmType::Relation, mm.member_id)?)),
                     };
                     let role = ds.intern(mm.role().unwrap_or(""));
                     Ok(Member { prim, role })
@@ -187,15 +188,15 @@ fn insert(ds: &mut DataSet, stats: &mut ReadStats, el: Element<'_>) -> Result<()
     Ok(())
 }
 
-fn insert_way(ds: &mut DataSet, stats: &mut ReadStats, w: &osmpbf::Way<'_>, refs: Vec<Option<mapache_core::NodeIdx>>) -> Result<(), String> {
-    let m = meta(ds, w.id(), Some(w.info()))?;
+fn insert_way(ds: &mut DataSet, stats: &mut ReadStats, ids: &mut Ids, w: &osmpbf::Way<'_>, refs: Vec<Option<mapache_core::NodeIdx>>) -> Result<(), String> {
+    let m = meta(ds, ids.read(OsmType::Way, w.id())?, Some(w.info()))?;
     let t = tags(ds, w.tags());
     let nodes = w
         .refs()
         .zip(refs)
         .map(|(id, r)| match r {
-            Some(n) => Ok(n),
-            None => Ok(ds.load_node_ref(check_id(id)?)),
+            Some(n) if Ids::kept(id) => Ok(n),
+            _ => Ok(ds.load_node_ref(ids.read(OsmType::Node, id)?)),
         })
         .collect::<Result<_, String>>()?;
     ds.load_way(m, t, nodes);
@@ -221,6 +222,24 @@ mod tests {
                 assert_eq!(at(&ds), at(&xml), "{kind:?} {id}");
             }
             assert_eq!(ds.bounds.len(), 1);
+        }
+    }
+
+    #[test]
+    fn the_lowest_ids_are_renumbered() {
+        let low = crate::osm_xml::LOWEST_ID;
+        for file in [&include_bytes!("../tests/data/low-ids-dense.osm.pbf")[..], &include_bytes!("../tests/data/low-ids-plain.osm.pbf")[..]] {
+            let (ds, s) = read(file).unwrap();
+            assert_eq!((s.nodes, s.ways, s.relations, s.incomplete, s.renumbered), (5, 1, 1, 0, 6));
+            let lon = |n: mapache_core::NodeIdx| ((ds.node(n).coord.lon() - 2.0) * 1000.0).round() as i64;
+            let w = ds.way_indices().next().unwrap();
+            let nodes = &ds.way(w).nodes;
+            assert_eq!(nodes.iter().map(|&n| ds.node(n).meta.id).collect::<Vec<_>>(), [low, low + 1, low + 2, low + 3, -1]);
+            assert_eq!(nodes.iter().map(|&n| lon(n)).collect::<Vec<_>>(), [0, 1, 1, 0, 0]);
+            assert_eq!(ds.tag(Prim::Node(nodes[0]), "name"), Some("lowest"));
+            let r = ds.relation_indices().next().unwrap();
+            assert_eq!(ds.relation(r).members.iter().map(|m| m.prim).collect::<Vec<_>>(), [Prim::Way(w), Prim::Node(nodes[2])]);
+            assert_eq!((ds.meta(Prim::Way(w)).id, ds.meta(Prim::Relation(r)).id), (low, low));
         }
     }
 

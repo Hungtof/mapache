@@ -884,12 +884,12 @@ impl Outliner {
                             if ui.add(egui::Button::new(icons::icon("move")).selected(moving)).on_hover_text(tip).clicked() {
                                 drag_imagery = Some((i, !moving));
                             }
-                            let width = crate::theme::Number::<f64>::width_for(ui, "-888.88 m N");
+                            let width = crate::theme::Number::<f64>::width_for(ui, "-888888.88 m N");
                             let range = -imagery::MAX_OFFSET..=imagery::MAX_OFFSET;
                             ui.add(crate::theme::Number::new(&mut l.offset[0]).step(0.1).speed(0.1).suffix(" m E").range(range.clone()).formatter(|m, _| imagery::offset_text(m)).width(width));
                             ui.add(crate::theme::Number::new(&mut l.offset[1]).step(0.1).speed(0.1).suffix(" m N").range(range).formatter(|m, _| imagery::offset_text(m)).width(width));
                             if crate::theme::icon_button_if(ui, l.offset != [0.0, 0.0], "rotate-ccw").on_hover_text(tr("No offset")).clicked() {
-                                l.offset = [0.0, 0.0];
+                                l.clear_offset();
                             }
                             if imagery::saved_offsets_menu(ui, l, &mut imagery.saved_offsets, &mut self.offset_name, imagery.view_center) {
                                 imagery.settings_changed = true;
@@ -1616,8 +1616,10 @@ fn issues_tab(ui: &mut egui::Ui, editor: &Editor, calls: &mut Vec<ActionCall>, c
                 }
             };
             let issue = &issues[idx];
-            let on = !issue.prims.is_empty() && issue.prims.iter().all(|p| selected.contains(p));
+            let live: Vec<mapache_core::Prim> = issue.prims.iter().copied().filter(|&p| l.ds.is_live(p)).collect();
+            let on = !live.is_empty() && live.iter().all(|p| selected.contains(p));
             let ids: Vec<String> = l.ds.id_strings(issue.prims.iter().copied());
+            let live_ids: Vec<String> = l.ds.id_strings(live.iter().copied());
             let fix_text = match &issue.fix {
                 Some(f) if f.action == mapache_validator::CHOOSE_TYPE => tr(&f.label).to_string(),
                 _ => tr("Fix").to_string(),
@@ -1721,8 +1723,8 @@ fn issues_tab(ui: &mut egui::Ui, editor: &Editor, calls: &mut Vec<ActionCall>, c
                     }
                 });
             }
-            if resp.clicked() && !fixed {
-                calls.push(ActionCall::new("selection.set", json!({ "ids": ids })));
+            if resp.clicked() && !fixed && !live_ids.is_empty() {
+                calls.push(ActionCall::new("selection.set", json!({ "ids": live_ids })));
                 cmds.push("view.zoom_selection");
             }
         }

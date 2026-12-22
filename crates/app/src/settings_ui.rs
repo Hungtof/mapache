@@ -234,6 +234,13 @@ pub struct State<'a> {
     pub agents: crate::agents_ui::State,
 }
 
+fn recorded_key(events: &[Event]) -> Option<(Key, egui::Modifiers)> {
+    events.iter().find_map(|e| match e {
+        Event::Key { key, pressed: true, modifiers, .. } if !keymap::is_modifier(*key) => Some((*key, *modifiers)),
+        _ => None,
+    })
+}
+
 impl SettingsWindow {
     pub fn show(&mut self) {
         self.open = true;
@@ -294,10 +301,7 @@ impl SettingsWindow {
         }
         if let Some(id) = self.capturing.clone() {
             let pressed = ctx.input_mut(|i| {
-                let found = i.events.iter().find_map(|e| match e {
-                    Event::Key { key, pressed: true, modifiers, .. } => Some((*key, *modifiers)),
-                    _ => None,
-                });
+                let found = recorded_key(&i.events);
                 if found.is_some() {
                     i.events.retain(|e| !matches!(e, Event::Key { .. } | Event::Text(_)));
                 }
@@ -2121,5 +2125,29 @@ fn sev_label(s: &str) -> &'static str {
         "error" => tr("Error"),
         "info" => tr("Info"),
         _ => tr("Warning"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::Modifiers;
+
+    fn key(key: Key, pressed: bool, modifiers: Modifiers) -> Event {
+        Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers }
+    }
+
+    #[test]
+    fn a_shortcut_is_recorded_without_its_modifier_keys() {
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        assert_eq!(recorded_key(&[key(Key::ControlLeft, true, ctrl)]), None, "Ctrl alone: still waiting");
+        let events = [key(Key::ControlLeft, true, ctrl), key(Key::K, true, ctrl)];
+        let (k, m) = recorded_key(&events).unwrap();
+        assert_eq!((k, m), (Key::K, ctrl));
+        let both = ctrl | Modifiers::SHIFT;
+        let events = [key(Key::ControlLeft, true, ctrl), key(Key::ShiftRight, true, both), key(Key::AltLeft, false, both), key(Key::K, true, both)];
+        assert_eq!(recorded_key(&events), Some((Key::K, both)));
+        assert_eq!(recorded_key(&[key(Key::SuperLeft, true, Modifiers::NONE)]), None);
+        assert_eq!(keymap::format(both, Key::K), if cfg!(target_os = "macos") { "Cmd+Control+Shift+K" } else { "Cmd+Shift+K" });
     }
 }

@@ -3295,7 +3295,7 @@ impl App {
                 .imagery
                 .layers
                 .iter()
-                .map(|l| session::ImageryEntry { source: l.source.entry(&self.imagery.keys), name: l.name.clone(), visible: l.visible, opacity: l.opacity, offset: l.offset })
+                .map(|l| session::ImageryEntry { source: l.source.entry(&self.imagery.keys), name: l.name.clone(), visible: l.visible, opacity: l.opacity, offset: l.offset, offset_lat: l.offset_lat })
                 .collect(),
             photos: self.photos.layers.iter().filter(|(s, _)| *s != photos::Source::Local).map(|(s, _)| s.name().to_string()).chain(self.photos.local_dirs.iter().map(|d| format!("folder:{}", d.display()))).collect(),
             notes: self.notes.enabled,
@@ -3454,7 +3454,7 @@ impl App {
             .imagery
             .layers
             .iter()
-            .filter_map(|l| serde_json::to_value(session::ImageryEntry { source: l.source.entry(&self.imagery.keys), name: l.name.clone(), visible: l.visible, opacity: l.opacity, offset: l.offset }).ok())
+            .filter_map(|l| serde_json::to_value(session::ImageryEntry { source: l.source.entry(&self.imagery.keys), name: l.name.clone(), visible: l.visible, opacity: l.opacity, offset: l.offset, offset_lat: l.offset_lat }).ok())
             .collect();
         let downloads = if self.session_path.is_some() { Vec::new() } else { self.session_downloads.clone() };
         mapache_editor::config::LastWork { files, downloads, imagery, view: Some((center.lat(), center.lon(), self.map.scale)), server: self.editor.server.key() }
@@ -3496,7 +3496,7 @@ impl App {
                         l.name = e.name.clone();
                         l.visible = e.visible;
                         l.opacity = e.opacity;
-                        l.offset = e.offset;
+                        (l.offset, l.offset_lat) = (e.offset, e.offset_lat);
                     }
                 }
                 Err(err) => problems.push(err),

@@ -117,12 +117,6 @@ through.
   before the end of the road; turning lanes repeat their arrow roughly
   every 50 m (configurable) so you can see where the turn lane begins.
   **View → Zebra crossings** draws marked crossings on top.
-- **Roads that widen or narrow**: `width:start` and `width:end` give the
-  road's width at its first and last node (in the way's direction), in
-  place of `width` (and `width:carriageway`) at that end. Between them the
-  road and every lane widen or narrow evenly, and a junction at each end
-  takes that end's width. An end without one keeps `width`;
-  `width:effective`, when present, holds for the whole way.
 - **Stop lines**: drawn where lanes enter a junction, and at traffic
   signals, stop signs, or give-way signs mapped before a junction
   (dashed for give-way). Mapache determines which traffic direction a

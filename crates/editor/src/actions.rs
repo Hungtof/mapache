@@ -307,7 +307,7 @@ fn core_specs() -> &'static [ActionSpec] {
 
 fn make_core_specs() -> Vec<ActionSpec> {
     vec![
-        spec("file.open", "Open file", "File", "Open an .osm or .osm.bz2 file as a new layer", Some("Cmd+O"), &[("path", "file path", true)], true),
+        spec("file.open", "Open file", "File", "Open an .osm or .osm.bz2 file as a new layer; new objects with ids too low to load are renumbered (answers how many in `renumbered`)", Some("Cmd+O"), &[("path", "file path", true)], true),
         spec("session.reset", "New session", "File", "Start again from nothing: closes every data and reference layer and clears filters, issues and the clipboard. Refuses while a layer has unsaved edits unless \"force\" is true", None, &[("force", "true: discard unsaved edits", false)], true),
         spec("file.new", "New layer", "File", "Create an empty layer to draw on", Some("Cmd+N"), &[("name", "layer name", false)], true),
         spec("file.save", "Save", "File", "Save the active layer as .osm (JOSM compatible)", Some("Cmd+S"), &[("path", "path; defaults to the layer's own", false)], true),
@@ -495,10 +495,13 @@ impl Editor {
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let idx = self.add_layer(Layer::new(name, ds, Some(path)));
+        if stats.renumbered > 0 {
+            self.emit(Event::Message(crate::trn("{n} new object renumbered, as its id was too low to load", "{n} new objects renumbered, as their ids were too low to load", stats.renumbered)));
+        }
         Ok(json!({
             "layer": idx,
             "nodes": stats.nodes, "ways": stats.ways, "relations": stats.relations,
-            "incomplete": stats.incomplete,
+            "incomplete": stats.incomplete, "renumbered": stats.renumbered,
             "millis": millis,
         }))
     }
@@ -2475,8 +2478,10 @@ impl Editor {
                 }
                 let issue = self.issues().get(i).cloned().ok_or("no such issue")?;
                 let fix = issue.fix.ok_or("this issue has no automatic fix")?;
-                let ids: Vec<String> = issue.prims.iter().filter_map(|&p| self.osm_id(p)).map(|i| i.to_string()).collect();
-                self.set_selection(issue.prims.clone());
+                let l = self.layer().ok_or("no layer")?;
+                let live: Vec<Prim> = issue.prims.iter().copied().filter(|&p| l.ds.is_live(p)).collect();
+                let ids: Vec<String> = live.iter().filter_map(|&p| self.osm_id(p)).map(|i| i.to_string()).collect();
+                self.set_selection(live);
                 if fix.action == mapache_validator::CHOOSE_TYPE {
                     self.journal.push(ActionCall::new("selection.set", json!({ "ids": ids })));
                     return Ok(json!({ "choose_type": true, "ids": ids, "next": "preset.apply" }));
@@ -3315,6 +3320,41 @@ mod tests {
     }
 
     #[test]
+    fn a_route_downloaded_after_its_way_was_deleted_is_fixed_by_taking_it_out() {
+        use mapache_core::{LatLon, Member, Meta, Sym, Tags};
+        let path = |ds: &mut mapache_core::DataSet| {
+            let v1 = |id| Meta { id, version: 1, ..Default::default() };
+            let ns: Vec<_> = (1..=2).map(|i| ds.load_node(v1(i), Tags::default(), LatLon::from_degrees(1.0, 1.0 + i as f64 * 0.001))).collect();
+            let t = ds.make_tags([("highway", "path")]);
+            ds.load_way(v1(10), t, ns)
+        };
+        let mut ds = mapache_core::DataSet::new();
+        path(&mut ds);
+        ds.finish_load();
+        let mut e = Editor::new();
+        e.add_layer(crate::Layer::new("t", ds, None));
+        e.run_id("selection.set", json!({"ids": ["w10"]})).unwrap();
+        e.run_id("tool.delete", Value::Null).unwrap();
+        let mut down = mapache_core::DataSet::new();
+        let w = path(&mut down);
+        let t = down.make_tags([("type", "route"), ("route", "hiking"), ("name", "Chemin de Trèves")]);
+        down.load_relation(Meta { id: 20, version: 2, ..Default::default() }, t, vec![Member { prim: mapache_core::Prim::Way(w), role: Sym::EMPTY }]);
+        down.finish_load();
+        e.layer_mut().unwrap().ds.merge(&down);
+        let issues = e.run_id("data.validate", Value::Null).unwrap();
+        let issues = issues.as_array().unwrap();
+        let i = issues.iter().position(|i| i["code"] == "deleted_reference").expect("the route lists the deleted path");
+        assert_eq!(issues[i]["detail"], "r20 (Chemin de Trèves) still lists w10, which is deleted");
+        e.run_id("issue.fix", json!({"index": i})).unwrap();
+        let l = e.layer().unwrap();
+        let r = l.ds.find(mapache_core::OsmId { kind: mapache_core::OsmType::Relation, id: 20 }).unwrap();
+        assert!(l.ds.relation(r.relation().unwrap()).members.is_empty(), "taken out of the route");
+        assert_eq!(l.selection, [r], "only what is on the map is selected");
+        let after = e.run_id("data.validate", Value::Null).unwrap();
+        assert!(after.as_array().unwrap().iter().all(|i| i["code"] != "deleted_reference"), "{after}");
+    }
+
+    #[test]
     fn review_suggests_a_comment() {
         let mut e = ed();
         for i in 0..3 {
@@ -4114,6 +4154,23 @@ mod tests {
         assert!(codes(&e).contains(&"untagged_way"));
         e.run_id("edit.set_tags", json!({"tags": {"highway": "residential"}})).unwrap();
         assert!(!codes(&e).contains(&"untagged_way"));
+    }
+
+    #[test]
+    fn a_file_with_ids_too_low_opens_renumbered() {
+        let dir = std::env::temp_dir().join(format!("mapache-low-ids-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("low.osm");
+        let min = i64::MIN;
+        std::fs::write(&path, format!("<osm version='0.6'><node id='{min}' lat='1' lon='2'/><node id='{}' lat='1.001' lon='2'/><way id='{min}'><nd ref='{min}'/><nd ref='{}'/><tag k='highway' v='path'/></way></osm>", min + 1, min + 1)).unwrap();
+        let mut e = Editor::new();
+        let v = e.run_id("file.open", json!({"path": path})).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!((v["ways"].as_u64(), v["renumbered"].as_u64()), (Some(1), Some(3)), "{v}");
+        let said = e.take_events().into_iter().any(|ev| matches!(ev, Event::Message(m) if m == "3 new objects renumbered, as their ids were too low to load"));
+        assert!(said);
+        let w = e.layer().unwrap().ds.way_indices().next().unwrap();
+        assert_eq!(e.layer().unwrap().ds.way(w).nodes.len(), 2);
     }
 
     #[test]

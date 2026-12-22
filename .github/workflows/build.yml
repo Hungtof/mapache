@@ -49,11 +49,14 @@ jobs:
       - id: pick
         shell: bash
         run: |
-          # target: empty for the runner's own architecture. Linux on a
-          # fixed Ubuntu, not ubuntu-latest: an executable needs the glibc
+          # target: empty for the runner's own architecture. Linux on
+          # Ubuntu 22.04, not ubuntu-latest: an executable needs the glibc
           # it was built against (functions take a new version in a new
-          # glibc), and ubuntu-latest moves on (26.04: glibc 2.43).
-          linux='{"os":"ubuntu-24.04","name":"linux-x86_64","exe":"","target":""},{"os":"ubuntu-24.04-arm","name":"linux-arm64","exe":"","target":""}'
+          # glibc), and ubuntu-latest moves on (26.04: glibc 2.43). Even
+          # the functions Rust uses only where they exist name the glibc
+          # they came in, and an older one says so at every start
+          # ("weak version `GLIBC_2.39' not found", Debian 12).
+          linux='{"os":"ubuntu-22.04","name":"linux-x86_64","exe":"","target":""},{"os":"ubuntu-22.04-arm","name":"linux-arm64","exe":"","target":""}'
           windows='{"os":"windows-latest","name":"windows-x86_64","exe":".exe","target":""},{"os":"windows-latest","name":"windows-arm64","exe":".exe","target":"aarch64-pc-windows-msvc"}'
           macos='{"os":"macos-latest","name":"macos-arm64","exe":"","target":""},{"os":"macos-latest","name":"macos-x86_64","exe":"","target":"x86_64-apple-darwin"}'
           case "${{ inputs.platform }}" in
@@ -129,14 +132,15 @@ jobs:
           # crate under a license about.toml doesn't accept).
           scripts/third-party-licenses.sh dist/THIRD-PARTY-LICENSES.txt $t
 
-      # Linux: the newest glibc each executable needs, at most 2.35 (Ubuntu
-      # 22.04, Debian 12 and later). Weak symbols don't count: Rust's
-      # standard library uses them only where they are.
+      # Linux: the newest glibc each executable names, at most 2.35 (Ubuntu
+      # 22.04, Debian 12 and later). Weak symbols too: those Rust's
+      # standard library uses only where they are run without them, but a
+      # version the system lacks is reported at every start.
       - name: glibc needed
         if: runner.os == 'Linux'
         run: |
           for f in dist/mapache dist/mapache-cli; do
-            need=$(objdump -T "$f" | awk '$2 != "w" && match($0, /GLIBC_[0-9.]+/) { print substr($0, RSTART + 6, RLENGTH - 6) }' | sort -V | tail -1)
+            need=$(objdump -T "$f" | awk 'match($0, /GLIBC_[0-9.]+/) { print substr($0, RSTART + 6, RLENGTH - 6) }' | sort -V | tail -1)
             echo "$f needs glibc $need"
             if [ "$(printf '%s\n' "$need" 2.35 | sort -V | tail -1)" != 2.35 ]; then
               echo "::error::$f needs glibc $need, newer than 2.35"

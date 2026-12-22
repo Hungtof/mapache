@@ -88,6 +88,10 @@ const JOSM: &[(&str, &str)] = &[
     ("tool.join_crossings", "Shift+I"),
 ];
 
+pub fn is_modifier(key: Key) -> bool {
+    matches!(key, Key::ShiftLeft | Key::ShiftRight | Key::ControlLeft | Key::ControlRight | Key::AltLeft | Key::AltRight | Key::SuperLeft | Key::SuperRight)
+}
+
 pub fn parse(s: &str) -> Option<KeyboardShortcut> {
     let mut mods = Modifiers::NONE;
     let mut key = None;
@@ -145,7 +149,8 @@ pub fn display(id: &str) -> Option<String> {
 }
 
 impl Keymap {
-    pub fn new(editor: &Editor, overrides: BTreeMap<String, String>, preset: &str) -> Self {
+    pub fn new(editor: &Editor, mut overrides: BTreeMap<String, String>, preset: &str) -> Self {
+        overrides.retain(|_, s| !parse(s).is_some_and(|k| is_modifier(k.logical_key)));
         let mut bindings: Vec<Binding> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         let mut add = |b: Binding| {
@@ -314,6 +319,16 @@ mod tests {
         assert_eq!(k.menu_accelerator("view.zoom_selection").as_deref(), Some("Cmd+E"));
         assert_eq!(format(Modifiers::COMMAND | Modifiers::SHIFT, Key::K), "Cmd+Shift+K");
         assert_eq!(parse("Cmd+,").map(|s| s.logical_key), Some(Key::Comma));
+    }
+
+    #[test]
+    fn a_modifier_saved_as_a_key_is_dropped() {
+        let ed = Editor::new();
+        let saved = BTreeMap::from([("view.zoom_selection".to_string(), "Cmd+ControlLeft".to_string()), ("tool.orthogonalize".to_string(), "Shift+K".to_string())]);
+        let k = Keymap::new(&ed, saved, "mapache");
+        assert!(k.is_default("view.zoom_selection"));
+        assert_eq!(k.get("view.zoom_selection").as_deref(), Some("F"));
+        assert_eq!(k.get("tool.orthogonalize").as_deref(), Some("Shift+K"), "a real shortcut stays");
     }
 
     const PRESETS: &[&str] = &["mapache", "josm"];

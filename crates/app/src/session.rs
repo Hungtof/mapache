@@ -125,6 +125,8 @@ pub struct ImageryEntry {
     pub visible: bool,
     pub opacity: f32,
     pub offset: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_lat: Option<f64>,
 }
 
 pub const VERSION: u32 = 1;
@@ -168,6 +170,17 @@ mod tests {
         ed.run_id("selection.set", serde_json::json!({"ids": ["n2", "n-1"]})).unwrap();
         ed.run_id("tool.delete", serde_json::json!({})).unwrap();
         assert_eq!(pins(ed.layer().unwrap()), [PinEntry { name: "Plaza".into(), objects: vec!["n1".into()] }]);
+    }
+
+    #[test]
+    fn an_imagery_offset_comes_back_with_where_it_was_set() {
+        let old = r#"{"source": {"id": "a", "name": "A", "url": "https://example.org/{zoom}/{x}/{y}.png", "kind": "tms", "min_zoom": 0, "max_zoom": 19}, "name": "A", "visible": true, "opacity": 1.0, "offset": [12.5, -3.0]}"#;
+        let mut e: ImageryEntry = serde_json::from_str(old).unwrap();
+        assert_eq!((e.offset, e.offset_lat), ([12.5, -3.0], None));
+        assert!(!serde_json::to_string(&e).unwrap().contains("offset_lat"), "none, not written");
+        e.offset_lat = Some(39.47);
+        let back: ImageryEntry = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
+        assert_eq!(back.offset_lat, Some(39.47));
     }
 
     #[test]

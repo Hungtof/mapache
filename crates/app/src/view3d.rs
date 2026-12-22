@@ -1469,7 +1469,7 @@ impl View3d {
         for (half, mpp) in [(far, (2.0 * far as f64) / (8.0 * 256.0)), (300.0, 0.3)] {
             let tl = place(o, [f[0] - half, f[1] + half]).project();
             let br = place(o, [f[0] + half, f[1] - half]).project();
-            let Some((tiles, off)) = imagery.ground(tl, br, mpp / east) else { continue };
+            let Some((tiles, off)) = imagery.ground(tl, br, mpp / east, o.lat()) else { continue };
             let off = [off[0] as f32, off[1] as f32];
             for t in tiles {
                 let sw = local(o, LatLon::from_en(t.world[0]));

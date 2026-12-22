@@ -7,14 +7,10 @@ pub struct Arm {
     pub right: f64,
 }
 
-pub const KERB_RADIUS: f64 = 1.0;
-pub const FORK_ANGLE: f64 = 0.61;
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shape {
     pub order: Vec<usize>,
     pub cuts: Vec<f64>,
-    pub consumed: Vec<bool>,
     pub outline: Vec<P>,
     pub rims: Vec<Vec<P>>,
     pub patches: Vec<Vec<P>>,
@@ -76,30 +72,39 @@ fn self_crossing(pts: &[P]) -> bool {
     false
 }
 
-fn hull(mut pts: Vec<P>) -> Vec<P> {
-    pts.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
-    pts.dedup_by(|a, b| len(sub(*a, *b)) < 1e-9);
-    if pts.len() < 3 {
-        return pts;
-    }
-    let mut lower: Vec<P> = Vec::new();
-    for &p in &pts {
-        while lower.len() >= 2 && cross(sub(lower[lower.len() - 1], lower[lower.len() - 2]), sub(p, lower[lower.len() - 2])) <= 0.0 {
-            lower.pop();
+fn loops(pts: Vec<P>) -> Vec<Vec<P>> {
+    let mut out: Vec<(f64, Vec<P>)> = Vec::new();
+    let mut todo = vec![pts];
+    while let Some(ring) = todo.pop() {
+        let n = ring.len();
+        let touching = (0..n).flat_map(|i| (0..n).map(move |j| (i, j))).find(|&(i, j)| i != j && i != (j + 1) % n && mapache_core::plane::segment_distance(ring[i], ring[j], ring[(j + 1) % n]) < 1e-6);
+        if let Some((i, j)) = touching {
+            let (one, other) = if i < j { (ring[i..=j].to_vec(), [&ring[..=i], &ring[j + 1..]].concat()) } else { (ring[j + 1..=i].to_vec(), [&ring[..=j], &ring[i..]].concat()) };
+            todo.extend([one, other]);
+            continue;
         }
-        lower.push(p);
-    }
-    let mut upper: Vec<P> = Vec::new();
-    for &p in pts.iter().rev() {
-        while upper.len() >= 2 && cross(sub(upper[upper.len() - 1], upper[upper.len() - 2]), sub(p, upper[upper.len() - 2])) <= 0.0 {
-            upper.pop();
+        let crossing = (0..n).flat_map(|i| (i + 2..n).map(move |j| (i, j))).find_map(|(i, j)| {
+            let (a, b, c, d) = (ring[i], ring[i + 1], ring[j], ring[(j + 1) % n]);
+            if (i == 0 && j == n - 1) || !mapache_core::plane::segments_cross(a, b, c, d) {
+                return None;
+            }
+            mapache_core::plane::line_crossing(a, b, c, d).map(|(t, _)| (i, j, add(a, mul(sub(b, a), t))))
+        });
+        match crossing {
+            Some((i, j, at)) => {
+                let mut one = vec![at];
+                one.extend_from_slice(&ring[i + 1..=j]);
+                let mut other = ring[..=i].to_vec();
+                other.push(at);
+                other.extend_from_slice(&ring[j + 1..]);
+                todo.extend([one, other]);
+            }
+            None => out.push((mapache_core::plane::signed_area(&ring), ring)),
         }
-        upper.push(p);
     }
-    lower.pop();
-    upper.pop();
-    lower.extend(upper);
-    lower
+    out.retain(|l| l.0 > 0.01);
+    out.sort_by(|a, b| b.0.total_cmp(&a.0));
+    out.into_iter().map(|l| l.1).collect()
 }
 
 fn on_a_road(arms: &[Arm], cuts: &[f64], p: P) -> bool {
@@ -114,14 +119,52 @@ fn on_a_road(arms: &[Arm], cuts: &[f64], p: P) -> bool {
     })
 }
 
+fn asphalt_to(a: &Arm, cut: f64) -> Vec<P> {
+    let mut line = Vec::new();
+    let mut s = 0.0;
+    for (i, &p) in a.line.iter().enumerate() {
+        s += if i > 0 { len(sub(p, a.line[i - 1])) } else { 0.0 };
+        if s >= cut {
+            break;
+        }
+        line.push(p);
+    }
+    line.push(along(&a.line, cut).0);
+    if cut < 0.05 {
+        return Vec::new();
+    }
+    let mut ring = offset(&line, -a.right);
+    ring.extend(offset(&line, a.left).into_iter().rev());
+    ring
+}
+
+fn off_asphalt(rim: &[P], arms: &[Arm], outline: &[P]) -> Vec<Vec<P>> {
+    let whole = vec![0.0; arms.len()];
+    let over = |p: P| {
+        let edge = |i: usize| mapache_core::plane::segment_distance(p, outline[i], outline[(i + 1) % outline.len()]);
+        on_a_road(arms, &whole, p) || (mapache_core::plane::ring_contains(outline, p) && (0..outline.len()).all(|i| edge(i) > 0.05))
+    };
+    let mut out: Vec<Vec<P>> = vec![Vec::new()];
+    for (k, w) in rim.windows(2).enumerate() {
+        let n = (len(sub(w[1], w[0])) / 0.25).ceil().max(1.0) as usize;
+        for i in usize::from(k > 0)..=n {
+            let p = mapache_core::plane::along(w[0], w[1], i as f64 / n as f64);
+            let run = out.last_mut().unwrap();
+            if !over(p) {
+                run.push(p);
+            } else if !run.is_empty() {
+                out.push(Vec::new());
+            }
+        }
+    }
+    out.retain(|r| r.len() >= 2);
+    out
+}
+
 struct Corner {
     at: P,
     a: (P, f64),
     b: (P, f64),
-}
-
-pub fn shape(arms: &[Arm]) -> Shape {
-    shape_with_radius(arms, KERB_RADIUS)
 }
 
 fn cubic_bezier(p0: P, p1: P, p2: P, p3: P, t: f64) -> P {
@@ -175,7 +218,7 @@ fn parallel_flare(a: &Arm, b: &Arm, max_cut: f64, la: f64, lb: f64) -> Option<(f
 
 pub fn shape_with_radius(arms: &[Arm], kerb_radius: f64) -> Shape {
     let n = arms.len();
-    let mut out = Shape { order: (0..n).collect(), cuts: vec![0.0; n], consumed: vec![false; n], ..Default::default() };
+    let mut out = Shape { order: (0..n).collect(), cuts: vec![0.0; n], ..Default::default() };
     if n < 3 {
         return out;
     }
@@ -231,8 +274,19 @@ pub fn shape_with_radius(arms: &[Arm], kerb_radius: f64) -> Shape {
             c = c.max(sb);
         }
         out.cuts[i] = c.min(max_cut).min(lens[i]);
-        if out.cuts[i] >= lens[i] - 0.05 {
-            out.consumed[i] = true;
+    }
+    let square = out.cuts.clone();
+    let end_corner = |i: usize, side: f64| {
+        let (p, d) = along(&arms[i].line, square[i]);
+        (add(p, mul(left_of(d), side)), d)
+    };
+    for k in (0..m).filter(|&k| corners[k].is_none() && flares[k].is_none()) {
+        let (a, b) = (arm_at(k), arm_at((k + 1) % m));
+        let ((la, da), (rb, db)) = (end_corner(a, arms[a].left), end_corner(b, -arms[b].right));
+        if dot(da, db) < 0.0 {
+            for (i, other) in [(a, rb), (b, la)] {
+                out.cuts[i] = out.cuts[i].max(project(&arms[i].line, other)).min(max_cut).min(lens[i]);
+            }
         }
     }
     if out.cuts.iter().all(|&c| c < 0.05) {
@@ -341,10 +395,10 @@ pub fn shape_with_radius(arms: &[Arm], kerb_radius: f64) -> Shape {
     }
     outline.dedup_by(|a, b| len(sub(*a, *b)) < 1e-6);
     if outline.len() >= 3 && self_crossing(&outline) {
-        outline = hull(out.order.iter().flat_map(|&i| {
-            let (r, l) = ends(i);
-            [r, l]
-        }).collect());
+        let mut whole = loops(outline).into_iter();
+        outline = whole.next().unwrap_or_default();
+        out.patches = whole.chain(arms.iter().zip(&out.cuts).flat_map(|(a, &c)| loops(asphalt_to(a, c)))).collect();
+        out.rims = out.rims.iter().flat_map(|r| off_asphalt(r, arms, &outline)).collect();
     }
     out.outline = outline;
     out
@@ -435,6 +489,12 @@ fn taper(h: &Arm, m: &Arm, from: usize, inset: f64) -> Option<Taper> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const KERB_RADIUS: f64 = 1.0;
+
+    fn shape(arms: &[Arm]) -> Shape {
+        shape_with_radius(arms, KERB_RADIUS)
+    }
 
     fn arm(angle_deg: f64, length: f64, half: f64) -> Arm {
         let a = angle_deg.to_radians();
@@ -563,11 +623,11 @@ mod tests {
     }
 
     #[test]
-    fn a_short_road_between_two_close_junctions_is_consumed() {
+    fn a_short_road_between_two_close_junctions_is_cut_away_whole() {
         let arms = vec![arm(0.0, 4.0, 3.0), arm(90.0, 50.0, 3.0), arm(180.0, 50.0, 3.0), arm(270.0, 50.0, 3.0)];
         let s = shape(&arms);
-        assert!(s.consumed[0]);
-        assert!(!s.consumed[1]);
+        assert!((s.cuts[0] - 4.0).abs() < 1e-6, "cut away whole: {}", s.cuts[0]);
+        assert!(s.cuts[1] < 49.0);
     }
 
     #[test]
@@ -669,5 +729,95 @@ mod tests {
         assert!(tapers(&arms, 2.2, 0.0).iter().all(Option::is_none));
         let s = shape_with_radius(&arms, 2.2);
         assert!(s.cuts[3] >= nose(8.5, 3.4, 35.0), "{:?}", s.cuts);
+    }
+
+    fn sampled(mut each: impl FnMut(P)) {
+        for x in -110..=110 {
+            for y in -110..=110 {
+                each([x as f64 * 0.41 + 0.013, y as f64 * 0.41 + 0.017]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_tangled_outline_leaves_no_asphalt_past_the_kerbs() {
+        let tangled: [(&[(f64, f64)], f64); 2] = [
+            (&[(33.0, 4.0), (120.0, 4.0), (183.0, 3.0), (104.0, 4.0), (274.0, 1.0)], 3.0),
+            (&[(228.0, 4.0), (15.0, 1.0), (53.0, 2.0), (212.0, 4.0)], 11.0),
+        ];
+        for (roads, most) in tangled {
+            let arms: Vec<Arm> = roads.iter().map(|&(a, lanes)| arm(a, 90.0, lanes * 1.6)).collect();
+            let s = shape_with_radius(&arms, 1.8);
+            assert!(!s.patches.is_empty(), "{roads:?}: tangled");
+            for ring in std::iter::once(&s.outline).chain(&s.patches) {
+                assert!(ring.len() >= 3 && !self_crossing(ring) && mapache_core::plane::signed_area(ring) > 0.0, "{roads:?}: {ring:?}");
+            }
+            let within = |a: &Arm, p: P, more: f64| {
+                let o = mapache_core::plane::nearest_on_line(&a.line, p).unwrap();
+                !o.past_end && o.dist < a.left + more
+            };
+            let mut off = 0.0;
+            sampled(|p| {
+                let inside = std::iter::once(&s.outline).chain(&s.patches).any(|r| mapache_core::plane::ring_contains(r, p));
+                let on = arms.iter().any(|a| within(a, p, -0.05));
+                let past = arms.iter().zip(&s.cuts).any(|(a, &c)| within(a, p, 0.0) && project(&a.line, p) >= c);
+                assert!(inside || past || !on, "{roads:?}: a hole at {p:?}");
+                if inside && arms.iter().all(|a| mapache_core::plane::nearest_on_line(&a.line, p).unwrap().dist > a.left + 0.05) {
+                    off += 0.41 * 0.41;
+                }
+            });
+            assert!(off < most, "{roads:?}: {off} m² of asphalt off the roads");
+            for p in s.rims.iter().flatten() {
+                assert!(!arms.iter().any(|a| within(a, *p, -0.35) && project(&a.line, *p) > 0.2), "{roads:?}: a kerb over a road at {p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_crossing_polygon_in_loops() {
+        let bow = loops(vec![[0.0, 0.0], [2.0, 2.0], [2.0, 0.0], [0.0, 2.0]]);
+        assert_eq!(bow.len(), 1, "{bow:?}");
+        assert!((mapache_core::plane::signed_area(&bow[0]) - 1.0).abs() < 1e-9);
+        let two = loops(vec![[0.0, 0.0], [10.0, 2.0], [20.0, 0.0], [20.0, 1.0], [10.0, 0.0], [0.0, 1.0]]);
+        assert_eq!(two.len(), 2, "{two:?}");
+        let square = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        assert_eq!(loops(square.clone()), [square]);
+        let corner = loops(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0], [1.0, 1.0], [0.0, 1.0]]);
+        assert_eq!(corner.len(), 2, "{corner:?}");
+        let side = loops(vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [2.0, 0.0], [0.0, 4.0]]);
+        assert_eq!(side.len(), 2, "{side:?}");
+        assert!(side.iter().all(|l| (mapache_core::plane::signed_area(l) - 4.0).abs() < 1e-9));
+    }
+
+    #[test]
+    fn every_road_ends_on_the_junctions_asphalt() {
+        let lanes = [1.0, 2.0, 3.0, 5.0];
+        let mut tried = 0;
+        for b in (30..=180).step_by(15) {
+            for c in (b + 30..=330).step_by(15) {
+                if c - b > 180 || c < 180 {
+                    continue;
+                }
+                for i in 0..64 {
+                    let roads = [(0.0, lanes[i / 16]), (b as f64, lanes[i / 4 % 4]), (c as f64, lanes[i % 4])];
+                    let arms = roads.map(|(a, l)| arm(a, 120.0, l * 1.6));
+                    let s = shape_with_radius(&arms, 1.8);
+                    tried += 1;
+                    assert!(s.outline.len() >= 3 && !self_crossing(&s.outline), "{roads:?}: {:?}", s.outline);
+                    for (i, a) in arms.iter().enumerate() {
+                        let (p, d) = along(&a.line, s.cuts[i] - 0.1);
+                        let mut x = 0.3 - a.right;
+                        while x < a.left - 0.3 {
+                            let q = add(p, mul(left_of(d), x));
+                            let on = std::iter::once(&s.outline).chain(&s.patches).any(|r| mapache_core::plane::ring_contains(r, q))
+                                || arms.iter().zip(&s.cuts).enumerate().any(|(k, (o, &c))| k != i && project(&o.line, q) >= c && mapache_core::plane::nearest_on_line(&o.line, q).unwrap().dist < o.left);
+                            assert!(on, "{roads:?}: bare ground before road {i}'s end at {q:?}");
+                            x += 0.3;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(tried > 3000, "{tried}");
     }
 }

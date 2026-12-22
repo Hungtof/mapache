@@ -158,6 +158,7 @@ pub fn builtin() -> Vec<Box<dyn Tool>> {
     vec![
         Box::new(edit::Delete),
         Box::new(edit::Purge),
+        Box::new(edit::DropDeleted),
         Box::new(edit::MergeInto),
         Box::new(edit::Duplicate),
         Box::new(edit::ExtractPoint),

@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::Path;
@@ -16,6 +17,7 @@ pub struct ReadStats {
     pub relations: usize,
     pub incomplete: usize,
     pub remark: Option<String>,
+    pub renumbered: usize,
 }
 
 pub fn read_file(path: &Path) -> Result<(DataSet, ReadStats), String> {
@@ -112,8 +114,8 @@ pub fn unescape(s: &str) -> String {
     out
 }
 
-fn meta(a: &Attrs, ds: &mut DataSet) -> Result<Meta, String> {
-    let id = check_id(a.num("id").ok_or("element without id")?)?;
+fn meta(a: &Attrs, ds: &mut DataSet, ids: &mut Ids, kind: OsmType) -> Result<Meta, String> {
+    let id = ids.read(kind, a.num("id").ok_or("element without id")?)?;
     let mut flags = 0;
     match a.get("action") {
         Some("modify") => flags |= flags::MODIFIED,
@@ -140,11 +142,56 @@ fn meta(a: &Attrs, ds: &mut DataSet) -> Result<Meta, String> {
 
 pub const LOWEST_ID: i64 = -(1 << 53);
 
-pub(crate) fn check_id(id: i64) -> Result<i64, String> {
-    if id < LOWEST_ID {
-        return Err(format!("object id {id} is out of range"));
+const GIVEN_IDS: i64 = 1 << 32;
+
+#[derive(Default)]
+pub(crate) struct Ids {
+    kinds: [GivenIds; 3],
+}
+
+#[derive(Default)]
+struct GivenIds {
+    given: HashMap<i64, i64>,
+    own: HashSet<i64>,
+    next: i64,
+}
+
+impl Ids {
+    pub(crate) fn read(&mut self, kind: OsmType, id: i64) -> Result<i64, String> {
+        if Self::kept(id) {
+            return Ok(id);
+        }
+        let k = &mut self.kinds[kind as usize];
+        if let Some(&to) = k.given.get(&id) {
+            return Ok(to);
+        }
+        let given_before = !k.given.is_empty() && id < k.next && !k.own.contains(&id);
+        if id >= LOWEST_ID && !given_before {
+            k.own.insert(id);
+            return Ok(id);
+        }
+        if k.given.is_empty() {
+            k.next = LOWEST_ID;
+        }
+        while k.own.contains(&k.next) {
+            k.next += 1;
+        }
+        if Self::kept(k.next) {
+            return Err(format!("object id {id} is out of range"));
+        }
+        let to = k.next;
+        k.next += 1;
+        k.given.insert(id, to);
+        Ok(to)
     }
-    Ok(id)
+
+    pub(crate) fn kept(id: i64) -> bool {
+        id >= LOWEST_ID + GIVEN_IDS
+    }
+
+    pub(crate) fn renumbered(&self) -> usize {
+        self.kinds.iter().map(|k| k.given.len()).sum()
+    }
 }
 
 pub(crate) fn check_version(id: i64, version: u64) -> Result<u32, String> {
@@ -168,6 +215,7 @@ pub fn read_with<R: BufRead>(input: R, progress: Option<&Arc<Progress>>) -> Resu
     let mut tags: Vec<(Sym, Sym)> = Vec::new();
     let mut in_remark = false;
     let mut relations: Vec<ReadRelation> = Vec::new();
+    let mut ids = Ids::default();
 
     loop {
         events = events.wrapping_add(1);
@@ -222,10 +270,10 @@ pub fn read_with<R: BufRead>(input: R, progress: Option<&Arc<Progress>>) -> Resu
             "node" => {
                 let lat: f64 = a.num("lat").unwrap_or(0.0);
                 let lon: f64 = a.num("lon").unwrap_or(0.0);
-                current = Current::Node(meta(&a, &mut ds)?, LatLon::from_degrees(lat, lon));
+                current = Current::Node(meta(&a, &mut ds, &mut ids, OsmType::Node)?, LatLon::from_degrees(lat, lon));
             }
-            "way" => current = Current::Way(meta(&a, &mut ds)?, Vec::new()),
-            "relation" => current = Current::Relation(meta(&a, &mut ds)?, Vec::new()),
+            "way" => current = Current::Way(meta(&a, &mut ds, &mut ids, OsmType::Way)?, Vec::new()),
+            "relation" => current = Current::Relation(meta(&a, &mut ds, &mut ids, OsmType::Relation)?, Vec::new()),
             "tag" if !matches!(current, Current::None) => {
                 if let (Some(k), Some(v)) = (a.get("k"), a.get("v")) {
                     let (k, v) = (ds.intern(k), ds.intern(v));
@@ -234,13 +282,13 @@ pub fn read_with<R: BufRead>(input: R, progress: Option<&Arc<Progress>>) -> Resu
             }
             "nd" => {
                 if let (Current::Way(_, nodes), Some(r)) = (&mut current, a.num::<i64>("ref")) {
-                    nodes.push(ds.load_node_ref(check_id(r)?));
+                    nodes.push(ds.load_node_ref(ids.read(OsmType::Node, r)?));
                 }
             }
             "member" => {
                 if let Current::Relation(_, members) = &mut current {
-                    let id = check_id(a.num("ref").ok_or("member without ref")?)?;
                     let kind = a.get("type").and_then(OsmType::parse).ok_or("bad member type")?;
+                    let id = ids.read(kind, a.num("ref").ok_or("member without ref")?)?;
                     let role = ds.intern(a.get("role").unwrap_or(""));
                     members.push((kind, id, role));
                 }
@@ -262,6 +310,7 @@ pub fn read_with<R: BufRead>(input: R, progress: Option<&Arc<Progress>>) -> Resu
     }
 
     load_relations(&mut ds, relations);
+    stats.renumbered = ids.renumbered();
     if let Some(r) = &mut stats.remark {
         *r = unescape(r.trim());
     }
@@ -623,23 +672,52 @@ mod tests {
     }
 
     #[test]
-    fn the_lowest_ids_are_refused() {
-        let (mut ds, _) = read(format!("<osm version='0.6'><node id='{LOWEST_ID}' lat='1' lon='2'/></osm>").as_bytes()).unwrap();
-        assert!(ds.find(OsmId { kind: OsmType::Node, id: LOWEST_ID }).is_some());
-        let n = ds.alloc_node(mapache_core::LatLon::from_degrees(1.0, 2.0));
-        assert_eq!(ds.node(n).meta.id, LOWEST_ID - 1);
-        let (layer, _) = read(format!("<osm version='0.6'><node id='{LOWEST_ID}' lat='1' lon='2'/></osm>").as_bytes()).unwrap();
-        ds.merge_layer(&layer);
-        for id in [LOWEST_ID - 1, i64::MIN + 1, i64::MIN] {
-            for kind in ["node lat='1' lon='2'", "way", "relation"] {
-                let Err(err) = read(format!("<osm version='0.6'><{kind} id='{id}'/></osm>").as_bytes()) else { panic!("{kind} {id} read") };
-                assert!(err.contains("out of range"), "{err}");
+    fn the_lowest_ids_are_renumbered() {
+        let min = i64::MIN;
+        for own_first in [true, false] {
+            let own = format!("<node id='{}' lat='1.003' lon='2'/>", LOWEST_ID + 1);
+            let (before, after) = if own_first { (own.as_str(), "") } else { ("", own.as_str()) };
+            let xml = format!(
+                "<osm version='0.6'>{before}<node id='{min}' lat='1' lon='2'><tag k='name' v='lowest'/></node><node id='{}' lat='1.001' lon='2'/><node id='{}' lat='1.002' lon='2'/>{after}\
+                 <way id='{min}'><nd ref='{min}'/><nd ref='{}'/><nd ref='{}'/><nd ref='{}'/></way>\
+                 <relation id='{min}'><member type='way' ref='{min}' role=''/><member type='node' ref='{}' role='stop'/><member type='relation' ref='{min}' role=''/></relation></osm>",
+                min + 1,
+                -(1i64 << 60),
+                min + 1,
+                -(1i64 << 60),
+                LOWEST_ID + 1,
+                -(1i64 << 60),
+            );
+            let (mut ds, stats) = read(xml.as_bytes()).unwrap();
+            assert_eq!((stats.nodes, stats.ways, stats.relations, stats.incomplete), (4, 1, 1, 0));
+            assert_eq!(stats.renumbered, if own_first { 5 } else { 6 }, "own_first {own_first}");
+            let lat = |n: mapache_core::NodeIdx| (ds.node(n).coord.lat() * 1000.0).round() as i64 - 1000;
+            let ids: Vec<i64> = ds.node_indices().map(|n| ds.node(n).meta.id).collect();
+            assert!(ids.iter().all(|&i| i >= LOWEST_ID), "{ids:?}");
+            let mut unique = ids.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            assert_eq!(unique.len(), 4, "{ids:?}");
+            if own_first {
+                assert!(ds.find(OsmId { kind: OsmType::Node, id: LOWEST_ID + 1 }).is_some_and(|p| lat(p.node().unwrap()) == 3), "kept");
             }
-            for refs in [format!("<way id='1'><nd ref='{id}'/></way>"), format!("<relation id='1'><member type='node' ref='{id}' role=''/></relation>")] {
-                let Err(err) = read(format!("<osm version='0.6'>{refs}</osm>").as_bytes()) else { panic!("{refs} read") };
-                assert!(err.contains("out of range"), "{err}");
-            }
+            let w = ds.way_indices().next().unwrap();
+            assert_eq!(ds.way(w).nodes.iter().map(|&n| lat(n)).collect::<Vec<_>>(), [0, 1, 2, 3]);
+            assert_eq!(ds.tag(Prim::Node(ds.way(w).nodes[0]), "name"), Some("lowest"));
+            let r = ds.relation_indices().next().unwrap();
+            let m = &ds.relation(r).members;
+            assert_eq!(m[0].prim, Prim::Way(w));
+            assert_eq!(m[1].prim.node().map(lat), Some(2));
+            assert_eq!(m[2].prim, Prim::Relation(r));
+            let n = ds.alloc_node(mapache_core::LatLon::from_degrees(1.0, 2.0));
+            assert!(ds.node(n).meta.id < LOWEST_ID);
+            let (layer, _) = read(xml.as_bytes()).unwrap();
+            ds.merge_layer(&layer);
+            assert!(ds.node_indices().all(|n| ds.node(n).meta.id < 0));
         }
+        let (ds, stats) = read(format!("<osm version='0.6'><node id='{LOWEST_ID}' lat='1' lon='2'/><node id='-1' lat='1' lon='2'/></osm>").as_bytes()).unwrap();
+        assert_eq!(stats.renumbered, 0);
+        assert!(ds.find(OsmId { kind: OsmType::Node, id: LOWEST_ID }).is_some() && ds.find(OsmId { kind: OsmType::Node, id: -1 }).is_some());
     }
 
     #[test]
