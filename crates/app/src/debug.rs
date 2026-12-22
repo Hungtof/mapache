@@ -19,6 +19,7 @@ pub fn window_at() -> Option<[f32; 2]> {
     }
 }
 
+#[cfg(target_os = "macos")]
 pub fn menu_log() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("MAPACHE_DEBUG_MENU").is_some_and(|v| !v.is_empty()))

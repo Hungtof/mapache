@@ -1368,6 +1368,22 @@ mod tests {
         assert_eq!((l.forward.len(), counted(&l.forward)), (3, 2));
         assert_eq!(of(&[("lanes", "2"), ("cycleway", "lane")]).1.cycle, [None, None]);
     }
+
+    #[test]
+    fn width_start_and_end_say_the_width_at_each_end() {
+        let ends = |tags: &[(&str, &str)]| {
+            let tags: Vec<(&str, &str)> = [("highway", "secondary"), ("lanes", "2")].into_iter().chain(tags.iter().copied()).collect();
+            let (ds, w) = road(&tags);
+            let l = read(&ds, w);
+            (crate::lane_width_for(&ds, w, &l), [0, 1].map(|end| crate::lane_width_at_end(&ds, w, &l, end)))
+        };
+        assert_eq!(ends(&[("width", "7")]), (3.5, [None, None]));
+        assert_eq!(ends(&[("width", "7"), ("width:start", "6")]), (3.5, [Some(3.0), None]), "the start's own, the end as the way");
+        assert_eq!(ends(&[("width:end", "9")]).1, [None, Some(4.5)], "without width");
+        assert_eq!(ends(&[("width:carriageway", "7"), ("width:start", "8")]).1[0], Some(4.0), "over width:carriageway too");
+        assert_eq!(ends(&[("width:effective", "7"), ("width:start", "8")]).1, [None, None], "width:effective is for the whole way");
+        assert_eq!(ends(&[("width:start", "wide")]).1, [None, None], "not a width");
+    }
 }
 
 #[cfg(test)]
