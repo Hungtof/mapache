@@ -119,11 +119,11 @@ msgstr "3D-Ansicht um die aktuelle Auswahl (oder die Kartenmitte)"
 
 #: crates/app/src/shapes_ui.rs
 msgid "A PNG or JPEG picture of yours under the design (a plan to trace)"
-msgstr ""
+msgstr "Eines deiner PNG- oder JPEG-Bilder als Hintergrund (a plan to trace"
 
 #: crates/app/src/imagery.rs
 msgid "A WMS address has {bbox} (and {width}, {height})"
-msgstr ""
+msgstr "Eine WMS-Adresse enthält {bbox} (und {width}, {height})"
 
 #: crates/mod-buildings/src/parts.rs
 msgid "A building part (with the building's 3D tags) for each piece of the building its parts don't cover (they must share its nodes)"
@@ -139,11 +139,11 @@ msgstr ""
 
 #: crates/editor/src/actions.rs
 msgid "A changeset and its discussion"
-msgstr ""
+msgstr "Ein Changeset und seine Kommentare"
 
 #: crates/app/src/props.rs
 msgid "A click on an object adds it, on a member takes it out"
-msgstr ""
+msgstr "Klicken auf ein Objekt fügt es hinzu, klicken auf ein ausgewähltes wählt es ab"
 
 #: crates/mod-sidewalks/src/facades.rs
 msgid "A closed sidewalk can't be split by facades"
@@ -151,7 +151,7 @@ msgstr ""
 
 #: crates/app/src/query_help.rs
 msgid "A closed way"
-msgstr ""
+msgstr "Ein Weg, bei dem Anfang und Ende ein Knoten sind"
 
 #: crates/app/src/hours_ui.rs
 msgid "A day is a number from 1 to 31, on both ends or neither"
@@ -163,19 +163,19 @@ msgstr "Ein Ziehvorgang, bei dem ein Punkt oder die Auswahl weiter verschoben wi
 
 #: crates/app/src/profile_ui.rs
 msgid "A footway=sidewalk along this side, clear of the streets it meets and joined to crossings; the street gets sidewalk:<side>=separate"
-msgstr ""
+msgstr "Ein Gehsteig entlang dieser Straßenseite, mit gleichmäßigem Abstand und an Kreuzungen verbunden; die Straße erhält sidewalk:<side>=separate"
 
 #: crates/app/src/outliner.rs
 msgid "A green halo under ways you added that aren't uploaded yet (pieces of a split way too); they keep their own color."
-msgstr ""
+msgstr "Ein grüner Streifen unter neu hinzugefügten Wegen, die noch nicht hochgeladen wurden (auch Teile eines aufgeteilten Weges); sie behalten ihre eigene Farbe."
 
 #: crates/mod-turns/src/lib.rs
 msgid "A junction's turns as a diagram to allow or forbid them, and checks for pointless or contradicting restrictions"
-msgstr ""
+msgstr "Eine Kreuzung als Diagramm, um Abbiegungen zu erlauben oder zu verbieten und zur Prüfung auf defekte Beschränkungen"
 
 #: crates/app/src/query_help.rs
 msgid "A key ending in :lanes"
-msgstr ""
+msgstr "Ein Schlüssel, der auf :lanes endet"
 
 #: crates/app/src/query_help.rs
 msgid "A key that fits (* is any text, or none)"
@@ -191,7 +191,7 @@ msgstr ""
 
 #: crates/mod-lanes/src/tools.rs
 msgid "A lane is 0.5 to 10 m wide"
-msgstr ""
+msgstr "Eine Spur ist 0,5 bis 10 m breit"
 
 #: crates/app/src/settings_ui.rs
 msgid "A lane that turns has its arrow again along the road, evenly, about this often, so you see where it starts. When off, it has one arrow before the road's end."
