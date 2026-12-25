@@ -6208,6 +6208,10 @@ msgstr "Nada encontrado"
 msgid "Nothing matches the query in this area"
 msgstr "Nada corresponde à consulta nesta área"
 
+#: crates/tools/src/edit/delete.rs
+msgid "Nothing selected lists deleted objects"
+msgstr ""
+
 #: crates/app/src/main.rs
 msgid "Nothing selected to zoom to"
 msgstr "Nada selecionado para aproximar"
@@ -7674,6 +7678,10 @@ msgstr "Remover mesmo assim"
 msgid "Remove crossing"
 msgstr ""
 
+#: crates/tools/src/edit/delete.rs
+msgid "Remove deleted objects"
+msgstr ""
+
 #: crates/app/src/lanes_ui.rs
 msgid "Remove divider"
 msgstr ""
@@ -7686,9 +7694,17 @@ msgstr "Remover dos favoritos"
 msgid "Remove from the line"
 msgstr "Remover da linha"
 
+#: crates/validator/src/lib.rs
+msgid "Remove from the relation"
+msgstr ""
+
 #: crates/mod-transit/src/panel.rs
 msgid "Remove from the route"
 msgstr "Remover da rota"
+
+#: crates/validator/src/lib.rs
+msgid "Remove from the way"
+msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Remove from this relation"
@@ -10014,6 +10030,10 @@ msgstr "Tirá-lo da lista"
 #: crates/app/src/map.rs
 msgid "Take out of this way (the other ways keep the node)"
 msgstr "Tirar desta via (as outras vias mantêm o nó)"
+
+#: crates/tools/src/edit/delete.rs
+msgid "Take the deleted objects out of the selected ways and relations that still list them"
+msgstr ""
 
 #: crates/tools/src/edit/delete.rs
 msgid "Take the selection out of this layer without deleting it on OSM. Nothing about it is uploaded and your edits to it are dropped"
@@ -13035,10 +13055,6 @@ msgstr "número na sua unidade"
 msgid "objects"
 msgstr "objetos"
 
-#: crates/validator/src/lib.rs
-msgid "objects deleted but still listed: {list}"
-msgstr "objetos apagados mas ainda listados: {list}"
-
 #: crates/app/src/wiki_ui.rs
 msgid "obsolete"
 msgstr "obsoleto"
@@ -14668,6 +14684,12 @@ msgid_plural "{n} need your choice (Review panel)"
 msgstr[0] "{n} precisa da sua escolha (painel Revisão)"
 msgstr[1] "{n} precisam da sua escolha (painel Revisão)"
 
+#: crates/editor/src/actions.rs
+msgid "{n} new object renumbered, as its id was too low to load"
+msgid_plural "{n} new objects renumbered, as their ids were too low to load"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/app/src/main.rs crates/app/src/query_ui.rs crates/editor/src/actions.rs
 msgid "{n} node"
 msgid_plural "{n} nodes"
@@ -15266,6 +15288,22 @@ msgstr ""
 
 #: crates/app/src/remote.rs
 msgid "{way} with {tags}"
+msgstr ""
+
+#: crates/validator/src/lib.rs
+msgid "{what} still lists {list}, which are deleted"
+msgstr ""
+
+#: crates/validator/src/lib.rs
+msgid "{what} still lists {list}, which is deleted"
+msgstr ""
+
+#: crates/validator/src/lib.rs
+msgid "{what} still uses {list}, which are deleted"
+msgstr ""
+
+#: crates/validator/src/lib.rs
+msgid "{what} still uses {list}, which is deleted"
 msgstr ""
 
 #: crates/mod-transit/src/others.rs

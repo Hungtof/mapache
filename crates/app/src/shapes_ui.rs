@@ -1042,7 +1042,7 @@ impl ShapesWindow {
         let (y0, y1) = corners.iter().fold((f64::MAX, f64::MIN), |(a, b), e| (a.min(e.y), b.max(e.y)));
         let (east, north) = mapache_core::geodesy::mercator_scales(at.lat());
         let mpp = (1.0 / self.zoom) / east.max(1e-6);
-        let Some((tiles, off)) = imagery.ground(mapache_core::EastNorth::new(x0, y1), mapache_core::EastNorth::new(x1, y0), mpp) else { return };
+        let Some((tiles, off)) = imagery.ground(mapache_core::EastNorth::new(x0, y1), mapache_core::EastNorth::new(x1, y0), mpp, at.lat()) else { return };
         let tint = crate::theme::tint(self.bg_opacity);
         let off = [off[0] / east.max(1e-6), off[1] / north.max(1e-6)];
         let screen = |x: f64, y: f64| to_screen(from_map(at, rotation, LatLon::from_en(mapache_core::EastNorth::new(x + off[0], y + off[1]))));

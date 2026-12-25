@@ -155,32 +155,47 @@ pub fn find(ds: &DataSet, from: WayIdx, n: NodeIdx, to: WayIdx) -> Option<RelIdx
     })
 }
 
-pub fn at_cluster(ds: &DataSet, nodes: &[NodeIdx]) -> Vec<(WayIdx, WayIdx, String)> {
-    let mut seen = std::collections::BTreeSet::new();
+pub fn at(ds: &DataSet, n: NodeIdx) -> Vec<(WayIdx, WayIdx, String)> {
     let mut out = Vec::new();
-    for &n in nodes {
-        for &r in ds.relations_of(Prim::Node(n)) {
-            if !seen.insert(r) || !ds.is_live(Prim::Relation(r)) || !is_connectivity(ds, r) {
+    for &r in ds.relations_of(Prim::Node(n)) {
+        if !ds.is_live(Prim::Relation(r)) || !is_connectivity(ds, r) {
+            continue;
+        }
+        let (f, v, t) = members(ds, r);
+        if let ([Prim::Way(a)], [Prim::Way(b)]) = (f.as_slice(), t.as_slice())
+            && v == [Prim::Node(n)]
+        {
+            out.push((*a, *b, value(ds, r)));
+        }
+    }
+    out
+}
+
+fn value(ds: &DataSet, r: RelIdx) -> String {
+    ds.tag(Prim::Relation(r), "connectivity").unwrap_or("").to_string()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Across {
+    pub from: WayIdx,
+    pub to: WayIdx,
+    pub end: NodeIdx,
+    pub value: String,
+}
+
+pub fn setting_out(ds: &DataSet, n: NodeIdx) -> Vec<Across> {
+    let mut out = Vec::new();
+    for w in ds.parent_ways(n) {
+        for &r in ds.relations_of(Prim::Way(w)) {
+            if !ds.is_live(Prim::Relation(r)) || !is_connectivity(ds, r) {
                 continue;
             }
             let (f, v, t) = members(ds, r);
-            if let ([Prim::Way(a)], [Prim::Node(x)], [Prim::Way(b)]) = (f.as_slice(), v.as_slice(), t.as_slice())
-                && nodes.contains(x)
-            {
-                out.push((*a, *b, ds.tag(Prim::Relation(r), "connectivity").unwrap_or("").to_string()));
-            }
-        }
-        for w in ds.parent_ways(n) {
-            for &r in ds.relations_of(Prim::Way(w)) {
-                if !seen.insert(r) || !ds.is_live(Prim::Relation(r)) || !is_connectivity(ds, r) {
-                    continue;
-                }
-                let (f, v, t) = members(ds, r);
-                if let ([Prim::Way(a)], [Prim::Way(b)]) = (f.as_slice(), t.as_slice())
-                    && !v.is_empty()
-                    && v.iter().all(|m| matches!(m, Prim::Way(vw) if ds.way(*vw).nodes.iter().all(|vn| nodes.contains(vn))))
-                {
-                    out.push((*a, *b, ds.tag(Prim::Relation(r), "connectivity").unwrap_or("").to_string()));
+            let (&[Prim::Way(from)], &[Prim::Way(to)]) = (f.as_slice(), t.as_slice()) else { continue };
+            if from == w && let Some(end) = far_end(ds, n, &v, to) {
+                let one = Across { from, to, end, value: value(ds, r) };
+                if !out.contains(&one) {
+                    out.push(one);
                 }
             }
         }
@@ -188,8 +203,24 @@ pub fn at_cluster(ds: &DataSet, nodes: &[NodeIdx]) -> Vec<(WayIdx, WayIdx, Strin
     out
 }
 
-pub fn at(ds: &DataSet, n: NodeIdx) -> Vec<(WayIdx, WayIdx, String)> {
-    at_cluster(ds, &[n])
+fn far_end(ds: &DataSet, n: NodeIdx, via: &[Prim], to: WayIdx) -> Option<NodeIdx> {
+    let mut end = n;
+    if via != [Prim::Node(n)] {
+        let mut left: Vec<WayIdx> = via.iter().map(|m| if let Prim::Way(w) = m { Some(*w) } else { None }).collect::<Option<_>>()?;
+        if left.is_empty() {
+            return None;
+        }
+        while !left.is_empty() {
+            let (i, far) = left.iter().enumerate().find_map(|(i, &w)| match ds.way(w).nodes[..] {
+                [a, .., b] if a == end => Some((i, b)),
+                [a, .., b] if b == end => Some((i, a)),
+                _ => None,
+            })?;
+            left.swap_remove(i);
+            end = far;
+        }
+    }
+    ds.way(to).nodes.contains(&end).then_some(end)
 }
 
 #[derive(Clone, Debug)]
@@ -641,5 +672,34 @@ mod tests {
         let out = ConnectLanes.run(&mut ds, &[], &json!({ "node": "n2", "from": "w100", "to": "w200", "value": null })).unwrap();
         ds.apply_all(out.command.edits);
         assert!(find(&ds, w1, j, w2).is_none());
+    }
+
+    #[test]
+    fn connections_across_ways_between_junctions() {
+        let mut ds = DataSet::new();
+        let meta = |id| Meta { id, version: 1, ..Default::default() };
+        let n: Vec<NodeIdx> = (0..6).map(|i| ds.load_node(meta(i + 1), Default::default(), LatLon::from_degrees(0.0, i as f64 * 0.001))).collect();
+        let road = |ds: &mut DataSet, id: i64, nodes: &[usize]| {
+            let t = ds.make_tags([("highway", "primary"), ("lanes", "2"), ("oneway", "yes")]);
+            ds.load_way(meta(id), t, nodes.iter().map(|&i| n[i]).collect())
+        };
+        let (from, one, two, to) = (road(&mut ds, 10, &[0, 1]), road(&mut ds, 11, &[1, 2, 3]), road(&mut ds, 12, &[4, 3]), road(&mut ds, 13, &[4, 5]));
+        let relation = |ds: &mut DataSet, id: i64, from: WayIdx, via: &[Prim], to: WayIdx| {
+            let t = ds.make_tags([("type", "connectivity"), ("connectivity", "1:1")]);
+            let member = |ds: &mut DataSet, prim: Prim, role: &str| Member { prim, role: ds.intern(role) };
+            let mut m = vec![member(ds, Prim::Way(to), "to"), member(ds, Prim::Way(from), "from")];
+            m.extend(via.iter().map(|&p| member(ds, p, "via")));
+            ds.load_relation(meta(id), t, m);
+        };
+        relation(&mut ds, 20, from, &[Prim::Way(two), Prim::Way(one)], to);
+        relation(&mut ds, 21, from, &[Prim::Node(n[1])], one);
+        relation(&mut ds, 22, from, &[Prim::Way(two)], to);
+        relation(&mut ds, 23, from, &[Prim::Way(one)], to);
+        ds.finish_load();
+        let found = setting_out(&ds, n[1]);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found.iter().any(|a| (a.from, a.to, a.end) == (from, to, n[4])) && found.iter().any(|a| (a.from, a.to, a.end) == (from, one, n[1])));
+        assert!([0, 2, 3, 4, 5].iter().all(|&i| setting_out(&ds, n[i]).is_empty()));
+        assert_eq!(at(&ds, n[1]), [(from, one, "1:1".to_string())]);
     }
 }

@@ -6204,6 +6204,10 @@ msgstr "Nichts gefunden"
 msgid "Nothing matches the query in this area"
 msgstr ""
 
+#: crates/tools/src/edit/delete.rs
+msgid "Nothing selected lists deleted objects"
+msgstr ""
+
 #: crates/app/src/main.rs
 msgid "Nothing selected to zoom to"
 msgstr ""
@@ -7670,6 +7674,10 @@ msgstr ""
 msgid "Remove crossing"
 msgstr ""
 
+#: crates/tools/src/edit/delete.rs
+msgid "Remove deleted objects"
+msgstr ""
+
 #: crates/app/src/lanes_ui.rs
 msgid "Remove divider"
 msgstr ""
@@ -7682,9 +7690,17 @@ msgstr "Aus Favoriten entfernen"
 msgid "Remove from the line"
 msgstr ""
 
+#: crates/validator/src/lib.rs
+msgid "Remove from the relation"
+msgstr ""
+
 #: crates/mod-transit/src/panel.rs
 msgid "Remove from the route"
 msgstr "Aus dieser Route entfernen"
+
+#: crates/validator/src/lib.rs
+msgid "Remove from the way"
+msgstr ""
 
 #: crates/app/src/props.rs
 msgid "Remove from this relation"
@@ -10009,6 +10025,10 @@ msgstr ""
 
 #: crates/app/src/map.rs
 msgid "Take out of this way (the other ways keep the node)"
+msgstr ""
+
+#: crates/tools/src/edit/delete.rs
+msgid "Take the deleted objects out of the selected ways and relations that still list them"
 msgstr ""
 
 #: crates/tools/src/edit/delete.rs
@@ -13029,10 +13049,6 @@ msgstr ""
 msgid "objects"
 msgstr ""
 
-#: crates/validator/src/lib.rs
-msgid "objects deleted but still listed: {list}"
-msgstr ""
-
 #: crates/app/src/wiki_ui.rs
 msgid "obsolete"
 msgstr ""
@@ -14662,6 +14678,12 @@ msgid_plural "{n} need your choice (Review panel)"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/editor/src/actions.rs
+msgid "{n} new object renumbered, as its id was too low to load"
+msgid_plural "{n} new objects renumbered, as their ids were too low to load"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/app/src/main.rs crates/app/src/query_ui.rs crates/editor/src/actions.rs
 msgid "{n} node"
 msgid_plural "{n} nodes"
@@ -15261,6 +15283,22 @@ msgstr ""
 #: crates/app/src/remote.rs
 msgid "{way} with {tags}"
 msgstr "{way} mit {tags}"
+
+#: crates/validator/src/lib.rs
+msgid "{what} still lists {list}, which are deleted"
+msgstr ""
+
+#: crates/validator/src/lib.rs
+msgid "{what} still lists {list}, which is deleted"
+msgstr ""
+
+#: crates/validator/src/lib.rs
+msgid "{what} still uses {list}, which are deleted"
+msgstr ""
+
+#: crates/validator/src/lib.rs
+msgid "{what} still uses {list}, which is deleted"
+msgstr ""
 
 #: crates/mod-transit/src/others.rs
 msgid "{what} · wrong role"

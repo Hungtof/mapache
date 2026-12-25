@@ -301,39 +301,11 @@ enabled modules.
 | Classify with packs | `ontology.classify` | [`ids`] [`pack`] |  |
 | Check against packs | `ontology.check` | [`scope`] [`ids`] [`packs`] [`limit`] |  |
 
-### Transform
-
-| Action | id | Params | Reaches |
-| --- | --- | --- | --- |
-| Move | `tool.move` | [`east`] [`north`] |  |
-| Rotate | `tool.rotate` | [`angle`] |  |
-| Scale | `tool.scale` | [`percent`] |  |
-| Mirror horizontally | `tool.mirror` | [`north_south`] |  |
-| Mirror vertically | `tool.mirror_vertical` |  |  |
-
-### Geometry
-
-| Action | id | Params | Reaches |
-| --- | --- | --- | --- |
-| Align in line | `tool.align_line` |  |  |
-| Distribute nodes | `tool.distribute` |  |  |
-| Align in circle | `tool.align_circle` |  |  |
-| Create circle | `tool.create_circle` | [`nodes`] |  |
-| Orthogonalize | `tool.orthogonalize` |  |  |
-| Round corners | `tool.round_corners` | [`radius`] [`nodes`] |  |
-| Make perpendicular | `tool.perpendicular` |  |  |
-| Simplify way | `tool.simplify_way` | [`tolerance`] |  |
-| Reverse way | `tool.reverse_way` |  |  |
-| Parallel way | `tool.parallel` | [`distance`] |  |
-| Extrude | `tool.extrude` | [`distance`] |  |
-| Merge parts | `tool.building_merge_parts` |  |  |
-| Split into parts along a line | `tool.building_split_line` |  |  |
-| Split a sidewalk by facades | `tool.sidewalk_split_facades` | [`reach`] [`min_length`] |  |
-
 ### Panels
 
 | Action | id | Params | Reaches |
 | --- | --- | --- | --- |
+| Remove deleted objects | `tool.drop_deleted` | `…` |  |
 | Point it at | `tool.aim_direction` | `…` |  |
 | Set a brand's tags | `tool.brand_set` | `…` |  |
 | Set building height and roof | `tool.building_set` | `…` |  |
@@ -362,6 +334,35 @@ enabled modules.
 | Move a sidewalk sideways | `tool.sidewalk_shift` | `…` |  |
 | Make a sidewalk parallel to its street | `tool.sidewalk_parallel` | `…` |  |
 | Set a turn | `tool.turn_set` | `…` |  |
+
+### Transform
+
+| Action | id | Params | Reaches |
+| --- | --- | --- | --- |
+| Move | `tool.move` | [`east`] [`north`] |  |
+| Rotate | `tool.rotate` | [`angle`] |  |
+| Scale | `tool.scale` | [`percent`] |  |
+| Mirror horizontally | `tool.mirror` | [`north_south`] |  |
+| Mirror vertically | `tool.mirror_vertical` |  |  |
+
+### Geometry
+
+| Action | id | Params | Reaches |
+| --- | --- | --- | --- |
+| Align in line | `tool.align_line` |  |  |
+| Distribute nodes | `tool.distribute` |  |  |
+| Align in circle | `tool.align_circle` |  |  |
+| Create circle | `tool.create_circle` | [`nodes`] |  |
+| Orthogonalize | `tool.orthogonalize` |  |  |
+| Round corners | `tool.round_corners` | [`radius`] [`nodes`] |  |
+| Make perpendicular | `tool.perpendicular` |  |  |
+| Simplify way | `tool.simplify_way` | [`tolerance`] |  |
+| Reverse way | `tool.reverse_way` |  |  |
+| Parallel way | `tool.parallel` | [`distance`] |  |
+| Extrude | `tool.extrude` | [`distance`] |  |
+| Merge parts | `tool.building_merge_parts` |  |  |
+| Split into parts along a line | `tool.building_split_line` |  |  |
+| Split a sidewalk by facades | `tool.sidewalk_split_facades` | [`reach`] [`min_length`] |  |
 
 ### Topology
 

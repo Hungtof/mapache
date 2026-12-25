@@ -93,6 +93,60 @@ impl Tool for Delete {
     }
 }
 
+pub struct DropDeleted;
+
+impl DropDeleted {
+    fn edits(ds: &DataSet, sel: &[Prim]) -> Vec<Edit> {
+        let gone = |p: Prim| ds.meta(p).is_deleted();
+        sel.iter()
+            .copied()
+            .filter(|&p| ds.is_live(p))
+            .filter_map(|p| match p {
+                Prim::Way(w) => {
+                    let nodes = &ds.way(w).nodes;
+                    let removed = |n| gone(Prim::Node(n));
+                    nodes.iter().any(|&n| removed(n)).then(|| remove_nodes_from_way(nodes, &removed)).flatten().map(|nodes| Edit::WayNodes { way: w, nodes })
+                }
+                Prim::Relation(r) => {
+                    let members = &ds.relation(r).members;
+                    members.iter().any(|m| gone(m.prim)).then(|| Edit::Members { rel: r, members: members.iter().copied().filter(|m| !gone(m.prim)).collect() })
+                }
+                Prim::Node(_) => None,
+            })
+            .collect()
+    }
+}
+
+impl Tool for DropDeleted {
+    fn info(&self) -> ToolInfo {
+        ToolInfo {
+            id: "drop_deleted",
+            icon: "unlink",
+            name: "Remove deleted objects",
+            description: "Take the deleted objects out of the selected ways and relations that still list them",
+            category: Category::Panel,
+            shortcut: None,
+            params: vec![],
+        }
+    }
+
+    fn check(&self, ds: &DataSet, sel: &[Prim]) -> Result<(), String> {
+        if Self::edits(ds, sel).is_empty() {
+            Err("Nothing selected lists deleted objects".into())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn run(&self, ds: &mut DataSet, sel: &[Prim], _: &Value) -> Result<Output, String> {
+        self.check(ds, sel)?;
+        let mut cmd = Command::new("Remove deleted objects");
+        cmd.edits.extend(Self::edits(ds, sel));
+        let live = sel.iter().copied().filter(|&p| ds.is_live(p)).collect();
+        Ok(Output { command: cmd, select: Some(live) })
+    }
+}
+
 pub struct Purge;
 
 impl Purge {
@@ -181,6 +235,23 @@ mod tests {
         assert!(ds.is_live(w(w2)));
         h.undo(&mut ds);
         assert!(ds.is_live(w(w1)) && ds.is_live(n(a)));
+    }
+
+    #[test]
+    fn deleted_nodes_a_way_still_uses_are_taken_out_unless_it_gets_too_short() {
+        let mut b = B::new();
+        let (a, c, d) = (b.point(0.0, 0.0), b.point(0.0, 0.001), b.point(0.0, 0.002));
+        let w1 = b.way(&[a, c, d], &[("highway", "path")]);
+        let w2 = b.way(&[a, c], &[("highway", "path")]);
+        let mut ds = b.done();
+        assert!(DropDeleted.check(&ds, &[w(w1)]).is_err(), "nothing deleted yet");
+        let e = ds.delete_edit(n(c));
+        ds.apply_all(vec![e]);
+        let out = DropDeleted.run(&mut ds, &[w(w1), n(c)], &Value::Null).unwrap();
+        ds.apply_all(out.command.edits);
+        assert_eq!(ds.way(w1).nodes, [a, d]);
+        assert_eq!(out.select, Some(vec![w(w1)]), "the deleted node isn't selected");
+        assert!(DropDeleted.check(&ds, &[w(w2)]).is_err(), "w2 would keep one node: left as it is");
     }
 
     #[test]

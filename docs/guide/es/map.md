@@ -28,7 +28,9 @@ varias capas de imágenes, cada una con su propia opacidad.
   60 %).
 - **Desfase**: si una imagen no coincide con las trazas GPS o con los
   datos existentes, haz clic en su capa para ver su desfase, de hasta
-  1000 m en cada sentido. Pulsa el botón de mover y arrastra la imagen
+  100 km en cada sentido. Los metros son los del terreno donde se puso
+  el desfase, y la imagen sigue igual de desplazada vayas donde vayas
+  en el mapa. Pulsa el botón de mover y arrastra la imagen
   en el mapa (tus datos no se mueven, y el botón derecho sigue moviendo
   el mapa): `Intro` la deja ahí y `Esc` la devuelve a su sitio. También
   puedes escribir los metros. El botón del marcador guarda el desfase

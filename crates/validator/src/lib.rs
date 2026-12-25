@@ -969,9 +969,24 @@ fn deleted_references(ds: &DataSet, p: Prim, issues: &mut Vec<Issue>) {
         return;
     }
     let list = ds.id_strings(gone.iter().copied()).join(", ");
+    let what = match ds.title(p) {
+        Some(t) => format!("{} ({t})", ds.osm_id(p)),
+        None => ds.osm_id(p).to_string(),
+    };
+    let one = gone.len() == 1;
+    let (detail, fix) = match p {
+        Prim::Relation(_) if one => (format!("{what} still lists {list}, which is deleted"), Fix::new("Remove from the relation", "tool.drop_deleted", Value::Null)),
+        Prim::Relation(_) => (format!("{what} still lists {list}, which are deleted"), Fix::new("Remove from the relation", "tool.drop_deleted", Value::Null)),
+        _ if one => (format!("{what} still uses {list}, which is deleted"), Fix::new("Remove from the way", "tool.drop_deleted", Value::Null)),
+        _ => (format!("{what} still uses {list}, which are deleted"), Fix::new("Remove from the way", "tool.drop_deleted", Value::Null)),
+    };
+    let fixable = match p {
+        Prim::Way(w) => mapache_core::edit::remove_nodes_from_way(&ds.way(w).nodes, &|n| ds.meta(Prim::Node(n)).is_deleted()).is_some(),
+        _ => true,
+    };
     let mut prims = vec![p];
     prims.extend(gone);
-    issues.push(issue(Severity::Error, "deleted_reference", "Refers to deleted objects", format!("objects deleted but still listed: {list}"), prims, None));
+    issues.push(issue(Severity::Error, "deleted_reference", "Refers to deleted objects", detail, prims, fixable.then_some(fix)));
 }
 
 fn node_checks(ds: &DataSet, n: NodeIdx, issues: &mut Vec<Issue>) {
@@ -1300,8 +1315,11 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:?}");
         assert!(found.iter().all(|i| i.severity == Severity::Error));
         assert_eq!(found[0].prims, [Prim::Way(w), Prim::Node(ns[1])]);
-        assert_eq!(found[0].detail, "objects deleted but still listed: n2");
+        assert_eq!(found[0].detail, format!("{} still uses n2, which is deleted", ds.osm_id(Prim::Way(w))));
+        assert_eq!(found[0].fix.as_ref().map(|f| f.action.as_str()), Some("tool.drop_deleted"), "the way keeps 2 nodes");
         assert_eq!(found[1].prims, [Prim::Relation(r), Prim::Node(bench)]);
+        assert_eq!(found[1].detail, format!("r100 still lists {}, which is deleted", ds.osm_id(Prim::Node(bench))));
+        assert_eq!(found[1].fix.as_ref().map(|f| f.label.as_str()), Some("Remove from the relation"));
         assert_eq!(codes(&ds).iter().filter(|&&c| c == "deleted_reference").count(), 2);
     }
 

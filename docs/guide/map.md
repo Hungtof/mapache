@@ -24,7 +24,9 @@ with its own opacity.
   (or the **View** tab), and adjust **Strength** in the **View** tab
   (10 to 90%, default 60%).
 - **Offset**: when an imagery layer doesn't line up with GPS traces or
-  existing data, click it to open its offset, up to 1000 m each way.
+  existing data, click it to open its offset, up to 100 km each way.
+  The meters are those on the ground where the offset was set, and the
+  imagery stays shifted as much wherever you go on the map.
   Click the move button and drag the imagery on the map (your data stays
   put, and the right button still moves the map): `Enter` keeps it
   there, `Esc` puts it back. Or type the meters. The bookmark button
